@@ -1,5 +1,10 @@
 ﻿import { auth } from './firebase-init.js';
 
+import {
+    deveRestaurarImportadoSemAprovacao,
+    statusConferenciaAposLeitura
+} from './financeiro-conferencia-core.mjs';
+
 console.log("Modulo Financeiro: inicializando...");
 
 const FINANCEIRO_KEY = 'orquestra_financeiro_lancamentos';
@@ -2673,7 +2678,6 @@ window.importarFilaMonitorFinanceiro = async function(files) {
             const anexoPrincipal = anexoLocal || fila.anexo || null;
             const categoriaDocumento = detectarCategoriaDocumentoFinanceiro(anexoPrincipal || { nome: fila.nomeArquivo || file.name }, { tipo: tipoFinal, descricao: descricaoFinal });
             const ehNotaFila = categoriaDocumento === 'nota_fiscal' || categoriaDocumento === 'xml' || financeiroEhNotaFiscal({ tipo: tipoFinal, descricao: descricaoFinal, documento: anexoPrincipal });
-            const precisaConferencia = !valorFinal || (!ehNotaFila && !vencimentoFinal) || descricaoFinanceiraRuim(descricaoFinal);
             const documentoVinculado = anexoPrincipal ? criarDocumentoVinculadoFinanceiro(anexoPrincipal, categoriaDocumento, 'fila_monitor') : null;
             const registro = {
                 id,
@@ -2686,7 +2690,7 @@ window.importarFilaMonitorFinanceiro = async function(files) {
                 observacao: sugestao.observacao || `IMPORTADO RAPIDO DA FILA DO MONITOR: ${fila.nomeArquivo || file.name}`,
                 pago: false,
                 pagoEm: null,
-                conferenciaStatus: precisaConferencia ? 'pendente' : 'conferido',
+                conferenciaStatus: 'pendente',
                 ia: null,
                 geraCobranca: !ehNotaFila,
                 situacaoDocumento: ehNotaFila ? 'AGUARDANDO_BOLETO' : 'A_PAGAR',
@@ -4509,7 +4513,7 @@ window.analisarFinanceiroDocumento = async function(id, silencioso = false, semE
             vencimento: ehNota ? '' : (dados.vencimento || item.vencimento || ''),
             dataEmissao: ehNota ? (dados.dataEmissao || dados.emissao || item.dataEmissao || '') : (item.dataEmissao || ''),
             valor: Number(dados.valor || item.valor || 0),
-            conferenciaStatus: leituraFinanceiraIncompleta(dados) ? 'pendente' : 'conferido',
+            conferenciaStatus: statusConferenciaAposLeitura(item.conferenciaStatus, leituraFinanceiraIncompleta(dados)),
             geraCobranca: !ehNota,
             situacaoDocumento: ehNota ? (dados.situacaoDocumento === 'PAGO_A_VISTA' ? 'PAGO_A_VISTA' : 'AGUARDANDO_BOLETO') : (item.situacaoDocumento || 'A_PAGAR'),
             ...(ehNota && dados.situacaoDocumento === 'PAGO_A_VISTA' ? { pago: true, pagoEm: dados.dataEmissao || item.pagoEm || new Date().toISOString(), pagoOrigem: 'XML: pagamento à vista' } : {}),
@@ -4577,6 +4581,22 @@ async function analisarFinanceiroImportados(ids = []) {
     try { await sugerirVinculosFinanceiroSilencioso(); } catch (error) { console.warn('Sugestao automatica de vinculos falhou:', error); }
     renderFinanceiro();
     if (resumo) resumo.textContent = `${ids.length} importado(s) | ${lidos} lido(s), ${falhas} pendente(s)`;
+}
+
+async function restaurarImportadosSemAprovacaoFinanceiro() {
+    const lista = obterLancamentosFinanceiros();
+    const restaurados = lista.filter(deveRestaurarImportadoSemAprovacao);
+    if (!restaurados.length) return 0;
+
+    const agora = new Date().toISOString();
+    restaurados.forEach(item => {
+        item.conferenciaStatus = 'pendente';
+        item.caixaConferenciaRestauradaEm = agora;
+        item.atualizadoEm = agora;
+    });
+    salvarLancamentosFinanceiros(lista);
+    await Promise.all(restaurados.map(item => salvarFinanceiroNuvem(item).catch(() => false)));
+    return restaurados.length;
 }
 
 window.excluirFinanceiroSelecionados = async function() {
@@ -5403,6 +5423,8 @@ document.addEventListener('DOMContentLoaded', () => {
 // do e-mail em segundo plano (no maximo a cada 10 minutos).
 async function carregarFinanceiroComAutomacao() {
     await carregarFinanceiroNuvem();
+    const restaurados = await restaurarImportadosSemAprovacaoFinanceiro();
+    if (restaurados) renderFinanceiro();
     const agora = Date.now();
     if (agora - Number(window.__financeiroEmailVerificadoEm || 0) < 10 * 60 * 1000) return;
     window.__financeiroEmailVerificadoEm = agora;

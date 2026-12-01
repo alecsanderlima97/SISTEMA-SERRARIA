@@ -7,6 +7,7 @@ const MAPA_STORE = 'contratos';
 
 let mapaMatos = [];
 let mapaEntradas = [];
+let mapaEmpreiteiros = [];
 let mapaContratoTemp = null;
 let minhaLocalizacao = null;
 let localizacaoSolicitada = false;
@@ -249,11 +250,15 @@ function getFormData() {
     const longitudeValue = document.getElementById('mapaLongitude')?.value;
     const latitude = latitudeValue === '' ? null : Number(latitudeValue);
     const longitude = longitudeValue === '' ? null : Number(longitudeValue);
+    const empreiteiroSelect = document.getElementById('mapaEmpreiteiroId');
+    const empreiteiroOption = empreiteiroSelect?.options[empreiteiroSelect.selectedIndex];
 
     return {
         id,
         nome: document.getElementById('mapaNomeMato')?.value.trim() || '',
         status: document.getElementById('mapaStatus')?.value || 'EM_ANALISE',
+        empreiteiroId: empreiteiroSelect?.value || null,
+        empreiteiroNome: empreiteiroSelect?.value ? (empreiteiroOption?.textContent || '').trim() : '',
         proprietario: document.getElementById('mapaProprietario')?.value.trim() || '',
         telefone: document.getElementById('mapaTelefone')?.value.trim() || '',
         email: document.getElementById('mapaEmail')?.value.trim() || '',
@@ -275,6 +280,8 @@ function preencherForm(item = {}) {
     document.getElementById('mapaMatoId').value = item.id || '';
     document.getElementById('mapaNomeMato').value = item.nome || '';
     document.getElementById('mapaStatus').value = item.status || 'EM_ANALISE';
+    const empreiteiroSelect = document.getElementById('mapaEmpreiteiroId');
+    if (empreiteiroSelect) empreiteiroSelect.value = item.empreiteiroId || '';
     document.getElementById('mapaProprietario').value = item.proprietario || '';
     document.getElementById('mapaTelefone').value = item.telefone || '';
     document.getElementById('mapaEmail').value = item.email || '';
@@ -352,6 +359,36 @@ function statusLabel(status) {
 function distanciaDaLocalizacaoAtual(item) {
     const distancia = calcularDistanciaKm(minhaLocalizacao, item);
     return Number.isFinite(distancia) ? formatarDistancia(distancia) : '';
+}
+
+function renderizarEmpreiteirosMapa(valorSelecionado = '') {
+    const select = document.getElementById('mapaEmpreiteiroId');
+    if (!select) return;
+    const atual = valorSelecionado || select.value;
+    select.innerHTML = '<option value="">Sem empreiteiro vinculado</option>';
+    mapaEmpreiteiros
+        .filter(item => item?.id)
+        .sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'))
+        .forEach(item => {
+            const option = document.createElement('option');
+            option.value = item.id;
+            option.textContent = item.nome || 'Empreiteiro sem nome';
+            select.appendChild(option);
+        });
+    if (atual && [...select.options].some(option => option.value === atual)) select.value = atual;
+}
+
+async function carregarEmpreiteirosMapa() {
+    try {
+        mapaEmpreiteiros = window.FS?.getCollection
+            ? await window.FS.getCollection('empreiteiros')
+            : (await getDocs(collection(db, 'empreiteiros'))).docs.map(item => ({ id: item.id, ...item.data() }));
+        renderizarEmpreiteirosMapa();
+    } catch (error) {
+        mapaEmpreiteiros = [];
+        renderizarEmpreiteirosMapa();
+        console.warn('Mapa: nao foi possivel carregar os empreiteiros.', error);
+    }
 }
 
 async function carregarMapaMatos() {
@@ -496,6 +533,7 @@ function renderMapaMatos() {
             </div>
             <div class="mapa-mato-info">
                 <span><i class="fa-solid fa-user"></i> ${escapeHtml(item.proprietario || '-')}</span>
+                <span><i class="fa-solid fa-helmet-safety"></i> ${escapeHtml(item.empreiteiroNome || 'Sem empreiteiro vinculado')}</span>
                 <span><i class="fa-solid fa-phone"></i> ${escapeHtml(item.telefone || '-')}</span>
                 <span><i class="fa-solid fa-location-dot"></i> ${escapeHtml(item.endereco || '-')}</span>
                 <span><i class="fa-solid fa-ruler-combined"></i> ${escapeHtml(formatarArea(item))}</span>
@@ -607,14 +645,19 @@ function abrirMapaMato(id, tipo = 'maps') {
     if (url) window.open(url, '_blank', 'noopener,noreferrer');
 }
 
-function abrirMapaAtual(tipo = 'maps') {
+async function abrirMapaAtual(tipo = 'maps') {
     const data = getFormData();
-    const url = tipo === 'earth' ? earthUrl(data) : mapsUrl(data);
+    const temDestino = Boolean(queryMapa(data));
+    const janela = !temDestino && !minhaLocalizacao ? window.open('', '_blank') : null;
+    const alvo = temDestino ? data : (minhaLocalizacao || await obterMinhaLocalizacao());
+    const url = tipo === 'earth' ? earthUrl(alvo) : mapsUrl(alvo);
     if (!url) {
-        alert('Informe endereco ou coordenadas para abrir o mapa.');
+        janela?.close();
+        alert('Informe endereco ou coordenadas, ou permita o acesso a sua localizacao para abrir o mapa.');
         return;
     }
-    window.open(url, '_blank', 'noopener,noreferrer');
+    if (janela) janela.location.href = url;
+    else window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 async function abrirRotaComItem(item) {
@@ -683,6 +726,7 @@ window.abrirContratoMapa = abrirContratoMapa;
 
 document.addEventListener('DOMContentLoaded', () => {
     bindMapa();
+    carregarEmpreiteirosMapa();
     carregarMapaMatos();
     atualizarPreviewMapa();
     atualizarConversaoArea();

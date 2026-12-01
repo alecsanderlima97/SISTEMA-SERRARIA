@@ -120,7 +120,7 @@ export function calculateCommercialSimulation(input = {}, options = {}) {
         : COMMERCIAL_MODES.SIMPLE;
     const taxPercent = safePercent(input.taxaPercentual);
     const discountPercent = safePercent(input.descontoPercentual);
-    const freight = Math.max(0, parseDecimal(input.frete));
+    const freightPerM3 = Math.max(0, parseDecimal(input.frete));
     const otherExpenses = Math.max(0, parseDecimal(input.outrasDespesas));
     const reversePrice = Math.max(0, parseDecimal(input.precoFinalReverso));
     const adjustmentOldPrice = Math.max(0, parseDecimal(input.precoAntigo));
@@ -133,8 +133,9 @@ export function calculateCommercialSimulation(input = {}, options = {}) {
     const discountTotal = roundMoney(itens.reduce((sum, item) => sum + item.valorDesconto, 0));
     const productFinalTotal = roundMoney(itens.reduce((sum, item) => sum + item.valorFinal, 0));
     const productNetTotal = roundMoney(itens.reduce((sum, item) => sum + item.valorLiquido, 0));
-    const operationTotal = roundMoney(productFinalTotal + freight + otherExpenses);
-    const netOperationTotal = roundMoney(productNetTotal - freight - otherExpenses);
+    const freightTotal = roundMoney(freightPerM3 * volumeTotal);
+    const operationTotal = roundMoney(productFinalTotal + freightTotal + otherExpenses);
+    const netOperationTotal = roundMoney(productNetTotal - freightTotal - otherExpenses);
 
     const comparisonBase = { ...input, taxaPercentual: taxPercent, descontoPercentual: 0 };
     const simple = includeComparison
@@ -156,7 +157,9 @@ export function calculateCommercialSimulation(input = {}, options = {}) {
         modalidade: mode,
         taxaPercentual: roundMoney(taxPercent),
         descontoPercentual: roundMoney(discountPercent),
-        frete: roundMoney(freight),
+        frete: roundMoney(freightPerM3),
+        fretePorM3: roundMoney(freightPerM3),
+        freteTotal: freightTotal,
         outrasDespesas: roundMoney(otherExpenses),
         itens,
         volumeTotal,
@@ -174,11 +177,11 @@ export function calculateCommercialSimulation(input = {}, options = {}) {
         comparacao: includeComparison ? {
             acrescimoSimples: {
                 precoPorM3: simple.precoFinalPorM3,
-                total: roundMoney(simple.produtoFinalTotal + freight + otherExpenses)
+                total: roundMoney(simple.produtoFinalTotal + freightTotal + otherExpenses)
             },
             preservacaoLiquido: {
                 precoPorM3: preserve.precoFinalPorM3,
-                total: roundMoney(preserve.produtoFinalTotal + freight + otherExpenses)
+                total: roundMoney(preserve.produtoFinalTotal + freightTotal + otherExpenses)
             }
         } : null,
         erros: errors

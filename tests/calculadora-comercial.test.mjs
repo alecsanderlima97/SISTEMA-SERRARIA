@@ -20,7 +20,9 @@ const base = {
 const simple = calculateCommercialSimulation({ ...base, modalidade: COMMERCIAL_MODES.SIMPLE });
 assert.equal(simple.precoFinalPorM3, 1103.93);
 assert.equal(simple.impostosTotal, 234.83);
-assert.equal(simple.totalOperacao, 2879.83);
+assert.equal(simple.freteTotal, 275);
+assert.equal(simple.totalOperacao, 3044.83);
+assert.equal(simple.liquidoTotalOperacao, 2240);
 assert.equal(simple.volumeTotal, 2.5);
 assert.ok(simple.comparacao.acrescimoSimples);
 assert.ok(simple.comparacao.preservacaoLiquido);

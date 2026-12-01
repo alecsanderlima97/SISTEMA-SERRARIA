@@ -1190,7 +1190,11 @@ function atualizarInfoMapaMatoEntrada() {
         info.textContent = 'Vincule a carga para acompanhar volume, custos e saldo do mato.';
         return;
     }
-    const partes = [item.proprietario, item.endereco].filter(Boolean);
+    const partes = [
+        item.empreiteiroNome ? `Empreiteiro: ${item.empreiteiroNome}` : '',
+        item.proprietario,
+        item.endereco
+    ].filter(Boolean);
     info.textContent = partes.length ? partes.join(' | ') : 'Local vinculado ao controle operacional do Mapa.';
 }
 
@@ -1232,13 +1236,20 @@ function aplicarMapaMatoSelecionadoEntrada() {
     const item = obterMapaMatoSelecionadoEntrada();
     atualizarInfoMapaMatoEntrada();
     if (!item) return;
+    if (item.empreiteiroId && selectEmpreiteiro && [...selectEmpreiteiro.options].some(option => option.value === item.empreiteiroId)) {
+        selectEmpreiteiro.value = item.empreiteiroId;
+        preencherDadosEmpreiteiroSelecionado();
+    }
     const nome = String(item.nome || '').toUpperCase().trim();
     const entMatoSelect = document.getElementById('entMatoSelect');
     if (entMatoSelect?.style.display !== 'none') {
         const option = [...entMatoSelect.options].find(opt => normalizarNomeMato(opt.value) === normalizarNomeMato(nome));
-        if (option) entMatoSelect.value = option.value;
+        if (option) {
+            entMatoSelect.value = option.value;
+            if (entMato) entMato.value = option.value;
+        }
     }
-    if (entMato) entMato.value = nome;
+    if (entMato?.style.display !== 'none') entMato.value = nome;
     calcularVolumeAtual();
 }
 

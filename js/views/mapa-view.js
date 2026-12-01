@@ -29,6 +29,12 @@
                                 </select>
                             </div>
                             <div class="input-group">
+                                <label for="mapaEmpreiteiroId">Empreiteiro responsavel</label>
+                                <select id="mapaEmpreiteiroId">
+                                    <option value="">Sem empreiteiro vinculado</option>
+                                </select>
+                            </div>
+                            <div class="input-group">
                                 <label for="mapaProprietario">Dono / proprietario *</label>
                                 <input type="text" id="mapaProprietario" placeholder="Nome do dono" required>
                             </div>

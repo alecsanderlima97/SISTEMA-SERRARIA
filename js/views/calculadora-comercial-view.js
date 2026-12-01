@@ -59,8 +59,8 @@
                                 <input id="calcComDesconto" type="text" inputmode="decimal" value="0" placeholder="0,00">
                             </div>
                             <div class="calccom-field">
-                                <label for="calcComFrete">Frete da operação (R$)</label>
-                                <input id="calcComFrete" type="text" inputmode="decimal" value="0,00" placeholder="R$ 0,00">
+                                <label for="calcComFrete">Frete (R$/m³)</label>
+                                <input id="calcComFrete" type="text" inputmode="decimal" value="0,00" placeholder="R$ 0,00/m³">
                             </div>
                             <div class="calccom-field">
                                 <label for="calcComOutras">Outras despesas (R$)</label>
@@ -104,19 +104,19 @@
                 <aside class="calccom-results" aria-label="Resultados da simulação">
                     <div class="calccom-result-head"><div><span class="calccom-eyebrow">Resultado em tempo real</span><h2>Resumo da operação</h2></div><span id="calcComResultadoModo" class="calccom-mode-badge">Acréscimo simples</span></div>
                     <div class="calccom-kpis">
-                        <article class="calccom-kpi"><span>Preço original / m³</span><strong id="calcComKpiOriginal">R$ 0,00</strong></article>
-                        <article class="calccom-kpi calccom-kpi-danger"><span>Impostos e taxas</span><strong id="calcComKpiImpostos">R$ 0,00</strong></article>
-                        <article class="calccom-kpi calccom-kpi-danger"><span>Desconto comercial</span><strong id="calcComKpiDesconto">R$ 0,00</strong></article>
-                        <article class="calccom-kpi"><span>Preço final / m³</span><strong id="calcComKpiFinal">R$ 0,00</strong></article>
-                        <article class="calccom-kpi calccom-kpi-success"><span>Valor líquido / m³</span><strong id="calcComKpiLiquido">R$ 0,00</strong></article>
+                        <article class="calccom-kpi"><span>Preço médio original / m³</span><strong id="calcComKpiOriginal">R$ 0,00</strong><small>Média ponderada dos itens</small></article>
+                        <article class="calccom-kpi calccom-kpi-danger"><span>Impostos e taxas da madeira</span><strong id="calcComKpiImpostos">R$ 0,00</strong><small>Total da operação</small></article>
+                        <article class="calccom-kpi calccom-kpi-danger"><span>Desconto comercial</span><strong id="calcComKpiDesconto">R$ 0,00</strong><small>Total concedido</small></article>
+                        <article class="calccom-kpi"><span>Preço médio final / m³</span><strong id="calcComKpiFinal">R$ 0,00</strong><small>Antes do frete</small></article>
+                        <article class="calccom-kpi calccom-kpi-success"><span>Líquido médio / m³</span><strong id="calcComKpiLiquido">R$ 0,00</strong><small>Após taxas, sem frete</small></article>
                         <article class="calccom-kpi"><span>Volume total</span><strong id="calcComKpiVolume">0,000 m³</strong></article>
                     </div>
-                    <div class="calccom-total-block"><span>Valor total da carga</span><strong id="calcComKpiTotal">R$ 0,00</strong><small id="calcComKpiTotalDetail">Produtos + frete + outras despesas</small></div>
-                    <div class="calccom-net-block"><span>Valor líquido total da operação</span><strong id="calcComKpiLiquidoTotal">R$ 0,00</strong><small>Após impostos, descontos e despesas informadas</small></div>
+                    <div class="calccom-total-block"><span>Total cobrado da operação</span><strong id="calcComKpiTotal">R$ 0,00</strong><small id="calcComKpiTotalDetail">Produtos após impostos/descontos + frete por m³ × volume + despesas</small></div>
+                    <div class="calccom-net-block"><span>Líquido após frete e despesas</span><strong id="calcComKpiLiquidoTotal">R$ 0,00</strong><small id="calcComKpiLiquidoDetail">Madeira líquida - frete - outras despesas</small></div>
                     <div class="calccom-comparison">
-                        <div class="calccom-subhead"><strong>Comparação de modalidades</strong><small>Sem alterar os campos atuais</small></div>
-                        <div class="calccom-compare-row"><span>Acréscimo simples</span><strong id="calcComCompSimples">R$ 0,00/m³</strong><em id="calcComCompSimplesTotal">R$ 0,00</em></div>
-                        <div class="calccom-compare-row"><span>Preservação do valor líquido</span><strong id="calcComCompPreserva">R$ 0,00/m³</strong><em id="calcComCompPreservaTotal">R$ 0,00</em></div>
+                        <div class="calccom-subhead"><strong>Comparação do preço da madeira</strong><small>Frete e despesas ficam fora do preço por m³</small></div>
+                        <div class="calccom-compare-row"><span>Acréscimo simples</span><strong id="calcComCompSimples">R$ 0,00/m³</strong><em>Total da operação: <b id="calcComCompSimplesTotal">R$ 0,00</b></em></div>
+                        <div class="calccom-compare-row"><span>Preservação do valor líquido</span><strong id="calcComCompPreserva">R$ 0,00/m³</strong><em>Total da operação: <b id="calcComCompPreservaTotal">R$ 0,00</b></em></div>
                     </div>
                     <div id="calcComReajusteResumo" class="calccom-adjustment-summary" hidden>Reajuste calculado: <strong id="calcComReajustePercent">0,00%</strong></div>
                     <div id="calcComErros" class="calccom-errors" hidden></div>

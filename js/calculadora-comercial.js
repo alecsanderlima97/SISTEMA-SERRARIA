@@ -187,6 +187,8 @@ function updateResults() {
     $('calcComKpiVolume').textContent = `${formatNumber(data.volumeTotal)} m³`;
     $('calcComKpiTotal').textContent = formatBRL(data.totalOperacao);
     $('calcComKpiLiquidoTotal').textContent = formatBRL(data.liquidoTotalOperacao);
+    $('calcComKpiTotalDetail').textContent = `Produtos após impostos/descontos: ${formatBRL(data.produtoFinalTotal)} + frete: ${formatBRL(data.frete)}/m³ × ${formatNumber(data.volumeTotal)} m³ = ${formatBRL(data.freteTotal)} + despesas: ${formatBRL(data.outrasDespesas)}`;
+    $('calcComKpiLiquidoDetail').textContent = `Madeira líquida: ${formatBRL(data.liquidoProdutoTotal)} - frete total: ${formatBRL(data.freteTotal)} - despesas: ${formatBRL(data.outrasDespesas)}`;
     $('calcComCompSimples').textContent = `${formatBRL(data.comparacao.acrescimoSimples.precoPorM3)}/m³`;
     $('calcComCompSimplesTotal').textContent = formatBRL(data.comparacao.acrescimoSimples.total);
     $('calcComCompPreserva').textContent = `${formatBRL(data.comparacao.preservacaoLiquido.precoPorM3)}/m³`;
@@ -266,6 +268,8 @@ function serializarSimulacao(data) {
         taxaPercentual: parseDecimal(input.taxaPercentual),
         descontoPercentual: parseDecimal(input.descontoPercentual),
         frete: parseDecimal(input.frete),
+        fretePorM3: parseDecimal(input.frete),
+        freteTotal: data.freteTotal,
         outrasDespesas: parseDecimal(input.outrasDespesas),
         precoAntigo: parseDecimal(input.precoAntigo),
         precoNovo: parseDecimal(input.precoNovo),
@@ -288,7 +292,7 @@ function preencherSimulacao(simulacao, duplicar = false) {
     setField('calcComModalidade', simulacao.modalidade || COMMERCIAL_MODES.SIMPLE);
     setField('calcComTaxa', String(simulacao.taxaPercentual ?? 0).replace('.', ','));
     setField('calcComDesconto', String(simulacao.descontoPercentual ?? 0).replace('.', ','));
-    setField('calcComFrete', formatInputMoney(simulacao.frete));
+    setField('calcComFrete', formatInputMoney(simulacao.fretePorM3 ?? simulacao.frete));
     setField('calcComOutras', formatInputMoney(simulacao.outrasDespesas));
     setField('calcComPrecoAntigo', formatInputMoney(simulacao.precoAntigo));
     setField('calcComPrecoNovo', formatInputMoney(simulacao.precoNovo));
@@ -417,6 +421,7 @@ function whatsappText(data) {
         '',
         `Volume total: ${formatNumber(data.volumeTotal)} m³`,
         `Valor total da carga: ${formatBRL(data.totalOperacao)}`,
+        `Frete: ${formatBRL(data.frete)}/m³ x ${formatNumber(data.volumeTotal)} m³ = ${formatBRL(data.freteTotal)}`,
         `Valor líquido estimado: ${formatBRL(data.liquidoTotalOperacao)}`,
         `Taxas: ${data.taxaPercentual.toLocaleString('pt-BR')}% | Desconto: ${data.descontoPercentual.toLocaleString('pt-BR')}%`,
         '',
@@ -444,7 +449,7 @@ async function copiarWhatsApp() {
 function printableHtml(data) {
     const input = currentInput();
     const rows = data.itens.map(item => `<tr><td>${escapeHtml(item.produto || 'Produto')}</td><td>${formatNumber(item.volume)} m³</td><td>${formatBRL(item.precoFinal)}</td><td>${formatBRL(item.valorFinal)}</td></tr>`).join('');
-    return `<div class="doc-header"><div><strong style="color:#0f8fa6;">ORQUESTRA MAD360</strong><h1 style="margin:8px 0 0;">Orçamento Comercial</h1><p>${escapeHtml(input.titulo || 'Simulação de preços')}</p></div><div class="doc-title"><p>${new Date().toLocaleDateString('pt-BR')}</p><p>${escapeHtml(input.clienteNome || 'Sem cliente vinculado')}</p></div></div><div class="doc-grid"><div class="doc-card"><h3>Parâmetros</h3><p>Modalidade: <strong>${escapeHtml($('calcComResultadoModo').textContent)}</strong></p><p>Taxas: <strong>${data.taxaPercentual.toLocaleString('pt-BR')}%</strong></p><p>Desconto: <strong>${data.descontoPercentual.toLocaleString('pt-BR')}%</strong></p></div><div class="doc-card"><h3>Resumo</h3><p>Volume: <strong>${formatNumber(data.volumeTotal)} m³</strong></p><p>Preço médio final: <strong>${formatBRL(data.precoFinalPorM3)}/m³</strong></p><p>Valor líquido: <strong class="doc-money">${formatBRL(data.liquidoTotalOperacao)}</strong></p></div></div><table class="doc-table"><thead><tr><th>Produto</th><th>Quantidade</th><th>Preço final / m³</th><th>Total</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="3" class="doc-total">Valor total da operação</td><td class="doc-total">${formatBRL(data.totalOperacao)}</td></tr></tfoot></table><div class="doc-note">Frete: ${formatBRL(data.frete)} · Outras despesas: ${formatBRL(data.outrasDespesas)} · Impostos e taxas: ${formatBRL(data.impostosTotal)}<br><span class="doc-muted">Documento de simulação comercial. A nota fiscal deverá refletir o valor real da operação.</span></div>`;
+    return `<div class="doc-header"><div><strong style="color:#0f8fa6;">ORQUESTRA MAD360</strong><h1 style="margin:8px 0 0;">Orçamento Comercial</h1><p>${escapeHtml(input.titulo || 'Simulação de preços')}</p></div><div class="doc-title"><p>${new Date().toLocaleDateString('pt-BR')}</p><p>${escapeHtml(input.clienteNome || 'Sem cliente vinculado')}</p></div></div><div class="doc-grid"><div class="doc-card"><h3>Parâmetros</h3><p>Modalidade: <strong>${escapeHtml($('calcComResultadoModo').textContent)}</strong></p><p>Taxas: <strong>${data.taxaPercentual.toLocaleString('pt-BR')}%</strong></p><p>Desconto: <strong>${data.descontoPercentual.toLocaleString('pt-BR')}%</strong></p></div><div class="doc-card"><h3>Resumo</h3><p>Volume: <strong>${formatNumber(data.volumeTotal)} m³</strong></p><p>Preço médio final: <strong>${formatBRL(data.precoFinalPorM3)}/m³</strong></p><p>Frete: <strong>${formatBRL(data.frete)}/m³ × ${formatNumber(data.volumeTotal)} m³ = ${formatBRL(data.freteTotal)}</strong></p><p>Valor líquido: <strong class="doc-money">${formatBRL(data.liquidoTotalOperacao)}</strong></p></div></div><table class="doc-table"><thead><tr><th>Produto</th><th>Quantidade</th><th>Preço final / m³</th><th>Total</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="3" class="doc-total">Valor total da operação</td><td class="doc-total">${formatBRL(data.totalOperacao)}</td></tr></tfoot></table><div class="doc-note">Frete total: ${formatBRL(data.freteTotal)} · Outras despesas: ${formatBRL(data.outrasDespesas)} · Impostos e taxas: ${formatBRL(data.impostosTotal)}<br><span class="doc-muted">Documento de simulação comercial. A nota fiscal deverá refletir o valor real da operação.</span></div>`;
 }
 
 async function gerarPdf() {
