@@ -1,5 +1,5 @@
 import { 
-    auth, db, doc, getDoc, setDoc, getDocs, collection, query, where, deleteDoc, updateDoc,
+    auth, db, doc, getDoc, setDoc, updateDoc,
     signInWithEmailAndPassword, createUserWithEmailAndPassword,
     GoogleAuthProvider, signInWithRedirect, signInWithPopup, getRedirectResult
 } from './firebase-init.js';
@@ -64,6 +64,9 @@ function mensagemErroGoogle(error) {
     }
     if (error?.code === 'auth/account-exists-with-different-credential') {
         return 'Este e-mail já existe com outro tipo de login. Entre com e-mail e senha ou use a mesma forma cadastrada.';
+    }
+    if (error?.code === 'permission-denied') {
+        return 'O Google autenticou, mas o perfil do usuário não pôde ser preparado. Atualize a página e tente novamente.';
     }
     return `Falha ao acessar com Google.${detalhe} Tente novamente ou entre com e-mail e senha.`;
 }
@@ -169,27 +172,6 @@ async function prepararUsuarioGoogle(user) {
     const userSnap = await getDoc(userRef);
 
     if (userSnap.exists()) return;
-
-    const usersColl = collection(db, 'usuarios');
-    const q = query(usersColl, where('email', '==', user.email));
-    const qSnap = await getDocs(q);
-
-    if (!qSnap.empty) {
-        const docExistente = qSnap.docs[0];
-        const dadosExistentes = docExistente.data();
-
-        await setDoc(userRef, {
-            ...dadosExistentes,
-            uid: user.uid,
-            empresaId: dadosExistentes.empresaId || DEFAULT_EMPRESA_ID,
-            atualizadoEm: new Date().toISOString()
-        });
-
-        if (docExistente.id !== user.uid) {
-            await deleteDoc(doc(db, 'usuarios', docExistente.id));
-        }
-        return;
-    }
 
     const cargoGoogle = getCargoInicial(user.email);
     await setDoc(userRef, {

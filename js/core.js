@@ -1431,24 +1431,10 @@ const App = {
                     }
                     
                     if (!userSnap.exists()) {
-                        // Tenta buscar pré-cadastro por email
-                        const usersColl = collection(db, 'usuarios');
-                        const q = query(usersColl, where('email', '==', user.email));
-                        const qSnap = await getDocs(q);
-                        
-                        if (!qSnap.empty) {
-                            const preDoc = qSnap.docs[0];
-                            const preData = preDoc.data();
-                            await setDoc(userRef, {
-                                ...preData,
-                                uid: user.uid,
-                                empresaId: preData.empresaId || DEFAULT_EMPRESA_ID,
-                                atualizadoEm: new Date().toISOString()
-                            });
-                            if (preDoc.id !== user.uid) {
-                                await deleteDoc(doc(db, 'usuarios', preDoc.id));
-                            }
-                        } else if (isAdminBootstrapEmail(user.email)) {
+                        // O perfil inicial deve ser criado no documento do proprio UID.
+                        // Buscar a colecao inteira por e-mail causa permission-denied para
+                        // usuarios comuns e nao deve ser resolvido abrindo essa leitura.
+                        if (isAdminBootstrapEmail(user.email)) {
                             await setDoc(userRef, getAdminBootstrapPayload(user));
                         } else {
                             await setDoc(userRef, {
