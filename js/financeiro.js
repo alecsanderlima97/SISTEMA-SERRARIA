@@ -4541,7 +4541,7 @@ window.analisarFinanceiroDocumento = async function(id, silencioso = false, semE
                 await excluirFinanceiroNuvem(id).catch(() => false);
                 return false;
             }
-            const msg = mensagemLancamentoDuplicadoFinanceiro(atualizado, duplicado).replace('A importação foi cancelada para evitar boleto/nota repetido.', 'Este da caixa é uma cópia. Quer tirar da caixa de conferência?');
+            const msg = mensagemLancamentoDuplicadoFinanceiro(atualizado, duplicado).replace('A importação foi cancelada para evitar boleto/nota repetido.', 'Este documento da caixa é uma CÓPIA de um lançamento que já está na lista (o original continua lá).\n\nOK = tirar a cópia da caixa · Cancelar = manter.');
             if (confirm(msg)) await removerDuplicadosCaixaFinanceiro([id]);
             return false;
         }
@@ -4551,7 +4551,7 @@ window.analisarFinanceiroDocumento = async function(id, silencioso = false, semE
         salvarLancamentosFinanceiros(lista);
         await salvarFinanceiroNuvem(item);
         if (!silencioso) renderFinanceiro();
-        if (!silencioso) alert(`Documento analisado${usouIA ? ' com apoio da IA' : ''}. Confira o valor e vencimento na lista.`);
+        if (!silencioso) alert(`Documento lido${usouIA ? ' com apoio da IA' : ''}: ${item.descricao || ''} · ${formatarMoeda(item.valor)}${item.vencimento ? ` · vence ${dataBR(item.vencimento)}` : ''}.\n${item.conferenciaStatus === 'pendente' ? 'Ele continua na caixa de conferência: confira e clique em Aprovar.' : 'Confira na lista.'}`);
         return true;
     } catch (error) {
         console.error('Falha ao analisar documento financeiro:', error);
