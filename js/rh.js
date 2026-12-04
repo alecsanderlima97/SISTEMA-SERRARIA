@@ -5,6 +5,7 @@ import { db, collection, addDoc, getDocs, doc, updateDoc, deleteDoc, getDoc } fr
 const funcionariosCollection = collection(db, 'funcionarios');
 const holeritesCollection = collection(db, 'holerites');
 let funcionariosAtuais = [];
+let holeritesAtuais = [];
 let funcionarioEditandoId = null;
 let horaExtraEditandoId = null;
 let anexosAtestadoAtual = [];
@@ -472,10 +473,12 @@ async function carregarFuncionarios() {
     try {
         const snap = await getDocs(funcionariosCollection);
         const holeritesPorFuncionario = new Map();
+        holeritesAtuais = [];
         try {
             const holeritesSnap = await getDocs(holeritesCollection);
             holeritesSnap.forEach(docSnap => {
                 const holerite = { id: docSnap.id, ...docSnap.data() };
+                holeritesAtuais.push(holerite);
                 if (!holerite.funcionarioId) return;
                 const chaveAtual = String(holerite.competencia || holerite.dataReferencia || holerite.importadoEm || '');
                 const anterior = holeritesPorFuncionario.get(holerite.funcionarioId);
@@ -515,8 +518,16 @@ function funcionarioEmFerias(funcionario) {
     return hoje >= inicio && hoje <= fim;
 }
 
+function normalizarNumeroRH(valor) {
+    if (typeof valor === 'number') return Number.isFinite(valor) ? valor : 0;
+    const texto = String(valor ?? '').trim();
+    if (!texto) return 0;
+    const normalizado = texto.includes(',') ? texto.replace(/\./g, '').replace(',', '.') : texto;
+    return Number(normalizado) || 0;
+}
+
 function formatarMoedaRH(valor) {
-    return Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    return normalizarNumeroRH(valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
 function calcularResumoHorasExtras(func, lista = null) {
@@ -584,6 +595,33 @@ function obterFechamentoFuncionarioMes(func, mes) {
     return historico.find(item => item.mes === mes) || null;
 }
 
+function competenciaHoleriteRH(holerite) {
+    const valor = String(holerite?.competencia || holerite?.dataReferencia || holerite?.importadoEm || '');
+    return valor.match(/^(\d{4})-(\d{2})/)?.[0] || '';
+}
+
+function obterHoleriteFuncionarioMesRH(funcionarioId, mes) {
+    return holeritesAtuais
+        .filter(item => String(item.funcionarioId) === String(funcionarioId) && competenciaHoleriteRH(item) === mes)
+        .sort((a, b) => String(b.importadoEm || b.id || '').localeCompare(String(a.importadoEm || a.id || '')))[0] || null;
+}
+
+function resumoHorasExtrasPeriodoRH(funcionario, mes) {
+    if (!mes) return calcularResumoHorasExtras(funcionario);
+    const lancamentosAbertos = (funcionario?.horasExtras || []).filter(item => String(item.data || '').slice(0, 7) === mes);
+    const lancamentosFechados = (funcionario?.historicoHorasExtras || [])
+        .filter(item => String(item.mes || '') === mes)
+        .flatMap(item => Array.isArray(item.lancamentos) ? item.lancamentos : []);
+    const lancamentos = [...lancamentosAbertos, ...lancamentosFechados];
+    if (lancamentos.length) return calcularResumoHorasExtras(funcionario, lancamentos);
+    return (funcionario?.historicoHorasExtras || [])
+        .filter(item => String(item.mes || '') === mes)
+        .reduce((total, item) => ({
+            horas: total.horas + normalizarNumeroRH(item.totalHoras),
+            valor: total.valor + normalizarNumeroRH(item.totalValor)
+        }), { horas: 0, valor: 0 });
+}
+
 function preencherFiltroMesIndicadoresRH() {
     const select = document.getElementById('rhFiltroMesIndicadores');
     if (!select) return;
@@ -592,6 +630,13 @@ function preencherFiltroMesIndicadoresRH() {
         (func.historicoHorasExtras || []).forEach(fech => {
             if (fech?.mes) meses.set(fech.mes, fech.mesLabel || fech.mes);
         });
+    });
+    holeritesAtuais.forEach(holerite => {
+        const mes = competenciaHoleriteRH(holerite);
+        if (!mes) return;
+        const [ano, numeroMes] = mes.split('-').map(Number);
+        const label = new Date(ano, numeroMes - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+        meses.set(mes, label);
     });
     const valorAtual = mesIndicadoresRH;
     select.innerHTML = '<option value="aberto">Mes em aberto</option>' + [...meses.entries()]
@@ -634,32 +679,26 @@ function atualizarKPIsRH() {
     const totalFuncionarios = funcionariosAtuais.length;
     const totalFerias = funcionariosAtuais.filter(funcionarioEmFerias).length;
     const usandoMesFechado = mesIndicadoresRH !== 'aberto';
-    const funcionariosDoPeriodo = usandoMesFechado
-        ? funcionariosAtuais.filter(f => obterFechamentoFuncionarioMes(f, mesIndicadoresRH))
-        : funcionariosAtuais;
-    const valorBrutoHolerite = funcionario => funcionario.ultimoHolerite
-        ? Number(funcionario.ultimoHolerite.valorBruto ?? funcionario.ultimoHolerite.totalProventos ?? 0)
-        : 0;
-    const valorValeHolerite = funcionario => funcionario.ultimoHolerite
-        ? Number(funcionario.ultimoHolerite.vale || 0)
-        : Number(funcionario.vale || 0);
-    const valorLiquidoHolerite = funcionario => funcionario.ultimoHolerite
-        ? Number(funcionario.ultimoHolerite.valorLiquido || 0)
-        : 0;
+    const funcionariosDoPeriodo = funcionariosAtuais;
+    const obterHoleriteDoPeriodo = funcionario => usandoMesFechado
+        ? obterHoleriteFuncionarioMesRH(funcionario.id, mesIndicadoresRH)
+        : funcionario.ultimoHolerite;
+    const valorBrutoHolerite = funcionario => {
+        const holerite = obterHoleriteDoPeriodo(funcionario);
+        return holerite ? normalizarNumeroRH(holerite.valorBruto ?? holerite.totalProventos) : 0;
+    };
+    const valorValeHolerite = funcionario => {
+        const holerite = obterHoleriteDoPeriodo(funcionario);
+        return holerite ? normalizarNumeroRH(holerite.vale) : (usandoMesFechado ? 0 : normalizarNumeroRH(funcionario.vale));
+    };
+    const valorLiquidoHolerite = funcionario => normalizarNumeroRH(obterHoleriteDoPeriodo(funcionario)?.valorLiquido);
     const totalBrutoHolerites = funcionariosDoPeriodo.reduce((acc, f) => acc + valorBrutoHolerite(f), 0);
     const totalVales = funcionariosDoPeriodo.reduce((acc, f) => acc + valorValeHolerite(f), 0);
     const totalLiquidoHolerites = funcionariosDoPeriodo.reduce((acc, f) => acc + valorLiquidoHolerite(f), 0);
     const totalPagoLiquidoVale = totalLiquidoHolerites + totalVales;
     const resumoHorasExtrasPeriodo = funcionariosDoPeriodo.reduce((acc, f) => {
-        if (!usandoMesFechado) {
-            const resumo = calcularResumoHorasExtras(f);
-            return { horas: acc.horas + resumo.horas, valor: acc.valor + resumo.valor };
-        }
-        const fechamento = obterFechamentoFuncionarioMes(f, mesIndicadoresRH);
-        return {
-            horas: acc.horas + Number(fechamento?.totalHoras || 0),
-            valor: acc.valor + Number(fechamento?.totalValor || 0)
-        };
+        const resumo = resumoHorasExtrasPeriodoRH(f, usandoMesFechado ? mesIndicadoresRH : '');
+        return { horas: acc.horas + resumo.horas, valor: acc.valor + resumo.valor };
     }, { horas: 0, valor: 0 });
 
     const setText = (id, value) => {

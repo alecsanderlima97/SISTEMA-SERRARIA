@@ -40,12 +40,12 @@
         'financeiroKpiQtd': 'Quantidade de registros financeiros cadastrados no sistema.',
         'financeiroKpiDespesas': 'Soma das despesas financeiras do período utilizado pelos indicadores.',
 
-        'rhKpiFuncionarios': 'Quantidade de funcionários cadastrados. Com uma competência fechada, considera os funcionários que possuem fechamento naquele mês.',
+        'rhKpiFuncionarios': 'Quantidade de funcionários cadastrados. A competência selecionada altera os valores dos holerites, mas mantém o quadro completo de funcionários para mostrar também pendências.',
         'rhKpiFerias': 'Quantidade de funcionários em férias hoje, conforme as datas de início e fim cadastradas.',
-        'rhKpiSalarios': 'Soma do valor bruto (valorBruto ou totalProventos) do último holerite importado de cada funcionário. Não é salário-base, líquido ou total pago.',
-        'rhKpiLiquido': 'Soma do valor líquido dos últimos holerites importados. Este valor não inclui o vale/adiantamento.',
-        'rhKpiVales': 'Soma do vale/adiantamento registrado no último holerite de cada funcionário. Sem holerite, usa o vale informado no cadastro.',
-        'rhKpiPagoLiquidoVale': 'Valor de referência para o saque: total líquido dos holerites + total de vales/adiantamentos.',
+        'rhKpiSalarios': 'Soma do valor bruto (valorBruto ou totalProventos) dos holerites da competência selecionada. Em Mês em aberto, usa o último holerite importado de cada funcionário.',
+        'rhKpiLiquido': 'Soma do valor líquido dos holerites da competência selecionada. Em Mês em aberto, usa os últimos holerites. Este valor não inclui o vale/adiantamento.',
+        'rhKpiVales': 'Soma do vale/adiantamento dos holerites da competência selecionada. Em Mês em aberto, usa os últimos holerites; sem competência, considera o vale do cadastro.',
+        'rhKpiPagoLiquidoVale': 'Valor de referência para o saque: total líquido dos holerites da competência + total de vales/adiantamentos da mesma competência.',
         'rhKpiHorasExtras': 'O card mostra o valor em reais das horas extras calculado pelos lançamentos abertos ou pelo fechamento selecionado. A linha menor mostra a quantidade de horas do mesmo período.',
 
         'rhRelatorioTotalFuncionarios': 'Quantidade de funcionários incluídos na competência e nos filtros atuais.',
