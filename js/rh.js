@@ -3,6 +3,7 @@ import { db, collection, addDoc, getDocs, doc, updateDoc, deleteDoc, getDoc } fr
 // --- MÓDULO DE GESTÃO DE PESSOAS (RH) ---
 
 const funcionariosCollection = collection(db, 'funcionarios');
+const holeritesCollection = collection(db, 'holerites');
 let funcionariosAtuais = [];
 let funcionarioEditandoId = null;
 let horaExtraEditandoId = null;
@@ -453,9 +454,23 @@ async function carregarFuncionarios() {
     
     try {
         const snap = await getDocs(funcionariosCollection);
+        const holeritesPorFuncionario = new Map();
+        try {
+            const holeritesSnap = await getDocs(holeritesCollection);
+            holeritesSnap.forEach(docSnap => {
+                const holerite = { id: docSnap.id, ...docSnap.data() };
+                if (!holerite.funcionarioId) return;
+                const chaveAtual = String(holerite.competencia || holerite.dataReferencia || holerite.importadoEm || '');
+                const anterior = holeritesPorFuncionario.get(holerite.funcionarioId);
+                const chaveAnterior = String(anterior?.competencia || anterior?.dataReferencia || anterior?.importadoEm || '');
+                if (!anterior || chaveAtual > chaveAnterior) holeritesPorFuncionario.set(holerite.funcionarioId, holerite);
+            });
+        } catch (errorHolerites) {
+            console.warn('RH: histórico de holerites indisponível para o quadro.', errorHolerites);
+        }
         funcionariosAtuais = [];
         snap.forEach(docSnap => {
-            funcionariosAtuais.push({ id: docSnap.id, ...docSnap.data() });
+            funcionariosAtuais.push({ id: docSnap.id, ...docSnap.data(), ultimoHolerite: holeritesPorFuncionario.get(docSnap.id) || null });
         });
         localStorage.setItem('orquestra_funcionarios', JSON.stringify(funcionariosAtuais.map(f => ({
             id: f.id,
@@ -625,8 +640,14 @@ function renderizarFuncionarios(lista) {
         const heTotal = f.horasExtras ? f.horasExtras.reduce((acc, h) => acc + (parseFloat(h.horas) || 0), 0) : 0;
         const faltasTotal = f.faltas ? f.faltas.length : 0;
         
-        const fSalario = f.salario ? f.salario.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : 'R$ 0,00';
-        const fVale = f.vale ? f.vale.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : 'R$ 0,00';
+        const holerite = f.ultimoHolerite || null;
+        const valorBruto = Number(holerite?.valorBruto ?? holerite?.totalProventos ?? 0);
+        const valorLiquido = Number(holerite?.valorLiquido ?? 0);
+        const valorVale = Number(holerite?.vale ?? f.vale ?? 0);
+        const fSalario = formatarMoedaRH(f.salario || 0);
+        const fBruto = formatarMoedaRH(valorBruto);
+        const fLiquido = formatarMoedaRH(valorLiquido);
+        const fVale = formatarMoedaRH(valorVale);
         
         let feriasInfo = '<span style="color:#aaa;">Sem registro</span>';
         if (f.feriasDias > 0) {
@@ -661,9 +682,9 @@ function renderizarFuncionarios(lista) {
                     <span style="font-size:0.85rem;">${f.contato || '-'}</span><br>
                     <small style="color:#888;">CPF: ${f.cpf || '-'}</small>
                 </td>
-                <td data-label="Valores">
-                    <span class="rh-lista-valor" data-valor-real="${fSalario}" style="color:#00ff88; font-weight:bold;">${valoresRHOcultos ? 'R$ ******' : fSalario}</span><br>
-                    <small style="color:#ef4444;">Vale: <span class="rh-lista-valor" data-valor-real="${fVale}">${valoresRHOcultos ? 'R$ ******' : fVale}</span></small>
+                <td data-label="Bruto / Líquido / Vale">
+                    ${holerite ? `<span class="rh-lista-valor" data-valor-real="${fBruto}" style="color:#38bdf8; font-weight:bold;">Bruto: ${valoresRHOcultos ? 'R$ ******' : fBruto}</span><br><small style="color:#00ff88;">Líquido: <span class="rh-lista-valor" data-valor-real="${fLiquido}">${valoresRHOcultos ? 'R$ ******' : fLiquido}</span></small>` : `<span style="color:var(--text-muted);">Sem holerite importado</span><br><small style="color:#94a3b8;">Salário-base: ${valoresRHOcultos ? 'R$ ******' : fSalario}</small>`}<br>
+                    <small style="color:#ef4444;">Vale: <span class="rh-lista-valor" data-valor-real="${fVale}">${valoresRHOcultos ? 'R$ ******' : fVale}</span></small>${holerite?.competencia ? `<br><small style="color:#94a3b8;">Competência: ${holerite.competencia}</small>` : ''}
                 </td>
                 <td data-label="Férias">${feriasInfo}</td>
                 <td data-label="Ações">

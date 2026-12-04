@@ -253,7 +253,7 @@
                                     <th>Funcionário</th>
                                     <th>Função / Admissão</th>
                                     <th>Contato / CPF</th>
-                                    <th>Salário / Vale</th>
+                                    <th>Bruto / Líquido / Vale</th>
                                     <th>Férias</th>
                                     <th style="text-align: center;">Painéis e Ações</th>
                                 </tr>
