@@ -473,6 +473,8 @@ async function carregarFuncionarios() {
     }
 }
 
+window.recarregarFuncionariosRH = carregarFuncionarios;
+
 function funcionarioEmFerias(funcionario) {
     if (!funcionario?.feriasInicio || !funcionario?.feriasFim) return false;
     const hoje = new Date();

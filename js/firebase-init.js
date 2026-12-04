@@ -205,6 +205,7 @@ const CLOUD_SNAPSHOT_COLLECTIONS = [
     'financeiro_relatorios_mensais',
     'contas_receber',
     'fechamentos_salvos',
+    'holerites',
     'patio_relatorios',
     'agenda',
     'auditoria_logs',

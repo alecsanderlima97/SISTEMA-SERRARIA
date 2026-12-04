@@ -199,6 +199,9 @@
                             <select id="rhFiltroMesIndicadores" onchange="window.alterarMesIndicadoresRH(this.value)" style="height:38px; border-radius:8px; background:rgba(255,255,255,0.05); color:white; border:1px solid var(--panel-border); padding:0 10px; min-width:190px;">
                                 <option value="aberto">Mês em aberto</option>
                             </select>
+                            <button type="button" id="btnImportarHoleritesRH" class="btn-action-card" style="padding:8px 12px; border-radius:8px; display:inline-flex; align-items:center; gap:8px;">
+                                <i class="fa-solid fa-file-import"></i> Importar holerites
+                            </button>
                             <button type="button" id="btnToggleValoresRH" onclick="window.toggleValoresRH()" class="btn-action-card" style="padding:8px 12px; border-radius:8px; display:inline-flex; align-items:center; gap:8px;">
                                 <i class="fa-solid fa-eye" id="iconValoresRH"></i> Valores
                             </button>

@@ -103,7 +103,7 @@ service cloud.firestore {
         || ((collection in ['estoque', 'estoque_movimentacoes', 'funcionarios']) && 'view-estoque' in sections)
         || ((collection in ['frotas', 'frota_abastecimentos', 'frota_manutencoes', 'frota_relatos']) && 'view-frotas' in sections)
         || ((collection in ['financeiro_lancamentos', 'financeiro_relatorios_mensais', 'contas_receber', 'clientes', 'romaneios', 'funcionarios']) && 'view-financeiro' in sections)
-        || ((collection in ['funcionarios']) && 'view-rh' in sections)
+        || ((collection in ['funcionarios', 'holerites']) && 'view-rh' in sections)
         || ((collection in ['agenda']) && 'view-agenda' in sections)
         || ((collection in ['calculadoras_comerciais']) && 'view-calculadora-comercial' in sections)
         || ((collection in ['patio_relatorios', 'produtos', 'romaneios']) && 'view-dashboard' in sections)
@@ -193,6 +193,7 @@ service cloud.firestore {
         'fechamentos_subprodutos',
         'patio_relatorios',
         'funcionarios',
+        'holerites',
         'agenda',
         'estoque',
         'estoque_movimentacoes',
@@ -261,6 +262,7 @@ service cloud.firestore {
             'fechamentos_subprodutos',
             'patio_relatorios',
             'funcionarios',
+        'holerites',
             'agenda',
             'estoque',
             'estoque_movimentacoes',
@@ -319,6 +321,7 @@ service cloud.firestore {
             'fechamentos_subprodutos',
             'patio_relatorios',
             'funcionarios',
+            'holerites',
             'agenda',
             'estoque',
             'estoque_movimentacoes',
@@ -356,6 +359,7 @@ service cloud.firestore {
             'vendas_subprodutos',
             'patio_relatorios',
             'funcionarios',
+            'holerites',
             'agenda',
             'estoque',
             'estoque_movimentacoes',
@@ -512,6 +516,7 @@ service cloud.firestore {
           'fechamentos_subprodutos',
           'patio_relatorios',
           'funcionarios',
+          'holerites',
           'agenda',
           'estoque',
           'estoque_movimentacoes',
@@ -544,6 +549,7 @@ service cloud.firestore {
           'fechamentos_subprodutos',
           'patio_relatorios',
           'funcionarios',
+          'holerites',
           'agenda',
           'estoque',
           'estoque_movimentacoes',
@@ -576,6 +582,7 @@ service cloud.firestore {
           'fechamentos_subprodutos',
           'patio_relatorios',
           'funcionarios',
+          'holerites',
           'agenda',
           'estoque',
           'estoque_movimentacoes',
