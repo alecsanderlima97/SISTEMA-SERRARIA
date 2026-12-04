@@ -590,8 +590,14 @@ function atualizarKPIsRH() {
     const funcionariosDoPeriodo = usandoMesFechado
         ? funcionariosAtuais.filter(f => obterFechamentoFuncionarioMes(f, mesIndicadoresRH))
         : funcionariosAtuais;
-    const totalSalarios = funcionariosDoPeriodo.reduce((acc, f) => acc + Number(f.salario || 0), 0);
-    const totalVales = funcionariosDoPeriodo.reduce((acc, f) => acc + Number(f.vale || 0), 0);
+    const valorBrutoHolerite = funcionario => funcionario.ultimoHolerite
+        ? Number(funcionario.ultimoHolerite.valorBruto ?? funcionario.ultimoHolerite.totalProventos ?? 0)
+        : 0;
+    const valorValeHolerite = funcionario => funcionario.ultimoHolerite
+        ? Number(funcionario.ultimoHolerite.vale || 0)
+        : Number(funcionario.vale || 0);
+    const totalBrutoHolerites = funcionariosDoPeriodo.reduce((acc, f) => acc + valorBrutoHolerite(f), 0);
+    const totalVales = funcionariosDoPeriodo.reduce((acc, f) => acc + valorValeHolerite(f), 0);
     const totalHorasExtras = funcionariosDoPeriodo.reduce((acc, f) => {
         if (!usandoMesFechado) return acc + calcularResumoHorasExtras(f).valor;
         const fechamento = obterFechamentoFuncionarioMes(f, mesIndicadoresRH);
@@ -610,7 +616,7 @@ function atualizarKPIsRH() {
 
     setText('rhKpiFuncionarios', (usandoMesFechado ? funcionariosDoPeriodo.length : totalFuncionarios).toLocaleString('pt-BR'));
     setText('rhKpiFerias', totalFerias.toLocaleString('pt-BR'));
-    setValor('rhKpiSalarios', totalSalarios);
+    setValor('rhKpiSalarios', totalBrutoHolerites);
     setValor('rhKpiVales', totalVales);
     setValor('rhKpiHorasExtras', totalHorasExtras);
     aplicarVisibilidadeValoresRH();

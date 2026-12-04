@@ -223,7 +223,7 @@
                             <div id="rhKpiFerias" style="font-size:1.7rem; font-weight:900; color:#fbbf24; margin-top:6px;">0</div>
                         </div>
                         <div class="glass-panel" style="padding:14px; border-radius:12px; background:rgba(255,255,255,0.035);">
-                            <small style="color:var(--text-muted); font-weight:700;">TOTAL SALÁRIOS</small>
+                            <small style="color:var(--text-muted); font-weight:700;">TOTAL BRUTO (HOLERITES)</small>
                             <div id="rhKpiSalarios" class="rh-kpi-valor" style="font-size:1.35rem; font-weight:900; color:#22c55e; margin-top:8px;">R$ 0,00</div>
                         </div>
                         <div class="glass-panel" style="padding:14px; border-radius:12px; background:rgba(255,255,255,0.035);">
