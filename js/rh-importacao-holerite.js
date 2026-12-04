@@ -176,9 +176,35 @@ function nomeParecido(a, b) {
 }
 
 function localizarFuncionario(registro, funcionarios) {
-    const porNome = funcionarios.find(funcionario => nomeParecido(registro.nome, funcionario.nome));
+    const porNome = funcionarios.find(funcionario => nomeParecido(
+        registro.nome,
+        funcionario.nome || funcionario.nomeCompleto || funcionario.nomeFuncionario
+    ));
     if (porNome) return porNome;
     return null;
+}
+
+function nomeDoFuncionario(funcionario) {
+    return funcionario?.nome || funcionario?.nomeCompleto || funcionario?.nomeFuncionario || 'Cadastro sem nome';
+}
+
+function atualizarStatusImportacao() {
+    const status = document.getElementById('rhImportacaoHoleriteStatus');
+    if (!status || !estadoImportacao.registros.length) return;
+    const encontrados = estadoImportacao.correspondencias.filter(item => item.funcionario).length;
+    const duplicados = estadoImportacao.correspondencias.filter(item => item.duplicado).length;
+    status.textContent = `${estadoImportacao.registros.length} holerite(s) identificado(s) em ${estadoImportacao.arquivo?.paginas || 0} pagina(s). ${encontrados} vinculado(s), ${duplicados} ja importado(s). Confira a lista antes de aprovar.`;
+}
+
+function atualizarVinculoManual(indice, funcionarioId) {
+    const item = estadoImportacao.correspondencias[indice];
+    if (!item) return;
+    item.funcionario = estadoImportacao.funcionarios.find(funcionario => funcionario.id === funcionarioId) || null;
+    item.duplicado = Boolean(item.funcionario && estadoImportacao.historico.some(historico =>
+        historico.funcionarioId === item.funcionario.id && historico.competencia === item.registro.competencia
+    ));
+    renderizarLista();
+    atualizarStatusImportacao();
 }
 
 let estadoImportacao = { arquivo: null, registros: [], funcionarios: [], historico: [], correspondencias: [] };
@@ -249,8 +275,11 @@ function renderizarLista() {
     lista.innerHTML = `<table class="package-table" style="font-size:.82rem;min-width:980px;"><thead><tr><th></th><th>Funcionario</th><th>Competencia</th><th>Salario-base</th><th>Vale</th><th>Proventos</th><th>Descontos</th><th>Liquido</th><th>Status</th></tr></thead><tbody>${estadoImportacao.correspondencias.map((item, index) => {
         const encontrado = item.funcionario;
         const duplicado = item.duplicado;
-        const status = !encontrado ? '<span style="color:#f87171">Nao encontrado</span>' : duplicado ? '<span style="color:#fbbf24">Ja importado</span>' : '<span style="color:#4ade80">Pronto</span>';
-        return `<tr><td>${encontrado && !duplicado ? `<input type="checkbox" data-rh-import-index="${index}" checked>` : ''}</td><td><strong>${escapar(item.registro.nome)}</strong>${encontrado ? `<small style="display:block;color:var(--text-muted)">${escapar(encontrado.nome)}</small>` : ''}</td><td>${escapar(item.registro.competencia || '-')}</td><td>${brl(item.registro.salarioBase)}</td><td>${brl(item.registro.vale)}</td><td>${brl(item.registro.totalProventos)}</td><td>${brl(item.registro.totalDescontos)}</td><td style="font-weight:800;color:#4ade80">${brl(item.registro.valorLiquido)}</td><td>${status}</td></tr>`;
+        const status = !encontrado ? '<span style="color:#fbbf24">Vincule um cadastro</span>' : duplicado ? '<span style="color:#fbbf24">Ja importado</span>' : '<span style="color:#4ade80">Pronto</span>';
+        const vinculo = encontrado
+            ? `<small style="display:block;color:var(--text-muted)">${escapar(nomeDoFuncionario(encontrado))}</small>`
+            : `<select data-rh-import-funcionario="${index}" aria-label="Vincular ${escapar(item.registro.nome)}" style="max-width:230px;padding:6px;border-radius:6px;"><option value="">Selecionar cadastro...</option>${estadoImportacao.funcionarios.map(funcionario => `<option value="${escapar(funcionario.id)}">${escapar(nomeDoFuncionario(funcionario))}</option>`).join('')}</select>`;
+        return `<tr><td>${encontrado && !duplicado ? `<input type="checkbox" data-rh-import-index="${index}" checked>` : ''}</td><td><strong>${escapar(item.registro.nome)}</strong>${vinculo}</td><td>${escapar(item.registro.competencia || '-')}</td><td>${brl(item.registro.salarioBase)}</td><td>${brl(item.registro.vale)}</td><td>${brl(item.registro.totalProventos)}</td><td>${brl(item.registro.totalDescontos)}</td><td style="font-weight:800;color:#4ade80">${brl(item.registro.valorLiquido)}</td><td>${status}</td></tr>`;
     }).join('')}</tbody></table>`;
     document.getElementById('btnAplicarImportacaoHoleriteRH').disabled = !estadoImportacao.correspondencias.some(item => item.funcionario && !item.duplicado);
 }
@@ -275,9 +304,7 @@ async function analisarArquivo(file) {
                 return { registro, funcionario, duplicado };
             })
         };
-        const encontrados = estadoImportacao.correspondencias.filter(item => item.funcionario).length;
-        const duplicados = estadoImportacao.correspondencias.filter(item => item.duplicado).length;
-        status.textContent = `${resultado.registros.length} holerite(s) identificado(s) em ${resultado.totalPaginas} pagina(s). ${encontrados} vinculado(s), ${duplicados} ja importado(s). Confira a lista antes de aprovar.`;
+        atualizarStatusImportacao();
         renderizarLista();
     } catch (error) {
         console.error('Importacao de holerite', error);
@@ -356,6 +383,11 @@ function instalar() {
         if (!botao) return;
         event.preventDefault();
         abrirModal();
+    });
+    document.addEventListener('change', event => {
+        const seletor = event.target.closest('[data-rh-import-funcionario]');
+        if (!seletor) return;
+        atualizarVinculoManual(Number(seletor.dataset.rhImportFuncionario), seletor.value);
     });
     document.documentElement.dataset.rhImportadorHoleriteInstalado = '1';
 }
