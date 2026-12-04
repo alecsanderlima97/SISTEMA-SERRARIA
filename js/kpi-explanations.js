@@ -46,7 +46,7 @@
         'rhKpiLiquido': 'Soma do valor líquido dos últimos holerites importados. Este valor não inclui o vale/adiantamento.',
         'rhKpiVales': 'Soma do vale/adiantamento registrado no último holerite de cada funcionário. Sem holerite, usa o vale informado no cadastro.',
         'rhKpiPagoLiquidoVale': 'Valor de referência para o saque: total líquido dos holerites + total de vales/adiantamentos.',
-        'rhKpiHorasExtras': 'Soma do valor das horas extras calculadas pelos lançamentos abertos ou pelo fechamento selecionado, usando as tarifas e adicionais cadastrados.',
+        'rhKpiHorasExtras': 'O card mostra o valor em reais das horas extras calculado pelos lançamentos abertos ou pelo fechamento selecionado. A linha menor mostra a quantidade de horas do mesmo período.',
 
         'rhRelatorioTotalFuncionarios': 'Quantidade de funcionários incluídos na competência e nos filtros atuais.',
         'rhRelatorioTotalSalarioBase': 'Soma do salário-base dos holerites da competência selecionada.',

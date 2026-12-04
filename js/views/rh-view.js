@@ -257,6 +257,7 @@
                             <select id="rhFiltroMesIndicadores" onchange="window.alterarMesIndicadoresRH(this.value)" style="height:38px; border-radius:8px; background:rgba(255,255,255,0.05); color:white; border:1px solid var(--panel-border); padding:0 10px; min-width:190px;">
                                 <option value="aberto">Mês em aberto</option>
                             </select>
+                            <span id="rhKpiPeriodoInfo" role="status" aria-live="polite" style="color:var(--text-muted); font-size:.76rem; max-width:330px;">Período: todos os lançamentos em aberto</span>
                             <button type="button" id="btnImportarHoleritesRH" class="btn-action-card" style="padding:8px 12px; border-radius:8px; display:inline-flex; align-items:center; gap:8px;">
                                 <i class="fa-solid fa-file-import"></i> Importar holerites
                             </button>
@@ -297,8 +298,9 @@
                             <div id="rhKpiPagoLiquidoVale" class="rh-kpi-valor" style="font-size:1.35rem; font-weight:900; color:#06b6d4; margin-top:8px;">R$ 0,00</div>
                         </div>
                         <div class="glass-panel" style="padding:14px; border-radius:12px; background:rgba(255,255,255,0.035);">
-                            <small style="color:var(--text-muted); font-weight:700;">TOTAL H. EXTRAS</small>
+                            <small style="color:var(--text-muted); font-weight:700;">VALOR TOTAL H. EXTRAS</small>
                             <div id="rhKpiHorasExtras" class="rh-kpi-valor" style="font-size:1.35rem; font-weight:900; color:#38bdf8; margin-top:8px;">R$ 0,00</div>
+                            <small id="rhKpiHorasExtrasDetalhe" style="display:block; color:var(--text-muted); margin-top:4px;">0h no período</small>
                         </div>
                     </div>
                     <div class="section-title" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">

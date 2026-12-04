@@ -602,6 +602,34 @@ function preencherFiltroMesIndicadoresRH() {
     mesIndicadoresRH = select.value;
 }
 
+function formatarPeriodoKpisRH() {
+    if (mesIndicadoresRH !== 'aberto') {
+        const match = String(mesIndicadoresRH).match(/^(\d{4})-(\d{2})$/);
+        if (match) {
+            const ano = Number(match[1]);
+            const mes = Number(match[2]);
+            const inicio = new Date(ano, mes - 1, 1);
+            const fim = new Date(ano, mes, 0);
+            const nome = inicio.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+            return `Competência: ${nome} (${inicio.toLocaleDateString('pt-BR')} a ${fim.toLocaleDateString('pt-BR')})`;
+        }
+        return `Competência selecionada: ${mesIndicadoresRH}`;
+    }
+
+    const datas = funcionariosAtuais
+        .flatMap(funcionario => Array.isArray(funcionario.horasExtras) ? funcionario.horasExtras : [])
+        .map(item => String(item?.data || ''))
+        .filter(data => /^\d{4}-\d{2}-\d{2}$/.test(data))
+        .sort();
+    if (!datas.length) return 'Período: todos os lançamentos em aberto';
+    const formatar = data => new Date(`${data}T12:00:00`).toLocaleDateString('pt-BR');
+    const inicio = formatar(datas[0]);
+    const fim = formatar(datas[datas.length - 1]);
+    return inicio === fim
+        ? `Lançamentos em aberto: ${inicio}`
+        : `Lançamentos em aberto: ${inicio} a ${fim}`;
+}
+
 function atualizarKPIsRH() {
     const totalFuncionarios = funcionariosAtuais.length;
     const totalFerias = funcionariosAtuais.filter(funcionarioEmFerias).length;
@@ -622,11 +650,17 @@ function atualizarKPIsRH() {
     const totalVales = funcionariosDoPeriodo.reduce((acc, f) => acc + valorValeHolerite(f), 0);
     const totalLiquidoHolerites = funcionariosDoPeriodo.reduce((acc, f) => acc + valorLiquidoHolerite(f), 0);
     const totalPagoLiquidoVale = totalLiquidoHolerites + totalVales;
-    const totalHorasExtras = funcionariosDoPeriodo.reduce((acc, f) => {
-        if (!usandoMesFechado) return acc + calcularResumoHorasExtras(f).valor;
+    const resumoHorasExtrasPeriodo = funcionariosDoPeriodo.reduce((acc, f) => {
+        if (!usandoMesFechado) {
+            const resumo = calcularResumoHorasExtras(f);
+            return { horas: acc.horas + resumo.horas, valor: acc.valor + resumo.valor };
+        }
         const fechamento = obterFechamentoFuncionarioMes(f, mesIndicadoresRH);
-        return acc + Number(fechamento?.totalValor || 0);
-    }, 0);
+        return {
+            horas: acc.horas + Number(fechamento?.totalHoras || 0),
+            valor: acc.valor + Number(fechamento?.totalValor || 0)
+        };
+    }, { horas: 0, valor: 0 });
 
     const setText = (id, value) => {
         const el = document.getElementById(id);
@@ -644,7 +678,9 @@ function atualizarKPIsRH() {
     setValor('rhKpiLiquido', totalLiquidoHolerites);
     setValor('rhKpiVales', totalVales);
     setValor('rhKpiPagoLiquidoVale', totalPagoLiquidoVale);
-    setValor('rhKpiHorasExtras', totalHorasExtras);
+    setValor('rhKpiHorasExtras', resumoHorasExtrasPeriodo.valor);
+    setText('rhKpiHorasExtrasDetalhe', `${resumoHorasExtrasPeriodo.horas.toLocaleString('pt-BR')}h no período`);
+    setText('rhKpiPeriodoInfo', formatarPeriodoKpisRH());
     aplicarVisibilidadeValoresRH();
 }
 
