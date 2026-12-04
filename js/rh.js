@@ -880,16 +880,19 @@ function renderizarTabelaHE(func) {
     const totalValor = document.getElementById('he-total-valor');
     if (!tbody) return;
 
-    const heList = func.horasExtras || [];
+    const heList = lancamentosHEPeriodo(func);
+    atualizarChipsPeriodoHE();
     
     // Tarifas acordadas ou fallbacks
     const valorHE50 = func.valorHeNormal !== undefined ? (parseFloat(func.valorHeNormal) || 0) : (((func.salario || 0) / 220) * 1.5);
     const valorHE100 = func.valorHeEspecial !== undefined ? (parseFloat(func.valorHeEspecial) || 0) : (((func.salario || 0) / 220) * 2.0);
 
+    const resumoEl = document.getElementById('he-resumo-periodo');
     if (heList.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#aaa; padding:15px;">Nenhum registro lançado.</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#aaa; padding:15px;">${(func.horasExtras || []).length ? 'Nenhum lançamento neste período.' : 'Nenhum registro lançado.'}</td></tr>`;
         if (totalSoma) totalSoma.textContent = '0h';
         if (totalValor) totalValor.textContent = 'R$ 0,00';
+        if (resumoEl) resumoEl.innerHTML = '';
         return;
     }
 
@@ -921,14 +924,14 @@ function renderizarTabelaHE(func) {
         return `
             <tr>
                 <td><strong>${diaFormatado.toUpperCase()}</strong></td>
-                <td><span style="font-size:1.05rem; font-weight:bold; color:white;">${formatarHorasHE(h.horas)}</span></td>
+                <td><span style="font-size:1.05rem; font-weight:bold;">${(parseFloat(h.horas) || 0) ? formatarHorasHE(h.horas) : '—'}</span></td>
                 <td>
                     <span style="padding:4px 8px; border-radius:12px; font-size:0.75rem; display:inline-block; font-weight:bold; ${badgeCor}">
                         ${labelTipo}
                     </span>
                 </td>
                 <td>${adicionalTexto}</td>
-                <td><span style="font-size:0.8rem; color:#eee;">${h.observacao || '-'}</span></td>
+                <td><span style="font-size:0.8rem;">${escapeHtmlHE(h.observacao || '-')}</span></td>
                 <td>
                     <strong style="color:#00ff88; font-size:0.95rem;">${valorCalculado.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</strong><br>
                     <small style="color:#aaa;">(Tarifa: ${tarifa.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/h)</small>
@@ -945,9 +948,69 @@ function renderizarTabelaHE(func) {
         `;
     }).join('');
 
-    if (totalSoma) totalSoma.textContent = `${somaHoras}h`;
+    if (totalSoma) totalSoma.textContent = formatarHorasHE(somaHoras);
     if (totalValor) totalValor.textContent = somaValores.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    if (resumoEl) {
+        const moeda = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        const h50 = heList.filter(h => h.tipo !== 'ESPECIAL').reduce((t, h) => t + (parseFloat(h.horas) || 0), 0);
+        const h100 = heList.filter(h => h.tipo === 'ESPECIAL').reduce((t, h) => t + (parseFloat(h.horas) || 0), 0);
+        const adic = heList.reduce((t, h) => t + (parseFloat(h.adicional) || 0), 0);
+        const dias = new Set(heList.map(h => h.data)).size;
+        resumoEl.innerHTML = `
+            <div><small>Período</small><strong>${escapeHtmlHE(rotuloPeriodoHE())}</strong></div>
+            <div><small>Lançamentos / dias</small><strong>${heList.length} / ${dias}</strong></div>
+            <div><small>Horas 50%</small><strong>${formatarHorasHE(h50)}</strong></div>
+            <div><small>Horas 100%</small><strong>${formatarHorasHE(h100)}</strong></div>
+            <div><small>Adicionais / descontos</small><strong>${moeda(adic)}</strong></div>
+            <div class="he-resumo-total"><small>Total a receber</small><strong>${moeda(somaValores)}</strong></div>`;
+    }
 }
+
+// ---- Filtro de período (fechamento por período escolhido) ----
+const heFiltro = { modo: 'TODOS', de: '', ate: '' };
+function isoHE(d) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+function intervaloPeriodoHE(modo) {
+    const hoje = new Date();
+    const y = hoje.getFullYear();
+    const m = hoje.getMonth();
+    if (modo === 'MES') return [isoHE(new Date(y, m, 1)), isoHE(new Date(y, m + 1, 0))];
+    if (modo === 'MES_ANT') return [isoHE(new Date(y, m - 1, 1)), isoHE(new Date(y, m, 0))];
+    if (modo === 'Q1') return [isoHE(new Date(y, m, 1)), isoHE(new Date(y, m, 15))];
+    if (modo === 'Q2') return [isoHE(new Date(y, m, 16)), isoHE(new Date(y, m + 1, 0))];
+    return ['', ''];
+}
+function lancamentosHEPeriodo(func) {
+    const lista = Array.isArray(func?.horasExtras) ? func.horasExtras : [];
+    return lista.filter(h => (!heFiltro.de || String(h.data) >= heFiltro.de) && (!heFiltro.ate || String(h.data) <= heFiltro.ate));
+}
+function dataCurtaHE(iso) { return iso ? new Date(iso + 'T12:00:00').toLocaleDateString('pt-BR') : ''; }
+function rotuloPeriodoHE() {
+    if (!heFiltro.de && !heFiltro.ate) return 'Todos os lançamentos';
+    return `${heFiltro.de ? dataCurtaHE(heFiltro.de) : 'início'} a ${heFiltro.ate ? dataCurtaHE(heFiltro.ate) : 'hoje'}`;
+}
+function escapeHtmlHE(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function atualizarChipsPeriodoHE() {
+    document.querySelectorAll('[data-he-periodo]').forEach(b => {
+        const ativo = b.dataset.hePeriodo === heFiltro.modo;
+        b.classList.toggle('ativo', ativo);
+        b.setAttribute('aria-pressed', String(ativo));
+    });
+    const de = document.getElementById('he-filtro-de');
+    const ate = document.getElementById('he-filtro-ate');
+    if (de && de.value !== heFiltro.de) de.value = heFiltro.de;
+    if (ate && ate.value !== heFiltro.ate) ate.value = heFiltro.ate;
+}
+window.heDefinirPeriodo = function(modo) {
+    heFiltro.modo = modo;
+    if (modo === 'CUSTOM') {
+        heFiltro.de = document.getElementById('he-filtro-de')?.value || '';
+        heFiltro.ate = document.getElementById('he-filtro-ate')?.value || '';
+    } else {
+        [heFiltro.de, heFiltro.ate] = intervaloPeriodoHE(modo);
+    }
+    const f = funcionariosAtuais.find(x => x.id === document.getElementById('he-funcionario-id')?.value);
+    if (f) renderizarTabelaHE(f);
+};
 
 function parseHorasHE(valor) {
     const texto = String(valor || '').trim();
@@ -1113,13 +1176,16 @@ window.salvarFechamentoMensalHE = async function() {
     const idFunc = document.getElementById('he-funcionario-id').value;
     const f = funcionariosAtuais.find(x => x.id === idFunc);
     if (!f) return;
-    const lista = Array.isArray(f.horasExtras) ? f.horasExtras : [];
+    const todos = Array.isArray(f.horasExtras) ? f.horasExtras : [];
+    const lista = lancamentosHEPeriodo(f);
     if (!lista.length) {
-        alert('Nao ha lancamentos de horas extras para fechar.');
+        alert('Não há lançamentos neste período para fechar.');
         return;
     }
-    const ref = obterMesReferenciaHE(lista);
-    if (!confirm('Salvar fechamento de ' + ref.label + ' e zerar os lancamentos atuais?')) return;
+    const filtrado = Boolean(heFiltro.de || heFiltro.ate);
+    const ref = filtrado ? { chave: `${heFiltro.de || 'inicio'}_${heFiltro.ate || 'hoje'}`, label: rotuloPeriodoHE() } : obterMesReferenciaHE(lista);
+    const resto = todos.filter(h => !lista.includes(h));
+    if (!confirm(`Salvar fechamento de ${ref.label}?\n\n${lista.length} lançamento(s) vão para o histórico.${resto.length ? `\n${resto.length} lançamento(s) fora do período continuam abertos.` : ''}`)) return;
     const resumo = calcularResumoHorasExtras(f, lista);
     const historico = Array.isArray(f.historicoHorasExtras) ? f.historicoHorasExtras : [];
     const fechamento = {
@@ -1132,12 +1198,12 @@ window.salvarFechamentoMensalHE = async function() {
         fechadoEm: new Date().toISOString()
     };
     f.historicoHorasExtras = historico.concat(fechamento);
-    f.horasExtras = [];
-    await window.FS.updateDoc('funcionarios', idFunc, { horasExtras: [], historicoHorasExtras: f.historicoHorasExtras });
+    f.horasExtras = resto;
+    await window.FS.updateDoc('funcionarios', idFunc, { horasExtras: resto, historicoHorasExtras: f.historicoHorasExtras });
     renderizarTabelaHE(f);
     renderizarHistoricoHE(f);
     filtrarFuncionarios();
-    alert('Fechamento mensal salvo com sucesso.');
+    alert(`Fechamento de ${ref.label} salvo.`);
 };
 
 window.editarFechamentoHE = async function(idFechamento) {
@@ -1147,8 +1213,8 @@ window.editarFechamentoHE = async function(idFechamento) {
     const historico = Array.isArray(f.historicoHorasExtras) ? f.historicoHorasExtras : [];
     const fechamento = historico.find(item => item.id === idFechamento);
     if (!fechamento) return;
-    if ((f.horasExtras || []).length && !confirm('Existem lancamentos atuais. Ao editar este fechamento, eles serao substituidos. Continuar?')) return;
-    f.horasExtras = JSON.parse(JSON.stringify(fechamento.lancamentos || []));
+    if (!confirm('Reabrir este fechamento? Os lançamentos dele voltam para a lista aberta (junto com os que já estão abertos).')) return;
+    f.horasExtras = [...(f.horasExtras || []), ...JSON.parse(JSON.stringify(fechamento.lancamentos || []))];
     f.historicoHorasExtras = historico.filter(item => item.id !== idFechamento);
     await window.FS.updateDoc('funcionarios', idFunc, { horasExtras: f.horasExtras, historicoHorasExtras: f.historicoHorasExtras });
     renderizarTabelaHE(f);
@@ -1334,7 +1400,8 @@ window.abrirRelatorioMensalHE = () => {
     const f = funcionariosAtuais.find(x => x.id === idFunc);
     if (!f) return;
 
-    gerarRelatorioHEHtml(f);
+    const filtrado = Boolean(heFiltro.de || heFiltro.ate);
+    gerarRelatorioHEHtml(filtrado ? { ...f, horasExtras: lancamentosHEPeriodo(f) } : f, filtrado ? rotuloPeriodoHE() : undefined);
 
     const modal = document.getElementById('modalRelatorioHE');
     if (modal) modal.style.display = 'flex';
