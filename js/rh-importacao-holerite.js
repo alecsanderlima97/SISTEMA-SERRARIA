@@ -219,7 +219,7 @@ function marcarNovoCadastro(indice) {
     atualizarStatusImportacao();
 }
 
-let estadoImportacao = { arquivo: null, registros: [], funcionarios: [], historico: [], correspondencias: [] };
+let estadoImportacao = { arquivo: null, registros: [], funcionarios: [], historico: [], correspondencias: [], ordenacao: 'nome' };
 
 function modalHtml() {
     if (document.getElementById('modalImportacaoHoleriteRH')) return;
@@ -276,7 +276,7 @@ function abrirModal() {
 function fecharModal() {
     const modal = document.getElementById('modalImportacaoHoleriteRH');
     if (modal) modal.style.display = 'none';
-    estadoImportacao = { arquivo: null, registros: [], funcionarios: [], historico: [], correspondencias: [] };
+    estadoImportacao = { arquivo: null, registros: [], funcionarios: [], historico: [], correspondencias: [], ordenacao: 'nome' };
 }
 
 function renderizarLista() {
@@ -284,7 +284,12 @@ function renderizarLista() {
     const opcoes = document.getElementById('rhImportacaoHoleriteOpcoes');
     if (!lista) return;
     opcoes.style.display = estadoImportacao.correspondencias.length ? 'flex' : 'none';
-    lista.innerHTML = `<table class="package-table" style="font-size:.82rem;min-width:980px;"><thead><tr><th></th><th>Funcionario</th><th>Competencia</th><th>Salario-base</th><th>Vale</th><th>Proventos</th><th>Descontos</th><th>Liquido</th><th>Status</th></tr></thead><tbody>${estadoImportacao.correspondencias.map((item, index) => {
+    const linhas = estadoImportacao.correspondencias.map((item, index) => ({ item, index })).sort((a, b) => {
+        if (estadoImportacao.ordenacao === 'competencia') return String(b.item.registro.competencia || '').localeCompare(String(a.item.registro.competencia || '')) || String(a.item.registro.nome || '').localeCompare(String(b.item.registro.nome || ''), 'pt-BR');
+        const comparacao = String(a.item.registro.nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').localeCompare(String(b.item.registro.nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''), 'pt-BR', { sensitivity: 'base' });
+        return estadoImportacao.ordenacao === 'nome-desc' ? -comparacao : comparacao;
+    });
+    lista.innerHTML = `<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:8px 0;"><label for="rhImportacaoOrdenacao" style="color:var(--text-muted);font-size:.8rem;">Ordenar lista</label><select id="rhImportacaoOrdenacao" style="padding:6px 8px;border-radius:6px;"><option value="nome"${estadoImportacao.ordenacao === 'nome' ? ' selected' : ''}>Nome A-Z</option><option value="nome-desc"${estadoImportacao.ordenacao === 'nome-desc' ? ' selected' : ''}>Nome Z-A</option><option value="competencia"${estadoImportacao.ordenacao === 'competencia' ? ' selected' : ''}>Competencia mais recente</option></select></div><table class="package-table" style="font-size:.82rem;min-width:980px;"><thead><tr><th></th><th>Funcionario</th><th>Competencia</th><th>Salario-base</th><th>Vale</th><th>Proventos</th><th>Descontos</th><th>Liquido</th><th>Status</th></tr></thead><tbody>${linhas.map(({ item, index }) => {
         const encontrado = item.funcionario;
         const duplicado = item.duplicado;
         const novoCadastro = item.criarNovo;
@@ -318,7 +323,8 @@ async function analisarArquivo(file) {
                 const funcionario = localizarFuncionario(registro, funcionarios);
                 const duplicado = funcionario && historico.some(item => item.funcionarioId === funcionario.id && item.competencia === registro.competencia);
                 return { registro, funcionario, duplicado };
-            })
+            }),
+            ordenacao: document.getElementById('rhImportacaoOrdenacao')?.value || 'nome'
         };
         atualizarStatusImportacao();
         renderizarLista();
@@ -429,8 +435,15 @@ function instalar() {
     });
     document.addEventListener('change', event => {
         const seletor = event.target.closest('[data-rh-import-funcionario]');
-        if (!seletor) return;
-        atualizarVinculoManual(Number(seletor.dataset.rhImportFuncionario), seletor.value);
+        if (seletor) {
+            atualizarVinculoManual(Number(seletor.dataset.rhImportFuncionario), seletor.value);
+            return;
+        }
+        const ordenacao = event.target.closest('#rhImportacaoOrdenacao');
+        if (ordenacao) {
+            estadoImportacao.ordenacao = ordenacao.value;
+            renderizarLista();
+        }
     });
     document.addEventListener('click', event => {
         const botaoNovo = event.target.closest('[data-rh-import-novo]');

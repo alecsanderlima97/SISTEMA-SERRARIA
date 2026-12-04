@@ -719,13 +719,19 @@ function filtrarFuncionarios() {
     const inputBusca = document.getElementById('buscaFuncionario');
     const queryStr = (inputBusca?.value || '').toLowerCase().trim();
     const ordem = document.getElementById('ordenarFuncionarios')?.value || 'nome';
+    const compararNomes = (a, b) => {
+        const nomeA = String(a.nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+        const nomeB = String(b.nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+        return nomeA.localeCompare(nomeB, 'pt-BR', { sensitivity: 'base' }) || String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
+    };
     const filtrados = funcionariosAtuais.filter(f => 
         (f.nome || '').toLowerCase().includes(queryStr) || 
         (f.funcao || '').toLowerCase().includes(queryStr)
     ).sort((a, b) => {
         if (ordem === 'data-desc') return new Date(b.criadoEm || b.admissao || 0) - new Date(a.criadoEm || a.admissao || 0);
         if (ordem === 'data-asc') return new Date(a.criadoEm || a.admissao || 0) - new Date(b.criadoEm || b.admissao || 0);
-        return (a.nome || '').localeCompare(b.nome || '', 'pt-BR');
+        const resultado = compararNomes(a, b);
+        return ordem === 'nome-desc' ? -resultado : resultado;
     });
     renderizarFuncionarios(filtrados);
 }

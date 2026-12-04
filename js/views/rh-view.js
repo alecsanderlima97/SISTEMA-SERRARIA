@@ -239,6 +239,7 @@
                             <input type="text" id="buscaFuncionario" placeholder="Pesquisar por nome ou função..." style="flex: 1; min-width: 220px; padding: 8px 12px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; color: white;">
                             <select id="ordenarFuncionarios" style="height: 38px; border-radius: 8px; background: rgba(255,255,255,0.05); color: white; border: 1px solid var(--panel-border); padding: 0 10px;">
                                 <option value="nome">Nome A-Z</option>
+                                <option value="nome-desc">Nome Z-A</option>
                                 <option value="data-desc">Mais novo</option>
                                 <option value="data-asc">Mais velho</option>
                             </select>
