@@ -205,6 +205,9 @@
                             <button type="button" id="btnRelatorioHoleritesRH" class="btn-action-card" style="padding:8px 12px; border-radius:8px; display:inline-flex; align-items:center; gap:8px;">
                                 <i class="fa-solid fa-chart-column"></i> Comparativo mensal
                             </button>
+                            <button type="button" id="btnRelacaoContadorRH" class="btn-action-card" style="padding:8px 12px; border-radius:8px; display:inline-flex; align-items:center; gap:8px;">
+                                <i class="fa-solid fa-file-invoice-dollar"></i> Relação contador
+                            </button>
                             <button type="button" id="btnToggleValoresRH" onclick="window.toggleValoresRH()" class="btn-action-card" style="padding:8px 12px; border-radius:8px; display:inline-flex; align-items:center; gap:8px;">
                                 <i class="fa-solid fa-eye" id="iconValoresRH"></i> Valores
                             </button>
