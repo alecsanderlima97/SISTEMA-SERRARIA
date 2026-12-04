@@ -384,7 +384,7 @@ function instalar() {
     estilo.id = 'rh-relatorios-style';
     estilo.textContent = `
         #panelRelatoriosRH .rh-relatorio-kpi small { display:block; color:var(--text-muted); font-weight:700; line-height:1.35; }
-        #panelRelatoriosRH .rh-relatorio-kpi strong { display:block; margin-top:7px; color:white; font-size:1.18rem; line-height:1.25; overflow-wrap:anywhere; }
+        #panelRelatoriosRH .rh-relatorio-kpi strong { display:block; margin-top:7px; color:#172033; font-size:1.18rem; font-weight:900; line-height:1.25; overflow-wrap:anywhere; }
         #panelRelatoriosRH .rh-relatorio-kpi > small:last-child { margin-top:5px; font-size:.72rem; font-weight:500; }
         @media (max-width: 760px) {
             #view-rh .tabs-container { gap:4px !important; padding-bottom:8px !important; overflow:visible !important; }
