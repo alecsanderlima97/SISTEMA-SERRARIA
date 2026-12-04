@@ -285,8 +285,16 @@
                             <div id="rhKpiSalarios" class="rh-kpi-valor" style="font-size:1.35rem; font-weight:900; color:#22c55e; margin-top:8px;">R$ 0,00</div>
                         </div>
                         <div class="glass-panel" style="padding:14px; border-radius:12px; background:rgba(255,255,255,0.035);">
+                            <small style="color:var(--text-muted); font-weight:700;">TOTAL PAGO LÍQUIDO</small>
+                            <div id="rhKpiLiquido" class="rh-kpi-valor" style="font-size:1.35rem; font-weight:900; color:#34d399; margin-top:8px;">R$ 0,00</div>
+                        </div>
+                        <div class="glass-panel" style="padding:14px; border-radius:12px; background:rgba(255,255,255,0.035);">
                             <small style="color:var(--text-muted); font-weight:700;">TOTAL VALES</small>
                             <div id="rhKpiVales" class="rh-kpi-valor" style="font-size:1.35rem; font-weight:900; color:#f87171; margin-top:8px;">R$ 0,00</div>
+                        </div>
+                        <div class="glass-panel" style="padding:14px; border-radius:12px; background:rgba(255,255,255,0.035);">
+                            <small style="color:var(--text-muted); font-weight:700;">TOTAL PAGO LÍQUIDO + VALE</small>
+                            <div id="rhKpiPagoLiquidoVale" class="rh-kpi-valor" style="font-size:1.35rem; font-weight:900; color:#06b6d4; margin-top:8px;">R$ 0,00</div>
                         </div>
                         <div class="glass-panel" style="padding:14px; border-radius:12px; background:rgba(255,255,255,0.035);">
                             <small style="color:var(--text-muted); font-weight:700;">TOTAL H. EXTRAS</small>

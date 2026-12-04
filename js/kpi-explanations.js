@@ -43,7 +43,9 @@
         'rhKpiFuncionarios': 'Quantidade de funcionários cadastrados. Com uma competência fechada, considera os funcionários que possuem fechamento naquele mês.',
         'rhKpiFerias': 'Quantidade de funcionários em férias hoje, conforme as datas de início e fim cadastradas.',
         'rhKpiSalarios': 'Soma do valor bruto (valorBruto ou totalProventos) do último holerite importado de cada funcionário. Não é salário-base, líquido ou total pago.',
+        'rhKpiLiquido': 'Soma do valor líquido dos últimos holerites importados. Este valor não inclui o vale/adiantamento.',
         'rhKpiVales': 'Soma do vale/adiantamento registrado no último holerite de cada funcionário. Sem holerite, usa o vale informado no cadastro.',
+        'rhKpiPagoLiquidoVale': 'Valor de referência para o saque: total líquido dos holerites + total de vales/adiantamentos.',
         'rhKpiHorasExtras': 'Soma do valor das horas extras calculadas pelos lançamentos abertos ou pelo fechamento selecionado, usando as tarifas e adicionais cadastrados.',
 
         'rhRelatorioTotalFuncionarios': 'Quantidade de funcionários incluídos na competência e nos filtros atuais.',
