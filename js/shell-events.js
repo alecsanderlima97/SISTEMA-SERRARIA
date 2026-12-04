@@ -127,7 +127,7 @@
     }
 
     function aplicarPreferenciasInterface() {
-        const ajuda = false;
+        const ajuda = lerPreferencia(UI_PREFS.help, true);
         const guia = false;
         const assistente = lerPreferencia(UI_PREFS.assistant, true);
         const companion = false;
@@ -271,6 +271,15 @@
         let alvoAtual = null;
 
         function obterTextoTooltip(elemento) {
+            const explicacao = elemento.dataset.kpiExplanation;
+            if (explicacao) {
+                const titulo = elemento.dataset.kpiTitle || 'Indicador';
+                const valorEl = elemento.dataset.kpiValueId
+                    ? document.getElementById(elemento.dataset.kpiValueId)
+                    : elemento.querySelector('.kpi-data h3, .kpi-value, .frel-kpi strong, .radar-kpi b, .rm-kpis b, .calccom-kpi strong, .calccom-total-block strong, .calccom-net-block strong, .rh-relatorio-kpi strong');
+                const valor = valorEl?.textContent?.replace(/\s+/g, ' ').trim();
+                return `${titulo}\n${explicacao}${valor ? `\nResultado atual: ${valor}` : ''}`;
+            }
             const manual = elemento.dataset.uiTooltip || elemento.getAttribute('title') || elemento.getAttribute('aria-label');
             if (manual && manual.trim().length >= 2) return manual.trim();
 
@@ -287,7 +296,7 @@
             if (!elemento || elemento.dataset.tooltipDisabled === 'true') return null;
             const texto = obterTextoTooltip(elemento);
             if (!texto || texto.trim().length < 2) return null;
-            if (!elemento.dataset.uiTooltip) elemento.dataset.uiTooltip = texto.trim();
+            if (!elemento.dataset.kpiExplanation && !elemento.dataset.uiTooltip) elemento.dataset.uiTooltip = texto.trim();
             elemento.removeAttribute('title');
             return elemento;
         }
@@ -305,7 +314,7 @@
         function mostrar(elemento, clientX, clientY) {
             alvoAtual = prepararAlvo(elemento);
             if (!alvoAtual) return;
-            tooltip.textContent = alvoAtual.dataset.uiTooltip;
+            tooltip.textContent = obterTextoTooltip(alvoAtual);
             tooltip.classList.add('is-visible');
             posicionar(clientX, clientY);
         }
@@ -317,7 +326,7 @@
 
         document.addEventListener('mouseover', event => {
             if (!(event.target instanceof Element)) return;
-            const alvo = event.target.closest('[title], [data-ui-tooltip], button, a, [role="button"], .kpi-card');
+            const alvo = event.target.closest('[title], [data-ui-tooltip], [data-kpi-explanation], button, a, [role="button"], .kpi-card');
             if (!alvo || alvo.contains(event.relatedTarget)) return;
             mostrar(alvo, event.clientX, event.clientY);
         });
@@ -334,7 +343,7 @@
 
         document.addEventListener('focusin', event => {
             if (!(event.target instanceof Element)) return;
-            const alvo = event.target.closest('[title], [data-ui-tooltip], button, a, [role="button"], .kpi-card');
+            const alvo = event.target.closest('[title], [data-ui-tooltip], [data-kpi-explanation], button, a, [role="button"], .kpi-card');
             if (!alvo) return;
             const rect = alvo.getBoundingClientRect();
             mostrar(alvo, rect.left + rect.width / 2, rect.bottom);
@@ -388,7 +397,7 @@
             });
         }
 
-        // Ajuda ao passar o mouse (tooltip customizado) removida a pedido do cliente.
+        iniciarTooltipsOrquestra();
         iniciarContextoCabecalho();
         iniciarNotificacoesCabecalho();
         renderizarGaleriaFundos();

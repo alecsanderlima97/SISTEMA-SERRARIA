@@ -1498,6 +1498,7 @@ body.orquestra-theme .undo-action-bar { background: #fffdf7; color: #172033; bor
     line-height: 1.35;
     font-weight: 750;
     letter-spacing: 0;
+    white-space: pre-line;
     pointer-events: none;
     opacity: 0;
     transform: translate3d(-50%, 6px, 0);
