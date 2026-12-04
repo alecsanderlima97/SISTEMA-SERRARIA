@@ -130,8 +130,10 @@ function configurarTogglesRH() {
 window.switchTabRH = function(tabName, isEditing = false) {
     const tabForm = document.getElementById('cardFormRH');
     const tabLista = document.getElementById('panelListaRH');
+    const tabRelatorios = document.getElementById('panelRelatoriosRH');
     const btnForm = document.getElementById('btnTabRHForm');
     const btnLista = document.getElementById('btnTabRHLista');
+    const btnRelatorios = document.getElementById('btnTabRHRelatorios');
 
     if (!tabForm || !tabLista || !btnForm || !btnLista) return;
 
@@ -139,13 +141,27 @@ window.switchTabRH = function(tabName, isEditing = false) {
     const btnRegras = document.getElementById('btnTabRHRegras');
     if (btnRegras) { btnRegras.style.color = 'var(--text-muted)'; btnRegras.style.borderBottom = 'none'; }
     if (tabRegras) tabRegras.style.display = 'none';
+    if (btnRelatorios) { btnRelatorios.style.color = 'var(--text-muted)'; btnRelatorios.style.borderBottom = 'none'; }
+    if (tabRelatorios) tabRelatorios.style.display = 'none';
     if (tabName === 'regras' && tabRegras && btnRegras && btnRegras.style.display !== 'none') {
         tabForm.style.display = 'none';
         tabLista.style.display = 'none';
+        if (tabRelatorios) tabRelatorios.style.display = 'none';
         tabRegras.style.display = 'block';
         [btnForm, btnLista].forEach(b => { b.style.color = 'var(--text-muted)'; b.style.borderBottom = 'none'; });
         btnRegras.style.color = 'var(--accent-color)';
         btnRegras.style.borderBottom = '3px solid var(--accent-color)';
+        return;
+    }
+
+    if (tabName === 'relatorios' && tabRelatorios && btnRelatorios) {
+        tabForm.style.display = 'none';
+        tabLista.style.display = 'none';
+        tabRelatorios.style.display = 'block';
+        [btnForm, btnLista, btnRegras].filter(Boolean).forEach(b => { b.style.color = 'var(--text-muted)'; b.style.borderBottom = 'none'; });
+        btnRelatorios.style.color = 'var(--accent-color)';
+        btnRelatorios.style.borderBottom = '3px solid var(--accent-color)';
+        window.carregarRelatoriosRH?.();
         return;
     }
 
@@ -175,6 +191,7 @@ window.switchTabRH = function(tabName, isEditing = false) {
         }
     } else {
         tabForm.style.display = 'none';
+        if (tabRelatorios) tabRelatorios.style.display = 'none';
         tabLista.style.display = 'block';
         btnLista.style.color = 'var(--accent-color)';
         btnLista.style.borderBottom = '3px solid var(--accent-color)';
@@ -515,6 +532,8 @@ function calcularResumoHorasExtras(func, lista = null) {
         return acc;
     }, { horas: 0, valor: 0 });
 }
+
+window.calcularResumoHorasExtrasRH = calcularResumoHorasExtras;
 
 function obterMesReferenciaHE(lista) {
     const datas = (lista || []).map(h => h.data).filter(Boolean).sort();

@@ -17,6 +17,9 @@
                     <button type="button" id="btnTabRHRegras" data-subsection-permission="view-configuracoes:regras-pagamento" onclick="window.switchTabRH('regras')" style="background: none; border: none; color: var(--text-muted); padding: 10px 20px; font-weight: bold; cursor: pointer; font-family: 'Inter', sans-serif; display: flex; align-items: center; gap: 8px; transition: all 0.2s; font-size: 0.95rem;">
                         <i class="fa-solid fa-hand-holding-dollar"></i> Regras de Pagamento
                     </button>
+                    <button type="button" id="btnTabRHRelatorios" onclick="window.switchTabRH('relatorios')" style="background: none; border: none; color: var(--text-muted); padding: 10px 20px; font-weight: bold; cursor: pointer; font-family: 'Inter', sans-serif; display: flex; align-items: center; gap: 8px; transition: all 0.2s; font-size: 0.95rem;">
+                        <i class="fa-solid fa-chart-pie"></i> Relatórios
+                    </button>
                 </div>
 
                 <!-- CARD DE CADASTRO / EDIÇÃO -->
@@ -190,6 +193,61 @@
                             <button type="button" class="btn-primary" id="btnSalvarRegrasPagamento" onclick="window.salvarRegrasPagamentoDescarga && window.salvarRegrasPagamentoDescarga()" style="flex:1; min-width:230px; justify-content:center;"><i class="fa-solid fa-floppy-disk"></i> Salvar regras de pagamento</button>
                         </div>
                     </div>
+
+                <!-- RELATÓRIOS MENSAIS DO RH -->
+                <div id="panelRelatoriosRH" class="glass-panel hide-on-print" style="display:none; margin:0 auto 20px;">
+                    <div class="section-title" style="display:flex; justify-content:space-between; align-items:flex-start; gap:15px; flex-wrap:wrap;">
+                        <div>
+                            <h2 style="margin:0;"><i class="fa-solid fa-chart-pie"></i> Relatórios do RH</h2>
+                            <p style="margin:5px 0 0; color:var(--text-muted);">Bruto, líquido, vale, horas extras e total efetivamente pago por competência.</p>
+                        </div>
+                        <div class="rh-relatorios-acoes" style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button type="button" id="btnAtualizarRelatoriosRH" class="btn-action-card" style="padding:8px 12px; border-radius:8px; display:inline-flex; align-items:center; gap:8px;"><i class="fa-solid fa-rotate"></i> Atualizar</button>
+                            <button type="button" id="btnImprimirRelatoriosRH" class="btn-action-card" style="padding:8px 12px; border-radius:8px; display:inline-flex; align-items:center; gap:8px;"><i class="fa-solid fa-print"></i> Imprimir</button>
+                            <button type="button" id="btnPdfRelatoriosRH" class="btn-action-card" style="padding:8px 12px; border-radius:8px; display:inline-flex; align-items:center; gap:8px;"><i class="fa-solid fa-file-pdf"></i> PDF</button>
+                        </div>
+                    </div>
+                    <div class="rh-relatorios-filtros" style="display:flex; align-items:end; gap:12px; flex-wrap:wrap; margin:18px 0; padding:14px; border:1px solid rgba(56,189,248,.24); border-radius:10px; background:rgba(56,189,248,.06);">
+                        <label style="min-width:210px; flex:1;"><span style="display:block; margin-bottom:5px; color:var(--text-muted);">Competência</span><select id="rhRelatoriosMes" style="width:100%; padding:9px; border-radius:7px;"><option value="">Carregando competências...</option></select></label>
+                        <label style="min-width:210px; flex:1;"><span style="display:block; margin-bottom:5px; color:var(--text-muted);">Funcionário</span><select id="rhRelatoriosFuncionario" style="width:100%; padding:9px; border-radius:7px;"><option value="">Todos os funcionários</option></select></label>
+                        <span id="rhRelatoriosStatus" role="status" aria-live="polite" style="min-width:220px; color:var(--text-muted); font-size:.82rem;">Carregando dados...</span>
+                    </div>
+                    <div class="rh-relatorios-kpis" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:12px; margin-bottom:18px;">
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #38bdf8;"><small>FUNCIONÁRIOS</small><strong id="rhRelatorioTotalFuncionarios">0</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #64748b;"><small>TOTAL SALÁRIO-BASE</small><strong id="rhRelatorioTotalSalarioBase">R$ 0,00</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #22c55e;"><small>TOTAL BRUTO</small><strong id="rhRelatorioTotalBruto">R$ 0,00</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #fb7185;"><small>TOTAL DESCONTOS DO HOLERITE</small><strong id="rhRelatorioTotalDescontos">R$ 0,00</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #34d399;"><small>TOTAL LÍQUIDO</small><strong id="rhRelatorioTotalLiquidoMensal">R$ 0,00</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #fbbf24;"><small>TOTAL VALES</small><strong id="rhRelatorioTotalValeMensal">R$ 0,00</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #a78bfa;"><small>HORAS EXTRAS</small><strong id="rhRelatorioTotalHoras">0h</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #f97316;"><small>VALOR H. EXTRAS</small><strong id="rhRelatorioTotalValorHoras">R$ 0,00</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #0ea5e9;"><small>BASE INSS</small><strong id="rhRelatorioTotalBaseInss">R$ 0,00</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #0ea5e9;"><small>INSS</small><strong id="rhRelatorioTotalInss">R$ 0,00</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #8b5cf6;"><small>FGTS</small><strong id="rhRelatorioTotalFgts">R$ 0,00</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #06b6d4;"><small>TOTAL EFETIVAMENTE PAGO</small><strong id="rhRelatorioTotalPago">R$ 0,00</strong><small style="display:block; margin-top:4px;">Líquido + vale</small></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #fb7185;"><small>FALTAS</small><strong id="rhRelatorioTotalFaltas">0</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #ef4444;"><small>DESCONTOS POR FALTAS</small><strong id="rhRelatorioTotalValorFaltas">R$ 0,00</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #f59e0b;"><small>EM FÉRIAS AGORA</small><strong id="rhRelatorioTotalFeriasAgora">0</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #f59e0b;"><small>DIAS DE FÉRIAS CADASTRADOS</small><strong id="rhRelatorioTotalDiasFerias">0</strong></div>
+                    </div>
+                    <div class="rh-relatorios-graficos" style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; margin-bottom:18px;">
+                        <div class="glass-panel" style="padding:14px; min-height:290px;"><h3 style="margin:0 0 10px;">Resumo financeiro</h3><div style="height:245px;"><canvas id="rhChartRelatorioFinanceiro" aria-label="Comparativo financeiro da competência"></canvas></div></div>
+                        <div class="glass-panel" style="padding:14px; min-height:290px;"><h3 style="margin:0 0 10px;">Horas extras por funcionário</h3><div style="height:245px;"><canvas id="rhChartRelatorioHoras" aria-label="Horas extras por funcionário"></canvas></div></div>
+                    </div>
+                    <div style="overflow:auto;">
+                        <table class="package-table" style="min-width:980px;">
+                            <thead><tr><th>Funcionário</th><th>Situação</th><th>Bruto</th><th>Líquido</th><th>Vale</th><th>Efetivamente pago</th><th>H. extras</th><th>Valor H. extras</th><th>Faltas</th><th>Valor faltas</th></tr></thead>
+                            <tbody id="rhTabelaRelatorios"></tbody>
+                        </table>
+                    </div>
+                    <div class="rh-controle-ferias-faltas" style="margin-top:18px; overflow:auto;">
+                        <h3 style="margin:0 0 10px;"><i class="fa-solid fa-calendar-check"></i> Controle de férias e faltas</h3>
+                        <table class="package-table" style="min-width:820px;">
+                            <thead><tr><th>Funcionário</th><th>Situação das férias</th><th>Período de férias</th><th>Dias</th><th>Faltas na competência</th><th>Valor das faltas</th></tr></thead>
+                            <tbody id="rhTabelaFeriasFaltas"></tbody>
+                        </table>
+                    </div>
+                </div>
 
                 <!-- PAINEL DA LISTA DE CADASTRADOS -->
                 <div id="panelListaRH" class="glass-panel hide-on-print">
