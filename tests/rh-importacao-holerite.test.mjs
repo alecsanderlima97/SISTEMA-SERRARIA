@@ -40,6 +40,8 @@ test('unifica as duas vias e extrai a competência do holerite', () => {
     assert.equal(registro.competencia, '2026-11');
     assert.equal(registro.salarioBase, 2760);
     assert.equal(registro.vale, 1250);
+    assert.equal(registro.totalProventos, 5500);
+    assert.equal(registro.valorBruto, 5500);
     assert.equal(registro.baseInss, 3588);
     assert.equal(registro.fgts, 287.04);
     assert.equal(registro.valorLiquido, 3894.98);

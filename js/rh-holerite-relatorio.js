@@ -17,6 +17,7 @@ const estadoRelatorio = {
 };
 
 const nomeFuncionario = funcionario => funcionario?.nome || funcionario?.nomeCompleto || funcionario?.nomeFuncionario || 'Cadastro sem nome';
+const valorBrutoDo = registro => numero(registro?.valorBruto ?? registro?.totalProventos);
 
 function competenciaDo(registro) {
     const competencia = String(registro?.competencia || '').match(/^(\d{4})-(\d{2})/);
@@ -54,7 +55,7 @@ function agruparPorMes(registros, metrica = 'valorLiquido', funcionariosPorId = 
         label: nome,
         data: meses.map(mes => registros
             .filter(registro => chaveFuncionario(registro) === id && competenciaDo(registro) === mes)
-            .reduce((total, registro) => total + numero(registro[metrica]), 0))
+            .reduce((total, registro) => total + (metrica === 'valorBruto' ? valorBrutoDo(registro) : numero(registro[metrica])), 0))
     }));
     return { meses, funcionarios, datasets };
 }
@@ -91,7 +92,7 @@ function dadosResumo(registros) {
     return registros.reduce((total, registro) => ({
         salarioBase: total.salarioBase + numero(registro.salarioBase),
         vale: total.vale + numero(registro.vale),
-        totalProventos: total.totalProventos + numero(registro.totalProventos),
+        totalProventos: total.totalProventos + valorBrutoDo(registro),
         totalDescontos: total.totalDescontos + numero(registro.totalDescontos),
         valorLiquido: total.valorLiquido + numero(registro.valorLiquido)
     }), { salarioBase: 0, vale: 0, totalProventos: 0, totalDescontos: 0, valorLiquido: 0 });
@@ -109,7 +110,7 @@ function renderizarRelatorio() {
     const graficos = document.getElementById('rhRelatorioHoleriteGraficos');
     const nomeMetrica = {
         valorLiquido: 'Valor líquido recebido',
-        totalProventos: 'Total de proventos',
+        valorBruto: 'Valor total bruto',
         salarioBase: 'Salário-base',
         vale: 'Vale / adiantamento'
     }[estadoRelatorio.metrica] || 'Valor líquido recebido';
@@ -148,7 +149,7 @@ function renderizarRelatorio() {
     });
 
     const resumoMes = porMes.meses.map(mes => registros.filter(registro => competenciaDo(registro) === mes).reduce((total, registro) => ({
-        proventos: total.proventos + numero(registro.totalProventos),
+        proventos: total.proventos + valorBrutoDo(registro),
         descontos: total.descontos + numero(registro.totalDescontos),
         liquido: total.liquido + numero(registro.valorLiquido)
     }), { proventos: 0, descontos: 0, liquido: 0 }));
@@ -157,7 +158,7 @@ function renderizarRelatorio() {
         data: {
             labels: porMes.meses.map(rotuloCompetencia),
             datasets: [
-                { label: 'Proventos', data: resumoMes.map(item => item.proventos), backgroundColor: '#38bdf8' },
+                { label: 'Valor bruto', data: resumoMes.map(item => item.proventos), backgroundColor: '#38bdf8' },
                 { label: 'Descontos', data: resumoMes.map(item => item.descontos), backgroundColor: '#fb7185' },
                 { label: 'Líquido recebido', data: resumoMes.map(item => item.liquido), backgroundColor: '#34d399' }
             ]
@@ -165,7 +166,7 @@ function renderizarRelatorio() {
     });
 
     tabela.innerHTML = [...registros].sort((a, b) => `${competenciaDo(b)}-${nomeDoRegistro(b, funcionariosPorId)}`.localeCompare(`${competenciaDo(a)}-${nomeDoRegistro(a, funcionariosPorId)}`, 'pt-BR'))
-        .map(registro => `<tr><td>${escapar(rotuloCompetencia(competenciaDo(registro)))}</td><td>${escapar(nomeDoRegistro(registro, funcionariosPorId))}</td><td>${moeda(registro.salarioBase)}</td><td>${moeda(registro.vale)}</td><td>${moeda(registro.totalProventos)}</td><td>${moeda(registro.totalDescontos)}</td><td style="font-weight:800;color:#34d399">${moeda(registro.valorLiquido)}</td></tr>`).join('');
+        .map(registro => `<tr><td>${escapar(rotuloCompetencia(competenciaDo(registro)))}</td><td>${escapar(nomeDoRegistro(registro, funcionariosPorId))}</td><td>${moeda(registro.salarioBase)}</td><td>${moeda(registro.vale)}</td><td>${moeda(valorBrutoDo(registro))}</td><td>${moeda(registro.totalDescontos)}</td><td style="font-weight:800;color:#34d399">${moeda(registro.valorLiquido)}</td></tr>`).join('');
 }
 
 function preencherFiltros() {
@@ -191,7 +192,7 @@ function modalHtml() {
         <div class="modal-body-v2">
             <div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-bottom:16px;padding:14px;border:1px solid rgba(56,189,248,.24);border-radius:10px;background:rgba(56,189,248,.06);">
                 <label style="flex:1;min-width:220px"><span style="display:block;margin-bottom:5px;color:var(--text-muted)">Funcionário</span><select id="rhRelatorioFuncionario" style="width:100%;padding:9px;border-radius:7px;"><option value="">Todos os funcionários</option></select></label>
-                <label style="flex:1;min-width:220px"><span style="display:block;margin-bottom:5px;color:var(--text-muted)">Indicador do gráfico</span><select id="rhRelatorioMetrica" style="width:100%;padding:9px;border-radius:7px;"><option value="valorLiquido">Valor líquido recebido</option><option value="totalProventos">Total de proventos</option><option value="salarioBase">Salário-base</option><option value="vale">Vale / adiantamento</option></select></label>
+                <label style="flex:1;min-width:220px"><span style="display:block;margin-bottom:5px;color:var(--text-muted)">Indicador do gráfico</span><select id="rhRelatorioMetrica" style="width:100%;padding:9px;border-radius:7px;"><option value="valorLiquido">Valor líquido recebido</option><option value="valorBruto">Valor total bruto</option><option value="salarioBase">Salário-base</option><option value="vale">Valor do vale</option></select></label>
             </div>
             <div id="rhRelatorioHoleriteVazio" style="display:none;padding:28px;text-align:center;color:var(--text-muted)">Nenhum holerite importado ainda.</div>
             <div id="rhRelatorioHoleriteGraficos" class="rh-relatorio-graficos">
@@ -200,11 +201,11 @@ function modalHtml() {
             </div>
             <div class="rh-relatorio-resumo" style="margin:16px 0;">
                 <div class="glass-panel" style="padding:12px;border-left:3px solid #34d399"><small>Total líquido recebido</small><strong id="rhRelatorioTotalLiquido" style="display:block;font-size:1.12rem;color:#34d399;margin-top:4px">R$ 0,00</strong></div>
-                <div class="glass-panel" style="padding:12px;border-left:3px solid #38bdf8"><small>Total de proventos</small><strong id="rhRelatorioTotalProventos" style="display:block;font-size:1.12rem;color:#38bdf8;margin-top:4px">R$ 0,00</strong></div>
+                <div class="glass-panel" style="padding:12px;border-left:3px solid #38bdf8"><small>Valor total bruto</small><strong id="rhRelatorioTotalProventos" style="display:block;font-size:1.12rem;color:#38bdf8;margin-top:4px">R$ 0,00</strong></div>
                 <div class="glass-panel" style="padding:12px;border-left:3px solid #fb7185"><small>Total de descontos</small><strong id="rhRelatorioTotalDescontos" style="display:block;font-size:1.12rem;color:#fb7185;margin-top:4px">R$ 0,00</strong></div>
-                <div class="glass-panel" style="padding:12px;border-left:3px solid #fbbf24"><small>Total de vale</small><strong id="rhRelatorioTotalVale" style="display:block;font-size:1.12rem;color:#fbbf24;margin-top:4px">R$ 0,00</strong></div>
+                <div class="glass-panel" style="padding:12px;border-left:3px solid #fbbf24"><small>Valor do vale</small><strong id="rhRelatorioTotalVale" style="display:block;font-size:1.12rem;color:#fbbf24;margin-top:4px">R$ 0,00</strong></div>
             </div>
-            <div style="overflow:auto"><table class="package-table" style="min-width:760px;font-size:.82rem"><thead><tr><th>Competência</th><th>Funcionário</th><th>Salário-base</th><th>Vale</th><th>Proventos</th><th>Descontos</th><th>Líquido recebido</th></tr></thead><tbody id="rhTabelaHoleriteComparativo"></tbody></table></div>
+            <div style="overflow:auto"><table class="package-table" style="min-width:760px;font-size:.82rem"><thead><tr><th>Competência</th><th>Funcionário</th><th>Salário-base</th><th>Valor do vale</th><th>Valor bruto</th><th>Descontos</th><th>Valor líquido</th></tr></thead><tbody id="rhTabelaHoleriteComparativo"></tbody></table></div>
         </div>
         <div class="modal-footer-v2" style="justify-content:flex-end"><button type="button" class="btn-secondary" data-rh-relatorio-fechar>Fechar</button></div>
     </div>`;

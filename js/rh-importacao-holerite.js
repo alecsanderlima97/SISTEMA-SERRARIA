@@ -96,6 +96,7 @@ function parseBloco(bloco, pagina, competenciaTexto = '') {
         inss: dinheiro(inssValores[inssValores.length - 1]),
         vale: extrairVale(texto),
         ...totais,
+        valorBruto: totais.totalProventos,
         rubricas: extrairRubricas(texto),
         pagina,
         fonte: 'PDF de holerite do escritorio contabil'
@@ -289,7 +290,7 @@ function renderizarLista() {
         const comparacao = String(a.item.registro.nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').localeCompare(String(b.item.registro.nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''), 'pt-BR', { sensitivity: 'base' });
         return estadoImportacao.ordenacao === 'nome-desc' ? -comparacao : comparacao;
     });
-    lista.innerHTML = `<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:8px 0;"><label for="rhImportacaoOrdenacao" style="color:var(--text-muted);font-size:.8rem;">Ordenar lista</label><select id="rhImportacaoOrdenacao" style="padding:6px 8px;border-radius:6px;"><option value="nome"${estadoImportacao.ordenacao === 'nome' ? ' selected' : ''}>Nome A-Z</option><option value="nome-desc"${estadoImportacao.ordenacao === 'nome-desc' ? ' selected' : ''}>Nome Z-A</option><option value="competencia"${estadoImportacao.ordenacao === 'competencia' ? ' selected' : ''}>Competencia mais recente</option></select></div><table class="package-table" style="font-size:.82rem;min-width:980px;"><thead><tr><th></th><th>Funcionario</th><th>Competencia</th><th>Salario-base</th><th>Vale</th><th>Proventos</th><th>Descontos</th><th>Liquido</th><th>Status</th></tr></thead><tbody>${linhas.map(({ item, index }) => {
+    lista.innerHTML = `<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:8px 0;"><label for="rhImportacaoOrdenacao" style="color:var(--text-muted);font-size:.8rem;">Ordenar lista</label><select id="rhImportacaoOrdenacao" style="padding:6px 8px;border-radius:6px;"><option value="nome"${estadoImportacao.ordenacao === 'nome' ? ' selected' : ''}>Nome A-Z</option><option value="nome-desc"${estadoImportacao.ordenacao === 'nome-desc' ? ' selected' : ''}>Nome Z-A</option><option value="competencia"${estadoImportacao.ordenacao === 'competencia' ? ' selected' : ''}>Competencia mais recente</option></select></div><table class="package-table" style="font-size:.82rem;min-width:980px;"><thead><tr><th></th><th>Funcionario</th><th>Competencia</th><th>Salario-base</th><th>Vale</th><th>Valor bruto</th><th>Descontos</th><th>Valor liquido</th><th>Status</th></tr></thead><tbody>${linhas.map(({ item, index }) => {
         const encontrado = item.funcionario;
         const duplicado = item.duplicado;
         const novoCadastro = item.criarNovo;
@@ -300,7 +301,7 @@ function renderizarLista() {
             : novoCadastro
                 ? '<small style="display:block;color:#38bdf8">Sera criado; completar CPF e contato</small>'
                 : `<select data-rh-import-funcionario="${index}" aria-label="Vincular ${escapar(item.registro.nome)}" style="max-width:230px;padding:6px;border-radius:6px;"><option value="">Selecionar cadastro...</option>${estadoImportacao.funcionarios.map(funcionario => `<option value="${escapar(funcionario.id)}">${escapar(nomeDoFuncionario(funcionario))}</option>`).join('')}</select><button type="button" class="btn-secondary" data-rh-import-novo="${index}" style="margin-top:6px;padding:5px 8px;font-size:.72rem;">Cadastrar novo</button>`;
-        return `<tr><td>${pronto && !duplicado ? `<input type="checkbox" data-rh-import-index="${index}" checked>` : ''}</td><td><strong>${escapar(item.registro.nome)}</strong>${vinculo}</td><td>${escapar(item.registro.competencia || '-')}</td><td>${brl(item.registro.salarioBase)}</td><td>${brl(item.registro.vale)}</td><td>${brl(item.registro.totalProventos)}</td><td>${brl(item.registro.totalDescontos)}</td><td style="font-weight:800;color:#4ade80">${brl(item.registro.valorLiquido)}</td><td>${status}</td></tr>`;
+        return `<tr><td>${pronto && !duplicado ? `<input type="checkbox" data-rh-import-index="${index}" checked>` : ''}</td><td><strong>${escapar(item.registro.nome)}</strong>${vinculo}</td><td>${escapar(item.registro.competencia || '-')}</td><td>${brl(item.registro.salarioBase)}</td><td>${brl(item.registro.vale)}</td><td>${brl(item.registro.valorBruto ?? item.registro.totalProventos)}</td><td>${brl(item.registro.totalDescontos)}</td><td style="font-weight:800;color:#4ade80">${brl(item.registro.valorLiquido)}</td><td>${status}</td></tr>`;
     }).join('')}</tbody></table>`;
     document.getElementById('btnAplicarImportacaoHoleriteRH').disabled = !estadoImportacao.correspondencias.some(item => (item.funcionario || item.criarNovo) && !item.duplicado);
 }
@@ -403,6 +404,7 @@ async function aplicarImportacao() {
                 fgts: registro.fgts,
                 inss: registro.inss,
                 totalProventos: registro.totalProventos,
+                valorBruto: registro.valorBruto ?? registro.totalProventos,
                 totalDescontos: registro.totalDescontos,
                 valorLiquido: registro.valorLiquido,
                 rubricas: registro.rubricas,
