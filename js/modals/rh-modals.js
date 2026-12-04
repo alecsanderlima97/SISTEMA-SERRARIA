@@ -56,6 +56,22 @@
                     </button>
                 </form>
 
+                <!-- Filtro de período do fechamento -->
+                <div class="he-periodo" role="group" aria-label="Período do fechamento">
+                    <div class="he-periodo-chips">
+                        <button type="button" data-he-periodo="TODOS" onclick="window.heDefinirPeriodo('TODOS')">Todos</button>
+                        <button type="button" data-he-periodo="MES" onclick="window.heDefinirPeriodo('MES')">Este mês</button>
+                        <button type="button" data-he-periodo="MES_ANT" onclick="window.heDefinirPeriodo('MES_ANT')">Mês passado</button>
+                        <button type="button" data-he-periodo="Q1" onclick="window.heDefinirPeriodo('Q1')">1ª quinzena</button>
+                        <button type="button" data-he-periodo="Q2" onclick="window.heDefinirPeriodo('Q2')">2ª quinzena</button>
+                    </div>
+                    <div class="he-periodo-datas">
+                        <label>De <input type="date" id="he-filtro-de" onchange="window.heDefinirPeriodo('CUSTOM')"></label>
+                        <label>Até <input type="date" id="he-filtro-ate" onchange="window.heDefinirPeriodo('CUSTOM')"></label>
+                    </div>
+                </div>
+                <div id="he-resumo-periodo" class="he-resumo" aria-live="polite"></div>
+
                 <!-- Tabela de Lançamentos de Horas Extras -->
                 <div style="max-height: 430px; overflow-y: auto;">
                     <table class="package-table" style="font-size: 0.85rem;">
