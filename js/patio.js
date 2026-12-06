@@ -2070,7 +2070,7 @@ window.toggleSelecionarItemPatio = function(id, checked) {
 };
 
 window.selecionarTodosItensPatio = function(checked) {
-    if (checked) itensPatioTemp.forEach(item => itensPatioSelecionados.add(item.id));
+    if (checked) itensPatioTemp.filter(item => !item.ocultoCarga).forEach(item => itensPatioSelecionados.add(item.id));
     else itensPatioSelecionados.clear();
     renderizarItensPatioTemp();
 };
@@ -2333,7 +2333,8 @@ function renderizarItensPatioTemp() {
     const fmtInt = n => (Number(n) || 0).toLocaleString('pt-BR');
     const fmtM3 = n => formatDecimalMockup(Number(n) || 0);
     const classes = new Map();
-    itensPatioTemp.forEach(item => {
+    const ocultos = itensPatioTemp.filter(item => item.ocultoCarga);
+    itensPatioTemp.filter(item => !item.ocultoCarga).forEach(item => {
         const numero = obterNumeroClasse(item.classe) || 3;
         if (!classes.has(numero)) classes.set(numero, new Map());
         const chave = `${formatDecimal(item.espessura, 1)}|${formatDecimal(item.largura, 1)}|${formatDecimal(item.comprimento, 2)}`;
@@ -2363,7 +2364,7 @@ function renderizarItensPatioTemp() {
             ? `<div class="cp-uso"><i class="fa-solid fa-truck-arrow-right"></i> ${ultimoUso.pacotes || 0} pct usado(s) no romaneio ${ultimoUso.romaneio || '-'}${ultimoUso.cliente ? ` - ${ultimoUso.cliente}` : ''}. Saldo: ${ultimoUso.saldo ?? item.pacotes ?? 0} pct.</div>`
             : '';
         return `
-            <div class="cp-linha ${item.id === itemPatioEditandoId ? 'patio-linha-editando' : ''}">
+            <div class="cp-linha ${item.id === itemPatioEditandoId ? 'patio-linha-editando' : ''}${item.ocultoCarga ? ' cp-linha-oculta' : ''}" data-patio-linha="${item.id}" oncontextmenu="window.menuContextoLinhaPatio(event, '${item.id}')">
                 <label class="cp-sel hide-on-print" title="Selecionar">
                     <input type="checkbox" data-patio-sel="${item.id}" ${itensPatioSelecionados.has(item.id) ? 'checked' : ''} onchange="window.toggleSelecionarItemPatio('${item.id}', this.checked)">
                 </label>
@@ -2381,6 +2382,7 @@ function renderizarItensPatioTemp() {
                     <button type="button" class="fp-btn-qtd" onclick="alterarPacotesPatio('${item.id}', 1)" title="Aumentar 1 pacote" aria-label="Aumentar 1 pacote">+1</button>
                     <button type="button" class="fp-btn-editar" onclick="editarItemPatio('${item.id}')" title="Editar esta linha" aria-label="Editar esta linha"><i class="fa-solid fa-pen"></i> Editar</button>
                     <button type="button" class="cp-btn-etiqueta" onclick="imprimirEtiquetaItemPatio('${item.id}')" title="Imprimir etiqueta" aria-label="Imprimir etiqueta"><i class="fa-solid fa-print"></i> Etiqueta</button>
+                    <button type="button" class="cp-btn-ocultar" onclick="window.ocultarItensPatio(['${item.id}'], ${!item.ocultoCarga})" title="${item.ocultoCarga ? 'Voltar para a lista da carga' : 'Ocultar: continua no pátio, mas sai da montagem da carga'}" aria-label="${item.ocultoCarga ? 'Mostrar' : 'Ocultar'}"><i class="fa-solid ${item.ocultoCarga ? 'fa-eye' : 'fa-eye-slash'}"></i> ${item.ocultoCarga ? 'Mostrar' : 'Ocultar'}</button>
                     <button type="button" class="fp-btn-excluir" onclick="removerLinhaPatio('${item.id}')" title="Excluir esta linha" aria-label="Excluir esta linha"><i class="fa-solid fa-trash-can"></i> Excluir</button>
                 </div>
             </div>`;
@@ -2405,6 +2407,7 @@ function renderizarItensPatioTemp() {
                         </div>
                         <div class="cp-grupo-acoes hide-on-print">
                             <button type="button" class="cp-btn-texto cp-btn-azul" onclick="editarGrupoCubagemPatio('${ref.id}', 'controle')" title="Editar a cubagem inteira"><i class="fa-solid fa-pen-ruler"></i> Editar<span class="cp-txt-desk"> cubagem</span></button>
+                            <button type="button" class="cp-btn-texto" onclick="window.ocultarItensPatio(${JSON.stringify(ids).replace(/"/g, '&quot;')}, true)" title="Ocultar a cubagem inteira (continua no pátio)"><i class="fa-solid fa-eye-slash"></i> Ocultar<span class="cp-txt-desk"> cubagem</span></button>
                             <button type="button" class="cp-btn-texto cp-btn-vermelho" onclick="excluirCubagemControlePatio(${JSON.stringify(ids).replace(/"/g, '&quot;')})" title="Excluir a cubagem inteira"><i class="fa-solid fa-trash-can"></i> Excluir<span class="cp-txt-desk"> cubagem</span></button>
                         </div>
                     </header>
@@ -2421,10 +2424,63 @@ function renderizarItensPatioTemp() {
             </div>`;
     });
 
+    if (ocultos.length) {
+        const to = somar(ocultos);
+        html += `
+            <details class="cp-ocultos" ${patioOcultosAberto ? 'open' : ''} ontoggle="window.__patioOcultosAberto(this.open)">
+                <summary><i class="fa-solid fa-eye-slash" aria-hidden="true"></i> Ocultos da carga: <b>${fmtInt(to.pacotes)}</b> pct · <b>${fmtM3(to.volume)}</b> m³ <small>(continuam no pátio)</small>
+                    <button type="button" class="cp-btn-texto hide-on-print" onclick="event.preventDefault(); window.ocultarItensPatio(${JSON.stringify(ocultos.map(i => i.id)).replace(/"/g, '&quot;')}, false)"><i class="fa-solid fa-eye"></i> Mostrar todos</button>
+                </summary>
+                <div class="cp-linhas">${ocultos.map(item => `<div class="cp-oculto-classe">${escapeHtmlPatio(item.classe || '')} · ${formatDecimal(item.espessura, 1)} × ${formatDecimal(item.largura, 1)} × ${formatDecimal(item.comprimento, 2)}</div>${linhaHtml(item)}`).join('')}</div>
+            </details>`;
+    }
+    if (!html) html = `<div class="cp-vazio">Todos os pacotes estão ocultos da carga.</div>`;
     lista.innerHTML = html;
     atualizarResumoSelecaoPatio();
     atualizarConsolidatedStats();
 }
+
+let patioOcultosAberto = false;
+window.__patioOcultosAberto = aberto => { patioOcultosAberto = Boolean(aberto); };
+function escapeHtmlPatio(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+// Ocultar/mostrar pacotes: o pacote continua no pátio (e nos totais), mas sai da montagem da carga do romaneio.
+// Salva junto com a lista (botão Salvar do Controle de Produção), igual às outras edições.
+window.ocultarItensPatio = function(ids, ocultar = true) {
+    const alvo = new Set(ids || []);
+    if (!alvo.size) return;
+    const itensAnteriores = clonarItensParaDesfazer(itensPatioTemp);
+    itensPatioTemp.forEach(item => {
+        if (!alvo.has(item.id)) return;
+        if (ocultar) { item.ocultoCarga = true; item.ocultoCargaEm = new Date().toISOString(); }
+        else { delete item.ocultoCarga; delete item.ocultoCargaEm; }
+    });
+    if (ocultar) alvo.forEach(id => itensPatioSelecionados.delete(id));
+    renderizarItensPatioTemp();
+    registrarDesfazerListaPatio(itensAnteriores, ocultar ? `${alvo.size} linha(s) ocultada(s) da carga.` : `${alvo.size} linha(s) de volta na carga.`);
+};
+
+// Menu do botão direito nas linhas do Controle de Produção
+window.menuContextoLinhaPatio = function(event, id) {
+    const item = itensPatioTemp.find(i => i.id === id);
+    if (!item || typeof window.abrirMenuContexto !== 'function') return;
+    event.preventDefault();
+    const selecionados = itensPatioTemp.filter(i => itensPatioSelecionados.has(i.id)).map(i => i.id);
+    const varios = selecionados.length > 1 && selecionados.includes(id);
+    window.abrirMenuContexto(event, [
+        { rotulo: 'Editar', icone: 'fa-pen', acao: () => window.editarItemPatio(id) },
+        { rotulo: '+1 pacote', icone: 'fa-plus', acao: () => window.alterarPacotesPatio(id, 1) },
+        { rotulo: '−1 pacote', icone: 'fa-minus', acao: () => window.alterarPacotesPatio(id, -1) },
+        { separador: true },
+        varios
+            ? { rotulo: `Ocultar ${selecionados.length} selecionados da carga`, icone: 'fa-eye-slash', acao: () => window.ocultarItensPatio(selecionados, true) }
+            : { rotulo: item.ocultoCarga ? 'Mostrar na carga' : 'Ocultar da carga', icone: item.ocultoCarga ? 'fa-eye' : 'fa-eye-slash', acao: () => window.ocultarItensPatio([id], !item.ocultoCarga) },
+        { rotulo: itensPatioSelecionados.has(id) ? 'Desmarcar' : 'Selecionar', icone: 'fa-check', acao: () => { window.toggleSelecionarItemPatio(id, !itensPatioSelecionados.has(id)); renderizarItensPatioTemp(); } },
+        { rotulo: 'Imprimir etiqueta', icone: 'fa-print', acao: () => window.imprimirEtiquetaItemPatio?.(id) },
+        { separador: true },
+        { rotulo: 'Excluir', icone: 'fa-trash-can', perigo: true, acao: () => window.removerLinhaPatio(id) }
+    ]);
+};
 
 window.excluirCubagemControlePatio = async function(ids) {
     const alvo = new Set((ids || []).filter(id => itensPatioTemp.some(item => item.id === id)));
