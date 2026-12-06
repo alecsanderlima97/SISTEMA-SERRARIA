@@ -1836,6 +1836,48 @@ window.obterRomaneioParaMontagem = () => ({
     caminhao: (document.getElementById('v2-caminhao')?.value || romaneioAtual.logistica?.caminhao || '').trim()
 });
 
+// Ordenação da tabela do romaneio: a cubagem inteira se move junta (nome/medida aparecem na 1ª linha do grupo).
+// Sem coluna escolhida = ordem padrão programada (classe > comprimento > espessura > largura).
+const ordenacaoTabelaRomaneio = { col: '', dir: 'desc' };
+window.ordenarTabelaRomaneio = function(col) {
+    if (col === 'medida' || (ordenacaoTabelaRomaneio.col === col && ordenacaoTabelaRomaneio.dir === 'asc')) {
+        ordenacaoTabelaRomaneio.col = '';            // 3º clique (ou Medida) volta ao padrão
+    } else if (ordenacaoTabelaRomaneio.col === col) {
+        ordenacaoTabelaRomaneio.dir = 'asc';
+    } else {
+        ordenacaoTabelaRomaneio.col = col;
+        ordenacaoTabelaRomaneio.dir = 'desc';
+    }
+    renderizarTabelaPacotes();
+};
+function ordenarGruposCubagemRomaneio(itensOrdenados, chaveMedida) {
+    const col = ordenacaoTabelaRomaneio.col;
+    if (!col) return itensOrdenados;
+    const grupos = [];
+    const porChave = new Map();
+    itensOrdenados.forEach(p => {
+        const chave = chaveMedida(p);
+        if (!porChave.has(chave)) { const g = { itens: [], pos: grupos.length }; porChave.set(chave, g); grupos.push(g); }
+        porChave.get(chave).itens.push(p);
+    });
+    const soma = (itens, f) => itens.reduce((t, p) => t + (Number(f(p)) || 0), 0);
+    const valor = g => {
+        const it = g.itens;
+        if (col === 'pcts') return soma(it, p => p.qtdPacotes);
+        if (col === 'pecas') return soma(it, p => p.pecasPorPacote * p.qtdPacotes);
+        if (col === 'm3') return soma(it, p => p.m3VendaTotal);
+        if (col === 'subtotal') return soma(it, p => p.valorTotalWood);
+        if (col === 'preco') return Math.max(...it.map(p => Number(p.precoM3) || 0));
+        if (col === 'vunit') { const pc = soma(it, p => p.pecasPorPacote * p.qtdPacotes); return pc ? soma(it, p => p.valorTotalWood) / pc : 0; }
+        return 0;
+    };
+    const dir = ordenacaoTabelaRomaneio.dir === 'asc' ? 1 : -1;
+    return grupos
+        .map(g => ({ ...g, v: valor(g) }))
+        .sort((a, b) => (a.v - b.v) * dir || a.pos - b.pos)
+        .flatMap(g => g.itens);
+}
+
 function renderizarTabelaPacotes() {
     setTimeout(() => document.dispatchEvent(new Event('romaneioPacotesAlterados')), 0);
     const container = document.getElementById('v2-lista-classes');
@@ -1934,23 +1976,21 @@ function renderizarTabelaPacotes() {
                     </span>
                 </div>
                 <div style="overflow-x: auto;">
-                    <table class="package-table orq-sortable-table">
+                    <table class="package-table romaneio-tabela-ordenavel" data-no-auto-sort="true">
                         <thead>
                             <tr>
-                                <th>Madeira / Medida</th>
-                                <th>Pcts</th>
-                                <th>Total Pçs</th>
-                                <th>m³ Venda</th>
-                                <th>V. Unit.</th>
-                                <th>Preço m³</th>
-                                <th>Subtotal</th>
+                                ${[['medida', 'Madeira / Medida'], ['pcts', 'Pcts'], ['pecas', 'Total Pçs'], ['m3', 'm³ Venda'], ['vunit', 'V. Unit.'], ['preco', 'Preço m³'], ['subtotal', 'Subtotal']].map(([col, rot]) => {
+                                    const ativo = ordenacaoTabelaRomaneio.col === col;
+                                    const seta = ativo ? (ordenacaoTabelaRomaneio.dir === 'asc' ? ' ▲' : ' ▼') : '';
+                                    return `<th aria-sort="${ativo ? (ordenacaoTabelaRomaneio.dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button type="button" class="romaneio-th-ordenar" onclick="window.ordenarTabelaRomaneio('${col}')" title="${col === 'medida' ? 'Voltar à ordem padrão (classe, comprimento, espessura, largura)' : `Ordenar cubagens por ${rot}`}">${rot}${seta}</button></th>`;
+                                }).join('')}
                                 <th class="hide-on-print">Ações</th>
                             </tr>
                         </thead>
                         <tbody>
                             ${(() => {
                                 let ultimaCubagem = '';
-                                return ordenarPorCubagem(g.itens).map(p => {
+                                return ordenarGruposCubagemRomaneio(ordenarPorCubagem(g.itens), chaveMedidaResumo).map(p => {
                                     const cubagemAtual = chaveMedidaResumo(p);
                                     const primeiraCubagem = cubagemAtual !== ultimaCubagem;
                                     ultimaCubagem = cubagemAtual;

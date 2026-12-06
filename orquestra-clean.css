@@ -1805,3 +1805,8 @@ table.orq-colunas-redimensionaveis td > * { max-width: 100%; }
 .cp-ocultos summary .cp-btn-texto { margin-left:auto; }
 .cp-ocultos .cp-oculto-classe { font-size:12px; font-weight:700; opacity:.75; margin-top:10px; }
 .cp-linha-oculta { opacity:.75; }
+
+/* ===== Romaneio: cabeçalho ordenável por cubagem ===== */
+.romaneio-th-ordenar { background:none; border:0; padding:0; font:inherit; color:inherit; font-weight:inherit; text-transform:inherit; letter-spacing:inherit; cursor:pointer; text-align:left; }
+.romaneio-th-ordenar:hover { text-decoration:underline; }
+.romaneio-th-ordenar:focus-visible { outline:2px solid #2563eb; outline-offset:2px; border-radius:4px; }
