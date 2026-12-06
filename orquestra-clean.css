@@ -1786,3 +1786,22 @@ table.orq-colunas-redimensionaveis td > * { max-width: 100%; }
 .he-resumo strong { display:block; margin-top:2px; font-size:15px; overflow-wrap:anywhere; }
 .he-resumo .he-resumo-total { border-color:#16a34a; background:rgba(22,163,74,.1); }
 .he-resumo .he-resumo-total strong { color:#15803d; font-size:17px; }
+
+/* ===== Menu de botão direito ===== */
+.orq-menu-contexto { position:fixed; z-index:10000; min-width:210px; padding:6px; border-radius:10px; background:#fff; color:#0f172a; border:1px solid #cbd5e1; box-shadow:0 12px 32px rgba(15,23,42,.28); }
+.orq-menu-contexto button { display:flex; align-items:center; gap:10px; width:100%; padding:8px 10px; border:0; border-radius:6px; background:none; color:inherit; font:inherit; font-size:14px; text-align:left; cursor:pointer; }
+.orq-menu-contexto button i { width:16px; text-align:center; color:#475569; }
+.orq-menu-contexto button:hover, .orq-menu-contexto button:focus-visible { background:#f1f5f9; outline:none; }
+.orq-menu-contexto button:focus-visible { box-shadow:inset 0 0 0 2px #2563eb; }
+.orq-menu-contexto button.perigo, .orq-menu-contexto button.perigo i { color:#b91c1c; }
+.orq-menu-contexto button:disabled { opacity:.45; cursor:default; }
+.orq-menu-sep { height:1px; margin:4px 2px; background:#e2e8f0; }
+@media (prefers-reduced-motion: no-preference) { .orq-menu-contexto { animation:orqMenuIn .08s ease-out; } @keyframes orqMenuIn { from { opacity:0; transform:scale(.98); } to { opacity:1; transform:none; } } }
+
+/* ===== Controle de produção: ocultos da carga ===== */
+.cp-btn-ocultar { white-space:nowrap; }
+.cp-ocultos { margin-top:14px; border:1px dashed rgba(100,116,139,.55); border-radius:12px; padding:8px 12px; opacity:.92; }
+.cp-ocultos summary { cursor:pointer; display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-weight:600; }
+.cp-ocultos summary .cp-btn-texto { margin-left:auto; }
+.cp-ocultos .cp-oculto-classe { font-size:12px; font-weight:700; opacity:.75; margin-top:10px; }
+.cp-linha-oculta { opacity:.75; }

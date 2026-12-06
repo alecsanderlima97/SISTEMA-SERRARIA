@@ -304,6 +304,7 @@ function agruparItensPatioRomaneio(itens) {
     (itens || []).forEach(item => {
         const pacotes = Number(item.pacotes || 0);
         if (pacotes <= 0) return;
+        if (item.ocultoCarga) return; // oculto no Controle de Produção: existe no pátio, mas fica fora da montagem da carga
         const chave = chavePatioRomaneio(item);
         if (!grupos.has(chave)) {
             const { altura, camada, amarras, pecas } = detalhesConfiguracaoPatioRomaneio(item);
