@@ -1931,3 +1931,24 @@ table.orq-colunas-redimensionaveis td > * { max-width: 100%; }
 .mapa-prazo-alerta { color:#b45309; }
 .mapa-prazo-vencido { color:#b91c1c; }
 .mapa-prazo-ok { color:#15803d; }
+
+/* Mapa: custo real do mato (Fase 2) */
+.mapa-custo-real { margin-top: 10px; border: 1px solid var(--border-color, #d6dde6); border-radius: 10px; background: var(--bg-secondary, rgba(0,0,0,.02)); }
+.mapa-custo-real > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 10px 12px; list-style: none; }
+.mapa-custo-real > summary::-webkit-details-marker { display: none; }
+.mapa-custo-real > summary strong { font-size: 1.05rem; }
+.mapa-custo-real > summary small { color: var(--text-muted, #64748b); }
+.mapa-custo-real > summary:focus-visible { outline: 2px solid var(--primary-color, #2563eb); outline-offset: 2px; }
+.mapa-custo-alerta { font-style: normal; color: #b91c1c; font-weight: 600; font-size: .85rem; }
+.mapa-custo-tabela { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.mapa-custo-tabela th, .mapa-custo-tabela td { padding: 6px 12px; text-align: left; border-top: 1px solid var(--border-color, #e2e8f0); }
+.mapa-custo-tabela td:nth-child(2), .mapa-custo-tabela td:nth-child(3), .mapa-custo-tabela th:nth-child(2), .mapa-custo-tabela th:nth-child(3) { text-align: right; white-space: nowrap; }
+.mapa-custo-tabela tfoot td { font-weight: 700; }
+.mapa-custo-obs { color: var(--text-muted, #64748b); font-size: .8rem; }
+.mapa-custo-nota, .mapa-custo-falta, .mapa-custo-pag { margin: 8px 12px; font-size: .82rem; color: var(--text-muted, #64748b); }
+.mapa-custo-falta { color: #92400e; }
+.mapa-parcelas { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 12px 12px; }
+.mapa-parcela { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border-color, #d6dde6); font-size: .82rem; cursor: pointer; }
+.mapa-parcela.is-paga { background: #dcfce7; border-color: #86efac; color: #14532d; }
+.mapa-parcela.is-vencida { background: #fee2e2; border-color: #fca5a5; color: #7f1d1d; }
+@media (max-width: 640px) { .mapa-custo-obs { display: none; } }
