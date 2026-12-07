@@ -661,6 +661,7 @@ function renderMapaMatos() {
                 <button type="button" class="btn-secondary" onclick="window.abrirMapaMato('${escapeHtml(item.id)}', 'maps')"><i class="fa-solid fa-map-location-dot"></i> Maps</button>
                 <button type="button" class="btn-secondary" onclick="window.abrirMapaMato('${escapeHtml(item.id)}', 'earth')"><i class="fa-solid fa-earth-americas"></i> Earth</button>
                 <button type="button" class="btn-primary" onclick="window.abrirRotaMapaMato('${escapeHtml(item.id)}')"><i class="fa-solid fa-route"></i> Rota</button>
+                <button type="button" class="btn-secondary" onclick="window.abrirFechamentoMato && window.abrirFechamentoMato('${escapeHtml(item.id)}')"><i class="fa-solid fa-scale-balanced"></i> Fechamento</button>
                 <button type="button" class="btn-secondary" onclick="window.abrirContratoMapa('${escapeHtml(item.id)}')" ${item.contratoNome ? '' : 'disabled'}><i class="fa-solid fa-file-contract"></i> Contrato</button>
                 <button type="button" class="btn-danger" onclick="window.excluirMapaMato('${escapeHtml(item.id)}')"><i class="fa-solid fa-trash"></i></button>
             </div>

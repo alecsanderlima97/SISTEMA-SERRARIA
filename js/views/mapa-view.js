@@ -169,6 +169,7 @@
                 </div>
 
                 <div id="mapaResumoOperacional" class="mapa-operational-summary" aria-live="polite"></div>
+                <div class="mapa-fechamento-atalho"><button type="button" class="btn-primary" onclick="window.abrirFechamentoMato && window.abrirFechamentoMato()"><i class="fa-solid fa-scale-balanced"></i> Fechamento dos matos (rendimento e lucro)</button></div>
 
                 <div class="glass-panel mapa-list-card">
                     <div class="mapa-list-head">
