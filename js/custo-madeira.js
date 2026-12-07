@@ -7,7 +7,14 @@ const KEY = 'orquestra_custo_madeira_v1';
 const rs = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const nf = (v, d = 2) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const num = v => { const t = String(v ?? '').trim().replace(/[^\d,.-]/g, ''); if (!t) return 0; return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t) || 0; };
+const num = v => {
+    let t = String(v ?? '').trim().replace(/[^\d,.-]/g, '');
+    if (!t) return 0;
+    if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');           // 1.800.000,50
+    else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');      // 1.800.000 (ponto de milhar)
+    const x = Number(t);
+    return Number.isFinite(x) ? x : 0;
+};
 const dataDe = s => { const d = new Date(String(s || '').length === 10 ? `${s}T12:00:00` : s); return Number.isNaN(d.getTime()) ? null : d; };
 
 const CAMPOS = [
@@ -34,6 +41,22 @@ const CAMPOS = [
     ['precoPoM3', 'Preço de venda do pó (R$/m³)', 'rend', ''],
     ['margem', 'Margem desejada (%)', 'rend', '']
 ];
+
+// máscara por tipo de campo: moeda (R$ 1.800.000,00), pct (9,30%), num (1.863,00)
+const TIPO = {
+    valorMatoTotal: 'moeda', empreiteiroM3: 'moeda', precoDiesel: 'moeda', precoToraPostaM3: 'moeda', descargaM3: 'moeda', outrosM3: 'moeda',
+    funcionarios: 'moeda', energia: 'moeda', outrosFixos: 'moeda', precoCavacoM3: 'moeda', precoPoM3: 'moeda',
+    rendSerrada: 'pct', rendCavaco: 'pct', rendPo: 'pct', margem: 'pct'
+};
+function formatarCampo(id, texto) {
+    if (String(texto ?? '').trim() === '') return '';
+    const v = num(texto);
+    const tipo = TIPO[id] || 'num';
+    if (tipo === 'moeda') return rs(v);
+    if (tipo === 'pct') return `${nf(v)}%`;
+    return nf(v, Number.isInteger(v) ? 0 : 2);
+}
+const mostrarSugestao = (id, v) => (TIPO[id] === 'moeda' ? rs(v) : TIPO[id] === 'pct' ? `${nf(v)}%` : nf(v));
 
 const st = { origem: 'PROPRIO', valores: {}, sugestoes: {}, refs: {}, carregado: false };
 try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (_) { /* sem storage */ }
@@ -98,7 +121,7 @@ function render() {
         if ((grupo === 'proprio' && !proprio) || (grupo === 'terceiro' && proprio)) return '';
         const sug = st.sugestoes[id];
         const v = st.valores[id] ?? '';
-        return `<label>${esc(rot)}<input data-cmad="${id}" inputmode="decimal" value="${esc(v)}" placeholder="${sug ? nf(sug) + ' (do sistema)' : esc(dica || '')}">${sug && String(v).trim() === '' ? '<small class="cmad-sis">usando valor do sistema</small>' : ''}</label>`;
+        return `<label>${esc(rot)}<input data-cmad="${id}" inputmode="decimal" value="${esc(formatarCampo(id, v))}" placeholder="${sug ? mostrarSugestao(id, sug) + ' (do sistema)' : esc(dica || (TIPO[id] === 'moeda' ? 'R$ 0,00' : TIPO[id] === 'pct' ? '0,00%' : ''))}">${sug && String(v).trim() === '' ? '<small class="cmad-sis">usando valor do sistema</small>' : ''}</label>`;
     };
     const grupo = (g, tit) => `<fieldset class="cmad-grupo"><legend>${tit}</legend><div class="cmad-campos">${CAMPOS.filter(c => c[2] === g).map(campo).join('')}</div></fieldset>`;
     const emp = st.refs.empreiteiros || [];
@@ -154,14 +177,32 @@ function instalar() {
     const raiz = document.getElementById('cmadRaiz');
     if (!raiz || raiz.dataset.pronto) return;
     raiz.dataset.pronto = '1';
+    // ao sair do campo, formata sem perder o foco do próximo campo
+    let renderizando = false;
+    raiz.addEventListener('focusout', e => {
+        const el = e.target;
+        if (renderizando || !el.matches?.('[data-cmad]')) return;
+        const formatado = formatarCampo(el.dataset.cmad, el.value);
+        el.value = formatado;
+        st.valores[el.dataset.cmad] = formatado;
+        salvar();
+        setTimeout(() => {
+            const ativo = document.activeElement?.dataset?.cmad;
+            renderizando = true;
+            render();
+            renderizando = false;
+            if (ativo) { const alvo = document.querySelector(`[data-cmad="${ativo}"]`); alvo?.focus(); alvo?.select?.(); }
+        }, 0);
+    });
     raiz.addEventListener('change', e => {
+        if (e.target.matches('[data-cmad]')) return; // tratado no focusout
         if (e.target.name === 'cmadOrigem') { st.origem = e.target.value; salvar(); render(); return; }
         if (e.target.matches('[data-cmad-emp]')) {
             const it = (st.refs.empreiteiros || [])[Number(e.target.value)];
-            if (it) { st.valores.empreiteiroM3 = nf(it.valor); salvar(); render(); }
+            if (it) { st.valores.empreiteiroM3 = rs(it.valor); salvar(); render(); }
             return;
         }
-        if (e.target.matches('[data-cmad]')) { st.valores[e.target.dataset.cmad] = e.target.value; salvar(); render(); }
+        if (e.target.matches('[data-cmad]')) { st.valores[e.target.dataset.cmad] = formatarCampo(e.target.dataset.cmad, e.target.value); salvar(); render(); }
     });
     render();
     carregarSugestoes().catch(() => { /* sem permissão: segue só com o digitado */ }).finally(render);

@@ -1,7 +1,14 @@
 // Simulador de modelo de frete (Calculadora Comercial). Usa o mesmo cálculo do romaneio.
 import { compararModelosFrete, MODELOS_FRETE } from './frete-modelo-core.mjs?v=1';
 
-const num = v => { const t = String(v ?? '').trim().replace(/[^\d,.-]/g, ''); if (!t) return NaN; return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t); };
+const num = v => {
+    let t = String(v ?? '').trim().replace(/[^\d,.-]/g, '');
+    if (!t) return NaN;
+    if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');           // 1.800.000,50
+    else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');      // 1.800.000 (ponto de milhar)
+    const x = Number(t);
+    return Number.isFinite(x) ? x : NaN;
+};
 const rs = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 function calcular() {
@@ -32,6 +39,16 @@ function calcular() {
       <p class="simfrete-nota">*Inclui o frete que o cliente paga direto à transportadora no modelo "só madeira". Mais vantajoso para a serraria nesta simulação: <b>${nomes(melhores)}</b>${melhores.length > 1 ? ' (empate)' : ''}. Menor custo para o cliente: <b>${nomes(baratos)}</b>${baratos.length > 1 ? ' (empate)' : ''}. A "nota" foi tratada como repasse; se ela for imposto, confirme com o contador o efeito do frete na base.</p>`;
 }
 
+// máscara ao sair do campo: R$ nos valores, % na nota, milhar no m³
+const MASC = { simFretePreco: 'moeda', simFreteValor: 'moeda', simFretePago: 'moeda', simFreteTaxa: 'pct', simFreteM3: 'num' };
+document.addEventListener('focusout', e => {
+    const tipo = MASC[e.target.id];
+    if (!tipo || String(e.target.value).trim() === '') return;
+    const v = num(e.target.value);
+    if (!Number.isFinite(v)) return;
+    e.target.value = tipo === 'moeda' ? rs(v) : tipo === 'pct' ? `${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%` : v.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+    calcular();
+});
 document.addEventListener('input', e => { if (e.target.closest?.('.simfrete')) calcular(); });
 document.addEventListener('change', e => { if (e.target.closest?.('.simfrete')) calcular(); });
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', calcular); else calcular();
