@@ -113,19 +113,25 @@ function valor(id) {
     return st.sugestoes[id] || 0;
 }
 
+// Etapas do fluxograma: cada bloco mostra o custo e abre só os campos daquela etapa.
+const ROTULO = Object.fromEntries(CAMPOS.map(c => [c[0], c[1]]));
+ROTULO.freteClienteM3 = 'Frete até o cliente (R$/m³)';
+ROTULO.notaPct = '% da nota';
+TIPO.freteClienteM3 = 'moeda';
+TIPO.notaPct = 'pct';
+
+function campoHtml(id) {
+    const sug = st.sugestoes[id];
+    const v = st.valores[id] ?? '';
+    const ph = sug ? `${mostrarSugestao(id, sug)} (do sistema)` : (TIPO[id] === 'moeda' ? 'R$ 0,00' : TIPO[id] === 'pct' ? '0,00%' : '0');
+    return `<label>${esc(ROTULO[id] || id)}<input data-cmad="${id}" data-mascara="${TIPO[id] === 'moeda' || TIPO[id] === 'pct' ? TIPO[id] : 'off'}" inputmode="decimal" value="${esc(formatarCampo(id, v))}" placeholder="${esc(ph)}">${sug && String(v).trim() === '' ? '<small class="cmad-sis">usando valor do sistema</small>' : ''}</label>`;
+}
+
 function render() {
     const raiz = document.getElementById('cmadRaiz');
     if (!raiz) return;
     const proprio = st.origem === 'PROPRIO';
-    const campo = ([id, rot, grupo, dica]) => {
-        if ((grupo === 'proprio' && !proprio) || (grupo === 'terceiro' && proprio)) return '';
-        const sug = st.sugestoes[id];
-        const v = st.valores[id] ?? '';
-        return `<label>${esc(rot)}<input data-cmad="${id}" inputmode="decimal" value="${esc(formatarCampo(id, v))}" placeholder="${sug ? mostrarSugestao(id, sug) + ' (do sistema)' : esc(dica || (TIPO[id] === 'moeda' ? 'R$ 0,00' : TIPO[id] === 'pct' ? '0,00%' : ''))}">${sug && String(v).trim() === '' ? '<small class="cmad-sis">usando valor do sistema</small>' : ''}</label>`;
-    };
-    const grupo = (g, tit) => `<fieldset class="cmad-grupo"><legend>${tit}</legend><div class="cmad-campos">${CAMPOS.filter(c => c[2] === g).map(campo).join('')}</div></fieldset>`;
     const emp = st.refs.empreiteiros || [];
-
     const r = calcularCustoMadeira({
         origem: st.origem, volumeTora: valor('volumeTora'), valorMatoTotal: valor('valorMatoTotal'), empreiteiroM3: valor('empreiteiroM3'),
         distanciaKm: valor('distanciaKm'), m3PorViagem: valor('m3PorViagem'), kmPorLitro: valor('kmPorLitro'), litrosMaquinasPorM3: valor('litrosMaquinasPorM3'),
@@ -135,42 +141,82 @@ function render() {
         precoCavacoM3: valor('precoCavacoM3'), precoPoM3: valor('precoPoM3'), margem: valor('margem')
     });
     const vol = valor('volumeTora');
-    const falta = [];
-    if (!vol) falta.push('m³ de tora do lote');
-    if (!valor('rendSerrada')) falta.push('rendimento em madeira serrada');
-    if (r.rendimentoTotal > 100) falta.push('rendimentos somam mais de 100%');
+    const et = id => r.etapas.find(e => e.id === id) || { total: 0, porM3: 0 };
+    const fixosM3 = vol ? r.fixosRateados / vol : 0;
+    const freteCli = valor('freteClienteM3');
+    const nota = valor('notaPct');
+    const final = p => (p ? (p + freteCli) * (1 + nota / 100) : 0);
 
-    const passos = [...r.etapas.map(e => ({ t: e.rotulo, v: e.total, m: e.porM3 })), { t: 'Custos fixos do mês (parte deste lote)', v: r.fixosRateados, m: vol ? r.fixosRateados / vol : 0 }];
+    const nos = [
+        { id: 'mato', icone: 'fa-tree', titulo: proprio ? 'Compra do mato' : 'Tora comprada', valor: proprio ? et('mato').porM3 : et('tora_posta').porM3,
+          sub: proprio ? 'mato em pé' : 'posta na serraria', campos: proprio ? ['valorMatoTotal'] : ['precoToraPostaM3'] },
+        ...(proprio ? [
+            { id: 'corte', icone: 'fa-person-digging', titulo: 'Corte (empreiteiro)', valor: et('empreiteiro').porM3, sub: 'por m³', campos: ['empreiteiroM3'], extra: 'emp' },
+            { id: 'transp', icone: 'fa-truck', titulo: 'Transporte', valor: et('transporte').porM3, sub: r.viagens ? `${r.viagens} viagem(ns) · ${nf(r.litrosCaminhao, 0)} L` : 'caminhão ida e volta', campos: ['distanciaKm', 'm3PorViagem', 'kmPorLitro', 'precoDiesel'] },
+            { id: 'maq', icone: 'fa-tractor', titulo: 'Máquinas no mato', valor: et('maquinas').porM3, sub: 'diesel', campos: ['litrosMaquinasPorM3', 'precoDiesel'] }
+        ] : []),
+        { id: 'serraria', icone: 'fa-industry', titulo: 'Serraria', valor: et('descarga').porM3 + et('outros').porM3 + fixosM3, sub: 'descarga + fixos do mês', campos: ['descargaM3', 'funcionarios', 'energia', 'outrosFixos', 'volumeToraMes', 'outrosM3'] },
+        { id: 'producao', icone: 'fa-layer-group', titulo: 'Produção', valor: null, sub: `${nf(valor('rendSerrada'), 0)}% serrada · ${nf(valor('rendCavaco'), 0)}% cavaco · ${nf(valor('rendPo'), 0)}% pó`, campos: ['rendSerrada', 'rendCavaco', 'rendPo'] }
+    ];
+    const aberto = st.aberto || '';
+    const blocoNo = (n, i) => `
+        ${i ? '<span class="cmad-seta" aria-hidden="true"></span>' : ''}
+        <button type="button" class="cmad-no${aberto === n.id ? ' aberto' : ''}" data-cmad-no="${n.id}" aria-expanded="${aberto === n.id}">
+          <i class="fa-solid ${n.icone}" aria-hidden="true"></i>
+          <span class="cmad-no-tit">${esc(n.titulo)}</span>
+          ${n.valor === null ? '' : `<strong>${rs(n.valor)}<small>/m³ tora</small></strong>`}
+          <span class="cmad-no-sub">${esc(n.sub)}</span>
+        </button>`;
+    const noAberto = nos.find(n => n.id === aberto) || (aberto === 'venda' ? { id: 'venda', titulo: 'Venda e entrega ao cliente', campos: ['margem', 'precoCavacoM3', 'precoPoM3', 'freteClienteM3', 'notaPct'] } : null);
+    const saida = (tipo, titulo, m3, custo, preco, extra = '') => `
+        <div class="cmad-saida cmad-saida-${tipo}">
+          <span class="cmad-no-tit">${titulo}</span>
+          <small>${nf(m3)} m³ gerados</small>
+          <div><small>Custo</small><b>${rs(custo)}/m³</b></div>
+          <div><small>Preço mínimo c/ margem</small><b>${rs(preco)}/m³</b></div>
+          ${freteCli || nota ? `<div class="cmad-cli"><small>Chega no cliente${freteCli ? ' (c/ frete' : ''}${nota ? `${freteCli ? ' e' : ' (c/'} nota` : ''})</small><b>${rs(final(preco))}/m³</b></div>` : ''}
+          ${extra}
+        </div>`;
+    const comparaVenda = st.refs.precoMedioVenda && r.custoM3SerradaLiquido
+        ? `<small class="${st.refs.precoMedioVenda >= r.custoM3SerradaLiquido ? 'cmad-pos' : 'cmad-neg'}">Você vende em média a ${rs(st.refs.precoMedioVenda)}/m³ (${st.refs.precoMedioVenda >= r.custoM3SerradaLiquido ? 'acima' : 'abaixo'} do custo)</small>` : '';
+    const falta = [!vol && 'm³ de tora do lote', !valor('rendSerrada') && 'rendimento da madeira serrada (bloco Produção)', r.rendimentoTotal > 100 && 'rendimentos somam mais de 100%'].filter(Boolean);
+
     raiz.innerHTML = `
-      <p class="cmad-dica">Preencha com os seus números. Onde aparece <b>"do sistema"</b>, o valor veio dos seus lançamentos (média dos últimos 90 dias) e é usado se você deixar o campo em branco.</p>
-      <div class="cmad-origem" role="radiogroup" aria-label="Origem da tora">
-        <label><input type="radio" name="cmadOrigem" value="PROPRIO"${proprio ? ' checked' : ''}> Mato próprio (compramos o mato; empreiteiro corta e nosso caminhão busca)</label>
-        <label><input type="radio" name="cmadOrigem" value="TERCEIRO"${proprio ? '' : ' checked'}> Empreiteiro com mato dele (entrega a tora na serraria)</label>
+      <div class="cmad-topo">
+        <div class="cmad-origem" role="radiogroup" aria-label="Origem da tora">
+          <label class="${proprio ? 'ativo' : ''}"><input type="radio" name="cmadOrigem" value="PROPRIO"${proprio ? ' checked' : ''}> Mato próprio</label>
+          <label class="${proprio ? '' : 'ativo'}"><input type="radio" name="cmadOrigem" value="TERCEIRO"${proprio ? '' : ' checked'}> Tora de terceiro (posta)</label>
+        </div>
+        <div class="cmad-lote">${campoHtml('volumeTora')}</div>
       </div>
-      ${proprio && emp.length ? `<label class="cmad-emp">Pegar valor do cadastro de empreiteiros<select data-cmad-emp><option value="">Escolha…</option>${emp.map((e, i) => `<option value="${i}">${esc(e.rotulo)} — ${rs(e.valor)}/m³</option>`).join('')}</select></label>` : ''}
-      ${st.refs.mediaEmpreiteiro ? `<p class="cmad-dica">Média paga ao empreiteiro nas entradas (90 dias, do sistema): <b>${rs(st.refs.mediaEmpreiteiro)}/m³</b>.</p>` : ''}
-      ${grupo('base', 'Lote de tora')}
-      ${proprio ? grupo('proprio', 'Mato próprio: compra, empreiteiro, transporte e máquinas') : grupo('terceiro', 'Tora comprada posta na serraria')}
-      ${grupo('fixo', 'Custos fixos da serraria (mês)')}
-      ${grupo('rend', 'Rendimento, subprodutos e margem')}
+      <p class="cmad-dica">Clique em cada etapa para preencher. Valores "do sistema" vêm dos seus lançamentos (90 dias).</p>
+      ${falta.length ? `<p class="cmad-falta" role="status">Falta: ${esc(falta.join(' · '))}</p>` : ''}
 
-      <h3 class="cmad-tit">Fluxo do custo${vol ? ` · ${nf(vol)} m³ de tora` : ''}</h3>
-      ${falta.length ? `<p class="cmad-falta" role="status">Para o resultado completo falta: ${esc(falta.join(', '))}.</p>` : ''}
-      <ol class="cmad-fluxo">
-        ${passos.map(p => `<li><span>${esc(p.t)}</span><b>${rs(p.v)}</b><small>${rs(p.m)}/m³ tora</small></li>`).join('')}
-        <li class="cmad-sub"><span>Tora posta na serraria</span><b>${rs(r.custoToraPosta)}</b><small>${rs(r.custoToraPostaM3)}/m³</small></li>
-        <li class="cmad-total"><span>Custo total do lote (com fixos)</span><b>${rs(r.custoTotal)}</b><small>${rs(r.custoTotalPorM3Tora)}/m³ tora</small></li>
-      </ol>
-      ${r.viagens ? `<p class="cmad-dica">${r.viagens} viagem(ns) · ${nf(r.litrosCaminhao, 0)} L de diesel no caminhão.</p>` : ''}
-
-      <div class="cmad-result">
-        <div><small>Madeira serrada gerada</small><strong>${nf(r.m3Serrada)} m³</strong><small>cavaco ${nf(r.m3Cavaco)} m³ · pó ${nf(r.m3Po)} m³</small></div>
-        <div><small>Receita de cavaco + pó</small><strong>${rs(r.receitaSub)}</strong></div>
-        <div class="cmad-destaque"><small>Custo do m³ serrado (abatendo cavaco e pó)</small><strong>${rs(r.custoM3SerradaLiquido)}</strong><small>Preço com margem: <b>${rs(r.precoSugeridoSerrada)}</b></small></div>
-        <div><small>Custo por m³ de qualquer produto (rateio por volume)</small><strong>${rs(r.custoM3Produto)}</strong><small>Preço com margem: <b>${rs(r.precoSugeridoPorVolume)}</b> · mínimo p/ cavaco e pó</small></div>
-        ${st.refs.precoMedioVenda ? `<div><small>Seu preço médio de venda (90 dias, do sistema)</small><strong>${rs(st.refs.precoMedioVenda)}</strong><small>${r.custoM3SerradaLiquido ? (st.refs.precoMedioVenda >= r.custoM3SerradaLiquido ? `${rs(st.refs.precoMedioVenda - r.custoM3SerradaLiquido)}/m³ acima do custo` : `<span class="cmad-neg">${rs(r.custoM3SerradaLiquido - st.refs.precoMedioVenda)}/m³ abaixo do custo</span>`) : ''}</small></div>` : ''}
+      <div class="cmad-fluxograma" role="list">
+        ${nos.map(blocoNo).join('')}
       </div>
-      <p class="cmad-dica">A conta é uma estimativa com os números informados; não inclui impostos/% da nota nem frete de entrega ao cliente.</p>`;
+
+      ${noAberto ? `
+      <div class="cmad-editor" role="region" aria-label="${esc(noAberto.titulo)}">
+        <div class="cmad-editor-tit"><b>${esc(noAberto.titulo)}</b><button type="button" class="cmad-fechar" data-cmad-no="${noAberto.id}" aria-label="Fechar">&times;</button></div>
+        ${noAberto.extra === 'emp' && emp.length ? `<label class="cmad-emp">Pegar do cadastro de empreiteiros<select data-cmad-emp><option value="">Escolha…</option>${emp.map((e, i) => `<option value="${i}">${esc(e.rotulo)} — ${rs(e.valor)}/m³</option>`).join('')}</select></label>${st.refs.mediaEmpreiteiro ? `<small class="cmad-sis">Média paga nas entradas: ${rs(st.refs.mediaEmpreiteiro)}/m³</small>` : ''}` : ''}
+        <div class="cmad-campos">${noAberto.campos.map(campoHtml).join('')}</div>
+      </div>` : ''}
+
+      <div class="cmad-total-linha">
+        <div><small>Tora posta na serraria</small><b>${rs(r.custoToraPostaM3)}/m³</b></div>
+        <div><small>Custo total por m³ de tora</small><b>${rs(r.custoTotalPorM3Tora)}/m³</b></div>
+        <div><small>Custo do lote${vol ? ` (${nf(vol, 0)} m³)` : ''}</small><b>${rs(r.custoTotal)}</b></div>
+      </div>
+
+      <div class="cmad-saidas-tit"><span>Saídas da produção</span><button type="button" class="cmad-link" data-cmad-no="venda">Margem, preços de cavaco/pó e entrega ao cliente ✎</button></div>
+      ${aberto === 'venda' ? '' : ''}
+      <div class="cmad-saidas">
+        ${saida('serrada', 'Madeira serrada', r.m3Serrada, r.custoM3SerradaLiquido, r.precoSugeridoSerrada, comparaVenda)}
+        ${saida('cavaco', 'Cavaco', r.m3Cavaco, r.custoM3Produto, r.precoSugeridoPorVolume, valor('precoCavacoM3') ? `<small>Você vende a ${rs(valor('precoCavacoM3'))}/m³</small>` : '')}
+        ${saida('po', 'Pó de serra', r.m3Po, r.custoM3Produto, r.precoSugeridoPorVolume, valor('precoPoM3') ? `<small>Você vende a ${rs(valor('precoPoM3'))}/m³</small>` : '')}
+      </div>
+      <p class="cmad-dica">Madeira serrada: custo já abatendo o que entra com cavaco e pó. Cavaco e pó: custo dividido por volume (preço mínimo para não ter prejuízo).</p>`;
 }
 
 function instalar() {
@@ -193,6 +239,13 @@ function instalar() {
             renderizando = false;
             if (ativo) { const alvo = document.querySelector(`[data-cmad="${ativo}"]`); alvo?.focus(); alvo?.select?.(); }
         }, 0);
+    });
+    raiz.addEventListener('click', e => {
+        const no = e.target.closest('[data-cmad-no]');
+        if (!no) return;
+        st.aberto = st.aberto === no.dataset.cmadNo ? '' : no.dataset.cmadNo;
+        render();
+        if (st.aberto) document.querySelector('.cmad-editor input')?.focus();
     });
     raiz.addEventListener('change', e => {
         if (e.target.matches('[data-cmad]')) return; // tratado no focusout
