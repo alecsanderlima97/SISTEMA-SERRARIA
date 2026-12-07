@@ -1840,3 +1840,32 @@ table.orq-colunas-redimensionaveis td > * { max-width: 100%; }
 .simfrete-posto small { opacity:.75; }
 .simfrete-tabela { overflow-x:auto; }
 .simfrete-tabela tr.melhor td { background:rgba(16,185,129,.12); font-weight:700; }
+
+/* ===== Fluxo de custo da madeira ===== */
+.cmad-dica { font-size:13px; opacity:.85; margin:6px 0; }
+.cmad-origem { display:flex; flex-direction:column; gap:6px; margin:8px 0 12px; font-weight:600; }
+.cmad-origem label, .cmad-emp { display:flex; align-items:center; gap:8px; cursor:pointer; }
+.cmad-emp { flex-direction:column; align-items:flex-start; font-size:12px; font-weight:700; margin-bottom:8px; }
+.cmad-emp select { padding:8px 10px; border-radius:8px; min-width:280px; max-width:100%; }
+.cmad-grupo { border:1px solid rgba(148,163,184,.35); border-radius:12px; padding:10px 12px; margin:0 0 12px; }
+.cmad-grupo legend { font-weight:800; padding:0 6px; }
+.cmad-campos { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px; }
+.cmad-campos label { display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:700; }
+.cmad-campos input { padding:8px 10px; border-radius:8px; font:inherit; font-size:14px; }
+.cmad-sis { font-weight:600; color:#0f766e; font-size:11px; }
+.cmad-tit { margin:14px 0 6px; font-size:16px; }
+.cmad-falta { color:#b45309; font-weight:700; font-size:13px; }
+.cmad-fluxo { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:0; }
+.cmad-fluxo li { display:grid; grid-template-columns:1fr auto auto; gap:12px; align-items:baseline; padding:9px 12px; border-left:3px solid #94a3b8; position:relative; }
+.cmad-fluxo li + li::before { content:'↓'; position:absolute; left:-9px; top:-11px; font-size:12px; opacity:.6; }
+.cmad-fluxo li small { opacity:.75; white-space:nowrap; }
+.cmad-fluxo li b { white-space:nowrap; }
+.cmad-fluxo .cmad-sub { border-left-color:#0f766e; background:rgba(15,118,110,.08); font-weight:700; }
+.cmad-fluxo .cmad-total { border-left-color:#b45309; background:rgba(180,83,9,.1); font-weight:800; }
+.cmad-result { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px; margin-top:12px; }
+.cmad-result > div { padding:10px 12px; border-radius:10px; border:1px solid rgba(148,163,184,.35); display:flex; flex-direction:column; gap:3px; min-width:0; }
+.cmad-result small { font-size:12px; opacity:.85; }
+.cmad-result strong { font-size:20px; }
+.cmad-result .cmad-destaque { border-color:#16a34a; background:rgba(22,163,74,.1); }
+.cmad-neg { color:#b91c1c; font-weight:700; }
+@media (max-width:560px) { .cmad-fluxo li { grid-template-columns:1fr auto; } .cmad-fluxo li small { grid-column:1 / -1; } }

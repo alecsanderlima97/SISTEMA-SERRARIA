@@ -123,6 +123,11 @@
                 </aside>
             </div>
 
+            <section class="calccom-panel cmad" aria-labelledby="cmadTit">
+                <div class="calccom-panel-head"><div><span class="calccom-eyebrow">Custo do mato à madeira serrada</span><h2 id="cmadTit">Fluxo de custo e preço mínimo</h2></div></div>
+                <div id="cmadRaiz"><p class="cmad-dica">Carregando…</p></div>
+            </section>
+
             <section class="calccom-panel simfrete" aria-labelledby="simFreteTit">
                 <div class="calccom-panel-head"><div><span class="calccom-eyebrow">Frete</span><h2 id="simFreteTit">Simulador de modelo de frete</h2></div></div>
                 <p class="simfrete-dica">Compare, para uma carga, cobrar só a madeira (frete à parte), madeira + frete, ou frete embutido no preço (preço posto). Use valores reais da carga.</p>
