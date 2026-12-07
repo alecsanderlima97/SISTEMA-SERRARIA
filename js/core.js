@@ -486,6 +486,8 @@ window.formatCurrencyValue = function(val) {
 };
 
 window.formatCurrencyInput = function(e) {
+    // máscara única do sistema (milhar ao vivo, centavos após a vírgula) — js/mascaras-globais.js
+    if (window.mascaraMoedaAoVivo) { window.mascaraMoedaAoVivo(e.target, e); return; }
     let value = e.target.value;
     if (!value) {
         e.target.value = "";

@@ -61,8 +61,55 @@
         else return;
         if (novo !== v) { el.value = novo; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
     }
-    function mascararDigitando(el) {
+    // Máscara ao vivo de dinheiro: milhar aparece enquanto digita; centavos só depois da vírgula.
+    // "1800000" -> "R$ 1.800.000"   "1800000,5" -> "R$ 1.800.000,5"   (ao sair: "R$ 1.800.000,50")
+    function mascaraMoedaAoVivo(el, ev) {
+        if (!el || /[a-z]/i.test(String(el.value).replace(/R\$/g, ''))) return;
+        let raw = String(el.value || '');
+        if (ev?.data === '.' && !raw.includes(',')) { const i = raw.lastIndexOf('.'); raw = raw.slice(0, i) + ',' + raw.slice(i + 1); }
+        let caret = el.selectionStart ?? raw.length;
+        // apagou só um separador (ponto de milhar): apaga o dígito antes dele
+        if (ev?.inputType === 'deleteContentBackward' && el.dataset.mascaraAnterior) {
+            const dig = t => t.replace(/[^\d,]/g, '');
+            if (dig(raw) === dig(el.dataset.mascaraAnterior) && caret > 0) {
+                let i = caret - 1;
+                while (i >= 0 && !/\d/.test(raw[i])) i--;
+                if (i >= 0) { raw = raw.slice(0, i) + raw.slice(i + 1); caret = i; }
+            }
+        }
+        const contaAntes = raw.slice(0, caret).replace(/[^\d,]/g, '').length;
+        const neg = raw.includes('-');
+        const semR = raw.replace(/R\$/g, '');
+        const temVirgula = semR.includes(',');
+        const [parteInt, ...resto] = semR.split(',');
+        let int = parteInt.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+        const dec = resto.join('').replace(/\D/g, '').slice(0, 2);
+        if (!int && !temVirgula && !neg) { el.value = ''; el.dataset.mascaraAnterior = ''; return; }
+        if (!int && temVirgula) int = '0';
+        const intFmt = int.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        const novo = `R$ ${neg ? '-' : ''}${intFmt}${temVirgula ? ',' + dec : ''}`;
+        el.dataset.mascaraAnterior = novo;
+        if (novo === el.value) return;
+        el.value = novo;
+        // devolve o cursor para depois do mesmo número de dígitos
+        let pos = 0, cont = 0;
+        while (pos < novo.length && cont < contaAntes) { if (/[\d,]/.test(novo[pos])) cont++; pos++; }
+        if (contaAntes === 0) pos = 3 + (neg ? 1 : 0);
+        try { if (document.activeElement === el) el.setSelectionRange(pos, pos); } catch (_) { /* ok */ }
+    }
+    function mascaraPctAoVivo(el, ev) {
+        let raw = String(el.value || '');
+        if (ev?.data === '.' && !raw.includes(',')) raw = raw.replace(/\.(?=[^.]*$)/, ',');
+        const [i, ...r] = raw.replace(/[^\d,-]/g, '').split(',');
+        const novo = i + (raw.includes(',') ? ',' + r.join('').slice(0, 2) : '');
+        if (novo !== el.value) el.value = novo;
+    }
+    window.mascaraMoedaAoVivo = mascaraMoedaAoVivo;
+
+    function mascararDigitando(el, ev) {
         const tipo = tipoMascara(el);
+        if (tipo === 'moeda') { mascaraMoedaAoVivo(el, ev); return; }
+        if (tipo === 'pct') { mascaraPctAoVivo(el, ev); return; }
         if (!['cpf', 'cnpj', 'doc', 'tel', 'cep'].includes(tipo)) return;
         if (/[a-z@]/i.test(el.value)) return; // e-mail ou texto (ex.: campo "contato" com e-mail): não mexe
         const d = digitos(el.value);
@@ -80,6 +127,6 @@
 
     document.addEventListener('focusin', e => { if (e.target.tagName === 'INPUT') prepararTeclado(e.target); });
     document.addEventListener('focusout', e => { if (e.target.tagName === 'INPUT') formatarAoSair(e.target); }, true);
-    document.addEventListener('input', e => { if (e.target.tagName === 'INPUT' && e.isTrusted) mascararDigitando(e.target); });
+    document.addEventListener('input', e => { if (e.target.tagName === 'INPUT' && e.isTrusted) mascararDigitando(e.target, e); });
     window.aplicarMascaraCampo = formatarAoSair;
 })();
