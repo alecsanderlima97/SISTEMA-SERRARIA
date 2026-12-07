@@ -1810,3 +1810,15 @@ table.orq-colunas-redimensionaveis td > * { max-width: 100%; }
 .romaneio-th-ordenar { background:none; border:0; padding:0; font:inherit; color:inherit; font-weight:inherit; text-transform:inherit; letter-spacing:inherit; cursor:pointer; text-align:left; }
 .romaneio-th-ordenar:hover { text-decoration:underline; }
 .romaneio-th-ordenar:focus-visible { outline:2px solid #2563eb; outline-offset:2px; border-radius:4px; }
+
+/* ===== Radar: preços de mercado ===== */
+.pm-filtros { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:8px; }
+.pm-filtros label { display:flex; align-items:center; gap:6px; font-weight:600; }
+.pm-tit { margin:18px 0 8px; font-size:15px; }
+.pm-form { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; align-items:end; }
+.pm-form label { display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:700; text-transform:uppercase; }
+.pm-form input, .pm-form select { padding:8px 10px; border-radius:8px; font:inherit; font-size:14px; text-transform:none; }
+.pm-form .pm-obs { grid-column:span 2; }
+.pm-form button { justify-content:center; }
+.pm-aviso { grid-column:1 / -1; margin:0; min-height:1.2em; font-weight:600; }
+@media (max-width:520px) { .pm-form .pm-obs { grid-column:auto; } }

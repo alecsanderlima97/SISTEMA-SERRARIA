@@ -78,6 +78,7 @@ export async function carregarLeads() {
         st.salvos = new Map();
         lista.forEach(x => {
             if (x.id === CONFIG_ID) { st.cfg = { ...st.cfg, ...x }; return; }
+            if (x.tipoRegistro === 'cotacao_preco') return; // cotações de mercado (aba Preços de mercado), não são leads
             st.salvos.set(x.placeId || x.id, { ...x, placeId: x.placeId || x.id });
         });
     } catch (_) { /* sem permissao ou colecao vazia */ }
