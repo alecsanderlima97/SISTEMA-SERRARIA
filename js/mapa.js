@@ -1,4 +1,5 @@
 import { db, collection, getDocs, addDoc, doc, updateDoc, deleteDoc } from './firebase-init.js';
+import { parcelasContrato, situacaoPrazoCorte } from './mato-geo-core.mjs?v=1';
 
 const MAPA_KEY = 'orquestra_mapa_matos';
 const MAPA_COLLECTION = 'mapa_matos';
@@ -240,6 +241,38 @@ async function abrirContratoLocal(id) {
     });
 }
 
+const numBR = v => (window.numeroBR ? window.numeroBR(v) : (Number(String(v ?? '').replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')) || 0));
+function lerContratoForm() {
+    let poligono = [];
+    try { poligono = JSON.parse(document.getElementById('mapaPoligono')?.value || '[]'); } catch (_) { poligono = []; }
+    const val = id => document.getElementById(id)?.value || '';
+    return {
+        poligono: Array.isArray(poligono) ? poligono : [],
+        poligonoArquivo: document.getElementById('mapaPoligono')?.dataset.arquivo || '',
+        precoMato: numBR(val('mapaPrecoMato')),
+        formaPagamento: val('mapaFormaPagamento'),
+        parcelas: Math.max(0, parseInt(val('mapaParcelas'), 10) || 0),
+        primeiroVencimento: val('mapaPrimeiroVencimento'),
+        intervaloDias: Math.max(0, parseInt(val('mapaIntervaloDias'), 10) || 0),
+        prazoCorte: val('mapaPrazoCorte'),
+        valorEmpreiteiroM3: numBR(val('mapaValorEmpreiteiroM3'))
+    };
+}
+function preencherContratoForm(item = {}) {
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v ?? ''; };
+    const moeda = v => (Number(v) > 0 ? Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '');
+    set('mapaPrecoMato', moeda(item.precoMato));
+    set('mapaFormaPagamento', item.formaPagamento || '');
+    set('mapaParcelas', item.parcelas || '');
+    set('mapaPrimeiroVencimento', item.primeiroVencimento || '');
+    set('mapaIntervaloDias', item.intervaloDias || '');
+    set('mapaPrazoCorte', item.prazoCorte || '');
+    set('mapaValorEmpreiteiroM3', moeda(item.valorEmpreiteiroM3));
+    const pol = document.getElementById('mapaPoligono');
+    if (pol) { pol.value = JSON.stringify(item.poligono || []); pol.dataset.arquivo = item.poligonoArquivo || ''; }
+    window.atualizarContratoMato?.();
+}
+
 function getFormData() {
     const id = document.getElementById('mapaMatoId')?.value || uid();
     const areaValor = moedaNumero(document.getElementById('mapaAreaValor')?.value);
@@ -272,6 +305,7 @@ function getFormData() {
         custoKm,
         observacoes: document.getElementById('mapaObservacoes')?.value.trim() || '',
         contratoNome: mapaContratoTemp?.name || document.getElementById('mapaContratoNome')?.dataset.nome || '',
+        ...lerContratoForm(),
         atualizadoEm: new Date().toISOString()
     };
 }
@@ -300,6 +334,7 @@ function preencherForm(item = {}) {
         contrato.dataset.nome = item.contratoNome || '';
     }
     mapaContratoTemp = null;
+    preencherContratoForm(item);
     atualizarConversaoArea();
     atualizarPreviewMapa();
 }
@@ -501,6 +536,20 @@ function renderResumoOperacional() {
     `;
 }
 
+function resumoContratoCard(item) {
+    const prazo = situacaoPrazoCorte(item.prazoCorte, new Date(), item.status);
+    const parcelas = parcelasContrato({ valor: item.precoMato, parcelas: item.parcelas || 1, primeiroVencimento: item.primeiroVencimento, intervaloDias: item.intervaloDias || 30 });
+    const hoje = new Date().toISOString().slice(0, 10);
+    const proxima = parcelas.find(p => p.vencimento >= hoje);
+    const partes = [];
+    if (item.precoMato) partes.push(`<span><i class="fa-solid fa-file-signature"></i> ${escapeHtml(formatarMoeda(item.precoMato))}${item.formaPagamento ? ` · ${escapeHtml(item.formaPagamento)}` : ''}${item.parcelas > 1 ? ` · ${item.parcelas}x` : ''}</span>`);
+    if (proxima) partes.push(`<span><i class="fa-solid fa-calendar-day"></i> Próx. parcela ${escapeHtml(new Date(proxima.vencimento + 'T12:00:00').toLocaleDateString('pt-BR'))} · ${escapeHtml(formatarMoeda(proxima.valor))}</span>`);
+    if (item.valorEmpreiteiroM3) partes.push(`<span><i class="fa-solid fa-helmet-safety"></i> Empreiteiro ${escapeHtml(formatarMoeda(item.valorEmpreiteiroM3))}/m³</span>`);
+    if (Array.isArray(item.poligono) && item.poligono.length >= 3) partes.push('<span><i class="fa-solid fa-draw-polygon"></i> Contorno do Google Earth</span>');
+    if (!partes.length && prazo.tipo === 'sem') return '';
+    return `<div class="mapa-contrato-resumo">${partes.join('')}${prazo.tipo !== 'sem' ? `<span class="mapa-prazo mapa-prazo-${prazo.tipo}"><i class="fa-solid fa-hourglass-half"></i> ${escapeHtml(prazo.texto)}</span>` : ''}</div>`;
+}
+
 function renderMapaMatos() {
     const lista = document.getElementById('mapaMatosLista');
     const resumo = document.getElementById('mapaResumoLista');
@@ -549,6 +598,7 @@ function renderMapaMatos() {
                 <span><strong>${indicadores.saldoEstimado === null ? '-' : `${formatarNumero(indicadores.saldoEstimado)} m³`}</strong><small>Saldo estimado</small></span>
                 <span><strong>${formatarMoeda(indicadores.custoExtracao)}</strong><small>Custo extracao</small></span>
             </div>
+            ${resumoContratoCard(item)}
             ${item.observacoes ? `<p>${escapeHtml(item.observacoes)}</p>` : ''}
             <div class="mapa-mato-actions">
                 <button type="button" class="btn-secondary" onclick="window.editarMapaMato('${escapeHtml(item.id)}')"><i class="fa-solid fa-pen-to-square"></i> Editar</button>
@@ -605,6 +655,7 @@ function limparMapaMato() {
         contrato.dataset.nome = '';
     }
     mapaContratoTemp = null;
+    preencherContratoForm({});
     atualizarConversaoArea();
     atualizarPreviewMapa();
 }
@@ -714,6 +765,8 @@ function bindMapa() {
 }
 
 window.renderMapaMatos = renderMapaMatos;
+window.obterMapaMatos = () => mapaMatos;
+window.obterMapaEmpreiteiros = () => mapaEmpreiteiros;
 window.limparMapaMato = limparMapaMato;
 window.editarMapaMato = editarMapaMato;
 window.excluirMapaMato = excluirMapaMato;
