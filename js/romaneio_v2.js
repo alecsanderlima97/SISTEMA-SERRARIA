@@ -771,6 +771,8 @@ function configurarEventos() {
         const el = document.getElementById(id);
         if (el) el.oninput = atualizarTotalGeral;
     });
+    const chkNfFrete = document.getElementById('v2-nf-sobre-frete');
+    if (chkNfFrete) chkNfFrete.onchange = atualizarTotalGeral;
 
     ['v2-preco-m3-item', 'v2-adicional-madeira', 'v2-adicional-frete'].forEach(id => {
         const el = document.getElementById(id);
@@ -823,6 +825,8 @@ async function selecionarClienteCadastrado(e) {
     romaneioAtual.intervaloParcelasDias = Math.max(1, Number(cli.intervaloParcelasDias || 30));
     romaneioAtual.observacaoCliente = cli.observacao || '';
     romaneioAtual.financeiro.baseNF = cli.baseNF || 'INTEIRA';
+    romaneioAtual.financeiro.nfSobreFrete = Boolean(cli.nfSobreFrete);
+    if (document.getElementById('v2-nf-sobre-frete')) document.getElementById('v2-nf-sobre-frete').checked = Boolean(cli.nfSobreFrete);
     reprecificarPacotesParaCliente(cli);
     
     // Atualizar box de informações comerciais
@@ -1522,7 +1526,10 @@ function atualizarTotalGeral() {
 
     const taxaStr = (document.getElementById('v2-taxa-nf')?.value || "0").toString().replace(',', '.');
     const taxa = parseFloat(taxaStr) || 0;
-    const baseNF = calcularBaseNFRomaneio(totalMadeiraComAjuste, romaneioAtual.financeiro.baseNF);
+    // % da nota sobre madeira + frete (ex.: 9,3% x (madeira + frete)) quando marcado
+    const nfSobreFrete = Boolean(document.getElementById('v2-nf-sobre-frete')?.checked);
+    romaneioAtual.financeiro.nfSobreFrete = nfSobreFrete;
+    const baseNF = calcularBaseNFRomaneio(totalMadeiraComAjuste + (nfSobreFrete ? totalFrete : 0), romaneioAtual.financeiro.baseNF);
     const imposto = arredondarParaBaixo(baseNF * (taxa / 100), 2);
     
     romaneioAtual.financeiro.totalGeral = arredondarParaBaixo(totalMadeiraComAjuste + imposto, 2);
@@ -1590,13 +1597,13 @@ function normalizarRomaneioDocumento(r = {}, clienteObj = {}) {
     const taxa = Number(r.financeiro?.taxaNF || 0);
     const adicionalMadeira = Number(r.financeiro?.adicionalMadeira || 0);
     const totalMadeiraComAjuste = arredondarParaBaixo(totalMadeira + adicionalMadeira, 2);
-    const baseNF = calcularBaseNFRomaneio(totalMadeiraComAjuste, r.financeiro?.baseNF);
-    const baseNFDescricao = descricaoBaseNFRomaneio(r.financeiro?.baseNF);
-    const imposto = arredondarParaBaixo(baseNF * (taxa / 100), 2);
-    const subtotalLiquido = arredondarParaBaixo(totalMadeiraComAjuste + imposto, 2);
     const valorFrete = Number(r.logistica?.valorFrete || 0);
     const freteBruto = arredondarParaBaixo(totalM3Frete * valorFrete, 2);
     const freteFinal = arredondarParaBaixo(freteBruto + Number(r.logistica?.adicionalFrete || 0), 2);
+    const baseNF = calcularBaseNFRomaneio(totalMadeiraComAjuste + (r.financeiro?.nfSobreFrete ? freteFinal : 0), r.financeiro?.baseNF);
+    const baseNFDescricao = descricaoBaseNFRomaneio(r.financeiro?.baseNF) + (r.financeiro?.nfSobreFrete ? ' sobre madeira + frete' : '');
+    const imposto = arredondarParaBaixo(baseNF * (taxa / 100), 2);
+    const subtotalLiquido = arredondarParaBaixo(totalMadeiraComAjuste + imposto, 2);
     const totalCarga = Number(r.financeiro?.totalGeral || subtotalLiquido);
     return { emitente, clienteObj, romaneio: r, pacotes, totalPcts, totalPcs, totalM3Madeira, totalMadeira, totalM3Frete, taxa, baseNF, baseNFDescricao, imposto, subtotalLiquido, valorFrete, freteBruto, freteFinal, totalCarga };
 }
@@ -2024,7 +2031,7 @@ function renderizarTabelaPacotes() {
 function renderizarResumoFinanceiro(valFrete, volFrete, totalPacotes, totalPecasGeral, totalMadeira, addMadeira, imposto, totalMadeiraComAjuste, baseNF = totalMadeiraComAjuste, totalM3Venda = 0) {
     const taxa = romaneioAtual.financeiro.taxaNF;
     const totalComTaxa = arredondarParaBaixo(totalMadeiraComAjuste + imposto, 2);
-    const baseNFDescricao = descricaoBaseNFRomaneio(romaneioAtual.financeiro.baseNF);
+    const baseNFDescricao = descricaoBaseNFRomaneio(romaneioAtual.financeiro.baseNF) + (romaneioAtual.financeiro.nfSobreFrete ? ' sobre madeira + frete' : '');
     const linhasClasse = agruparFinanceiroPorClasse(romaneioAtual.pacotes).map(grupo => {
         return `
             <div style="display:flex; justify-content:space-between; gap:12px; margin-bottom:8px; align-items:center;">
@@ -2172,6 +2179,7 @@ window.carregarRomaneioParaEdicao = function(r) {
     if (document.getElementById('v2-adicional-frete')) document.getElementById('v2-adicional-frete').value = window.formatCurrencyValue(r.logistica?.adicionalFrete || 0);
     if (document.getElementById('v2-adicional-madeira')) document.getElementById('v2-adicional-madeira').value = window.formatCurrencyValue(r.financeiro?.adicionalMadeira || 0);
     if (document.getElementById('v2-taxa-nf')) document.getElementById('v2-taxa-nf').value = r.financeiro?.taxaNF || 0;
+    if (document.getElementById('v2-nf-sobre-frete')) document.getElementById('v2-nf-sobre-frete').checked = Boolean(r.financeiro?.nfSobreFrete);
     
     if (document.getElementById('v2-obs-madeira')) document.getElementById('v2-obs-madeira').value = r.financeiro?.obsMadeira || '';
     if (document.getElementById('v2-obs-frete')) document.getElementById('v2-obs-frete').value = r.logistica?.obsFrete || '';
@@ -2214,7 +2222,7 @@ window.cancelarEdicaoRomaneioV2 = function() {
             adicionalFrete: 0, obsFrete: ''
         },
         pacotes: [],
-        financeiro: { taxaNF: 0, totalGeral: 0, adicionalMadeira: 0, baseNF: 'INTEIRA', obsMadeira: '' }
+        financeiro: { taxaNF: 0, totalGeral: 0, adicionalMadeira: 0, baseNF: 'INTEIRA', nfSobreFrete: false, obsMadeira: '' }
     };
     pacoteEditandoId = null;
 
@@ -2229,6 +2237,7 @@ window.cancelarEdicaoRomaneioV2 = function() {
         const campo = document.getElementById(id);
         if (campo) campo.value = valor;
     });
+    if (document.getElementById('v2-nf-sobre-frete')) document.getElementById('v2-nf-sobre-frete').checked = false;
     const dataCarregamento = document.getElementById('v2-data-carreg');
     const dataDescarregamento = document.getElementById('v2-data-descarreg');
     if (dataCarregamento) dataCarregamento.value = romaneioAtual.logistica.dataCarregamento;
@@ -2520,12 +2529,12 @@ window.verPreviaRomaneioV2 = () => {
 
     const taxa = r.financeiro.taxaNF || 0;
     const totalMadeiraComAjuste = arredondarParaBaixo(totalMadeira + (r.financeiro.adicionalMadeira || 0), 2);
-    const baseNF = calcularBaseNFRomaneio(totalMadeiraComAjuste, r.financeiro?.baseNF);
-    const baseNFDescricao = descricaoBaseNFRomaneio(r.financeiro?.baseNF);
-    const imposto = arredondarParaBaixo(baseNF * (taxa / 100), 2);
-    const subtotalLiquido = arredondarParaBaixo(totalMadeiraComAjuste + imposto, 2);
     const freteBruto = arredondarParaBaixo(totalM3Frete * (r.logistica.valorFrete || 0), 2);
     const freteFinal = arredondarParaBaixo(freteBruto + (r.logistica.adicionalFrete || 0), 2);
+    const baseNF = calcularBaseNFRomaneio(totalMadeiraComAjuste + (r.financeiro?.nfSobreFrete ? freteFinal : 0), r.financeiro?.baseNF);
+    const baseNFDescricao = descricaoBaseNFRomaneio(r.financeiro?.baseNF) + (r.financeiro?.nfSobreFrete ? ' sobre madeira + frete' : '');
+    const imposto = arredondarParaBaixo(baseNF * (taxa / 100), 2);
+    const subtotalLiquido = arredondarParaBaixo(totalMadeiraComAjuste + imposto, 2);
 
     conteudo.innerHTML = `
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px solid black; padding-bottom: 10px;">
