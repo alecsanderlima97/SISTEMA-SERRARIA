@@ -1952,3 +1952,12 @@ table.orq-colunas-redimensionaveis td > * { max-width: 100%; }
 .mapa-parcela.is-paga { background: #dcfce7; border-color: #86efac; color: #14532d; }
 .mapa-parcela.is-vencida { background: #fee2e2; border-color: #fca5a5; color: #7f1d1d; }
 @media (max-width: 640px) { .mapa-custo-obs { display: none; } }
+
+/* Fechamento do mato (Fase 3) */
+.mf-titulo { margin: 0; font-size: 1.1rem; color: #1f1c18 !important; }
+.mf-titulo small { display: block; font-weight: 400; font-size: .82rem; color: #64748b !important; }
+.mf-sub { margin: 6px 0 0; font-size: .95rem; color: #334155 !important; }
+.rm-kpis .mf-negativo { background: #fef2f2; border-color: #fca5a5; }
+.rm-kpis .mf-negativo b, .rm-tabela .mf-neg, .rm-tabela .mf-neg b { color: #b91c1c !important; }
+.rm-tabela tfoot td { border-top: 2px solid #cbd5e1; background: #f8fafc; }
+.mapa-fechamento-atalho { display: flex; justify-content: flex-end; margin: 8px 0; }
