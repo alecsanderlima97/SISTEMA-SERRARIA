@@ -1,7 +1,8 @@
 // Radar de Clientes: quem esta comprando, quem e hora de ligar, quem sumiu,
 // e comparativo de precos por medida (o preco esta mudando muito).
 // Aba "Central de leads": ver js/central-leads.js. As outras abas so leem dados.
-import { renderLeads, instalarLeads, carregarLeads } from './central-leads.js?v=leads-1';
+import { renderLeads, instalarLeads, carregarLeads } from './central-leads.js?v=precos-1';
+import { renderPrecosMercado, instalarPrecosMercado } from './precos-mercado.js?v=precos-1';
 
 const fmtR = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const fmtN = (v, d = 3) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -170,8 +171,9 @@ function render() {
     const el = document.getElementById('radarCorpo');
     if (!el || !radar.dados) return;
     document.querySelectorAll('[data-radar-aba]').forEach(x => x.setAttribute('aria-selected', String(x.dataset.radarAba === radar.aba)));
-    document.querySelectorAll('#modalRadarClientes .radar-filtros > label').forEach(x => { x.hidden = radar.aba === 'novos'; });
+    document.querySelectorAll('#modalRadarClientes .radar-filtros > label').forEach(x => { x.hidden = radar.aba === 'novos' || radar.aba === 'mercado'; });
     if (radar.aba === 'novos') { renderLeads(el); return; }
+    if (radar.aba === 'mercado') { renderPrecosMercado(el, radar.dados); return; }
     const R = montar(radar.dados, radar.periodo);
     const b = norm(radar.busca);
     if (radar.aba === 'clientes') {
@@ -240,6 +242,7 @@ function garantirModal() {
             <button type="button" role="tab" data-radar-aba="clientes">Clientes</button>
             <button type="button" role="tab" data-radar-aba="precos">Comparativo de preços</button>
             <button type="button" role="tab" data-radar-aba="novos">Central de leads</button>
+            <button type="button" role="tab" data-radar-aba="mercado">Preços de mercado</button>
           </div>
           <label>Período <select id="radarPeriodo"><option value="90">90 dias</option><option value="180">6 meses</option><option value="365" selected>12 meses</option><option value="730">24 meses</option></select></label>
           <label class="radar-busca">Buscar <input type="search" id="radarBusca" placeholder="Cliente ou medida"></label>
@@ -259,6 +262,7 @@ function garantirModal() {
         if (med && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); med.click(); }
     });
     instalarLeads(m, { clientes: () => (radar.dados ? radar.dados.clientes : []), render });
+    instalarPrecosMercado(m, { render });
     m.querySelector('#radarPeriodo').addEventListener('change', e => { radar.periodo = Number(e.target.value) || 365; render(); });
     m.querySelector('#radarBusca').addEventListener('input', e => { radar.busca = e.target.value; render(); });
     return m;
