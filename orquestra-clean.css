@@ -1822,3 +1822,21 @@ table.orq-colunas-redimensionaveis td > * { max-width: 100%; }
 .pm-form button { justify-content:center; }
 .pm-aviso { grid-column:1 / -1; margin:0; min-height:1.2em; font-weight:600; }
 @media (max-width:520px) { .pm-form .pm-obs { grid-column:auto; } }
+
+/* ===== Modelos de frete (romaneio + simulador) ===== */
+.rom-modelo-frete-comp { margin-top:12px; font-size:13px; }
+.rom-modelo-frete-comp summary { cursor:pointer; font-weight:700; }
+.rom-modelo-frete-comp table, .simfrete-tabela table { width:100%; border-collapse:collapse; margin-top:8px; }
+.rom-modelo-frete-comp th, .rom-modelo-frete-comp td, .simfrete-tabela th, .simfrete-tabela td { padding:6px 8px; border-bottom:1px solid rgba(148,163,184,.3); text-align:left; vertical-align:top; }
+.rom-modelo-frete-comp td small, .simfrete-tabela td small { display:block; opacity:.75; }
+.rom-modelo-frete-comp tr.ativo td { font-weight:700; background:rgba(245,158,11,.12); }
+.simfrete-dica, .simfrete-nota, .simfrete-vazio { font-size:13px; opacity:.85; }
+.simfrete-campos { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:10px; margin:10px 0; }
+.simfrete-campos label { display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:700; }
+.simfrete-campos input, .simfrete-campos select { padding:8px 10px; border-radius:8px; font:inherit; font-size:14px; }
+.simfrete-campos .simfrete-chk { flex-direction:row; align-items:center; gap:8px; grid-column:1 / -1; font-size:13px; }
+.simfrete-posto { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 14px; padding:10px 12px; border-radius:10px; background:rgba(16,185,129,.1); border:1px solid rgba(16,185,129,.35); margin-bottom:8px; }
+.simfrete-posto strong { font-size:20px; }
+.simfrete-posto small { opacity:.75; }
+.simfrete-tabela { overflow-x:auto; }
+.simfrete-tabela tr.melhor td { background:rgba(16,185,129,.12); font-weight:700; }
