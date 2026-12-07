@@ -723,6 +723,8 @@ let ultimaDistribuicaoAutomaticaDescarga = true;
 
 function numeroRegraPagamento(valor, fallback = 0) {
     if (typeof valor === 'number') return Number.isFinite(valor) ? valor : fallback;
+    if (String(valor ?? '').trim() === '') return fallback;
+    if (window.numeroBR) return window.numeroBR(valor);
     const texto = String(valor ?? '').trim().replace(/\./g, '').replace(',', '.');
     const numero = Number(texto);
     return Number.isFinite(numero) ? numero : fallback;

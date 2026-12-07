@@ -2,7 +2,7 @@
 // e comparativo de precos por medida (o preco esta mudando muito).
 // Aba "Central de leads": ver js/central-leads.js. As outras abas so leem dados.
 import { renderLeads, instalarLeads, carregarLeads } from './central-leads.js?v=precos-1';
-import { renderPrecosMercado, instalarPrecosMercado } from './precos-mercado.js?v=precos-1';
+import { renderPrecosMercado, instalarPrecosMercado } from './precos-mercado.js?v=mascara-1';
 
 const fmtR = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const fmtN = (v, d = 3) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });

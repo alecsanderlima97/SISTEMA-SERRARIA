@@ -946,6 +946,7 @@ function obterItemDieselEstoque(criarSeNaoExistir = true) {
 
 function numeroDecimal(valor) {
     if (typeof valor === 'number') return valor;
+    if (window.numeroBR) return window.numeroBR(valor);
     return Number(String(valor || '').replace(/\./g, '').replace(',', '.')) || 0;
 }
 
