@@ -1,5 +1,6 @@
 import { db, collection, getDocs, addDoc, doc, updateDoc, deleteDoc } from './firebase-init.js';
 import { parcelasContrato, situacaoPrazoCorte } from './mato-geo-core.mjs?v=1';
+import { custoRealMato } from './mato-custo-core.mjs?v=1';
 
 const MAPA_KEY = 'orquestra_mapa_matos';
 const MAPA_COLLECTION = 'mapa_matos';
@@ -12,6 +13,7 @@ let mapaEmpreiteiros = [];
 let mapaContratoTemp = null;
 let minhaLocalizacao = null;
 let localizacaoSolicitada = false;
+const custoAberto = new Set();
 
 function uid() {
     return `mato_${Date.now()}_${Math.random().toString(16).slice(2)}`;
@@ -550,6 +552,59 @@ function resumoContratoCard(item) {
     return `<div class="mapa-contrato-resumo">${partes.join('')}${prazo.tipo !== 'sem' ? `<span class="mapa-prazo mapa-prazo-${prazo.tipo}"><i class="fa-solid fa-hourglass-half"></i> ${escapeHtml(prazo.texto)}</span>` : ''}</div>`;
 }
 
+function blocoCustoReal(item) {
+    const entradas = mapaEntradas.filter(e => entradaPertenceAoMato(e, item));
+    const c = custoRealMato({ mato: item, entradas });
+    if (!c.cargas && !c.compra) return '';
+    const id = escapeHtml(item.id);
+    const linha = (rotulo, valor, extra = '') => `<tr><td>${rotulo}</td><td>${escapeHtml(formatarMoeda(valor))}</td><td>${c.volume > 0 ? escapeHtml(formatarMoeda(valor / c.volume)) + '/m³' : '-'}</td><td class="mapa-custo-obs">${extra}</td></tr>`;
+    const parcelas = c.parcelas.length ? `<div class="mapa-parcelas">${c.parcelas.map(p => `
+        <label class="mapa-parcela ${p.paga ? 'is-paga' : p.vencida ? 'is-vencida' : ''}">
+            <input type="checkbox" ${p.paga ? 'checked' : ''} onchange="window.marcarParcelaMato('${id}', ${p.numero}, this.checked)">
+            ${p.numero}ª · ${escapeHtml(new Date(p.vencimento + 'T12:00:00').toLocaleDateString('pt-BR'))} · ${escapeHtml(formatarMoeda(p.valor))}${p.paga ? ' · paga' : p.vencida ? ' · vencida' : ''}
+        </label>`).join('')}</div>` : '';
+    return `
+        <details class="mapa-custo-real" ${custoAberto.has(item.id) ? 'open' : ''} ontoggle="window.lembrarCustoMato('${id}', this.open)">
+            <summary>
+                <span><i class="fa-solid fa-calculator"></i> Custo real</span>
+                <strong>${escapeHtml(formatarMoeda(c.total))}</strong>
+                <small>${c.custoM3Atual === null ? 'sem cargas ainda' : `${escapeHtml(formatarMoeda(c.custoM3Atual))}/m³ até agora`}${c.projecaoM3 !== null ? ` · projeção ${escapeHtml(formatarMoeda(c.projecaoM3))}/m³ no fim` : ''}</small>
+                ${c.vencidas ? `<em class="mapa-custo-alerta">${c.vencidas} parcela(s) vencida(s)</em>` : ''}
+            </summary>
+            <table class="mapa-custo-tabela">
+                <thead><tr><th>Custo</th><th>Total</th><th>Por m³ extraído</th><th></th></tr></thead>
+                <tbody>
+                    ${linha('Compra do mato', c.compra, c.pctExtraido !== null ? `${formatarNumero(c.pctExtraido)}% extraído` : '')}
+                    ${linha('Empreiteiro', c.empreiteiro + c.empreiteiroEstimado, c.empreiteiroEstimado ? `${escapeHtml(formatarMoeda(c.empreiteiroEstimado))} pelo R$/m³ do contrato (carga sem valor)` : 'das cargas conferidas')}
+                    ${linha('Frete', c.frete, c.fretePorCarga ? `${c.cargas} carga(s) × ${escapeHtml(formatarMoeda(c.fretePorCarga))} ida e volta` : 'informe distância e custo/km')}
+                    ${linha('Descarga', c.descarga, 'das cargas conferidas')}
+                </tbody>
+                <tfoot><tr><td>Total</td><td>${escapeHtml(formatarMoeda(c.total))}</td><td>${c.custoM3Atual === null ? '-' : escapeHtml(formatarMoeda(c.custoM3Atual)) + '/m³'}</td><td></td></tr></tfoot>
+            </table>
+            <p class="mapa-custo-nota">A compra pesa mais no começo: o custo/m³ cai conforme o mato é extraído. A projeção dilui a compra no volume estimado${c.volumeEstimado ? ` (${formatarNumero(c.volumeEstimado)} m³)` : ''}.</p>
+            ${c.parcelas.length ? `<div class="mapa-custo-pag"><strong>Pagamento do mato:</strong> pago ${escapeHtml(formatarMoeda(c.pago))} · falta ${escapeHtml(formatarMoeda(c.aPagar))}</div>${parcelas}` : ''}
+            ${c.faltando.length ? `<p class="mapa-custo-falta"><i class="fa-solid fa-circle-info"></i> Falta informar: ${escapeHtml(c.faltando.join(', '))}.</p>` : ''}
+        </details>`;
+}
+
+async function marcarParcelaMato(id, numero, paga) {
+    const item = mapaMatos.find(m => m.id === id);
+    if (!item) return;
+    const set = new Set((Array.isArray(item.parcelasPagas) ? item.parcelasPagas : []).map(Number));
+    if (paga) set.add(Number(numero)); else set.delete(Number(numero));
+    item.parcelasPagas = [...set].sort((a, b) => a - b);
+    salvarLocal();
+    renderMapaMatos();
+    try {
+        const docId = item.cloudId || item.id;
+        if (window.FS?.updateDoc) await window.FS.updateDoc(MAPA_COLLECTION, docId, { parcelasPagas: item.parcelasPagas });
+        else await updateDoc(doc(db, MAPA_COLLECTION, docId), { parcelasPagas: item.parcelasPagas });
+    } catch (error) {
+        console.warn('Parcela marcada so neste computador:', error);
+        alert('Parcela marcada neste computador, mas não sincronizou com a nuvem.');
+    }
+}
+
 function renderMapaMatos() {
     const lista = document.getElementById('mapaMatosLista');
     const resumo = document.getElementById('mapaResumoLista');
@@ -599,6 +654,7 @@ function renderMapaMatos() {
                 <span><strong>${formatarMoeda(indicadores.custoExtracao)}</strong><small>Custo extracao</small></span>
             </div>
             ${resumoContratoCard(item)}
+            ${blocoCustoReal(item)}
             ${item.observacoes ? `<p>${escapeHtml(item.observacoes)}</p>` : ''}
             <div class="mapa-mato-actions">
                 <button type="button" class="btn-secondary" onclick="window.editarMapaMato('${escapeHtml(item.id)}')"><i class="fa-solid fa-pen-to-square"></i> Editar</button>
@@ -765,6 +821,8 @@ function bindMapa() {
 }
 
 window.renderMapaMatos = renderMapaMatos;
+window.marcarParcelaMato = marcarParcelaMato;
+window.lembrarCustoMato = (id, aberto) => { if (aberto) custoAberto.add(id); else custoAberto.delete(id); };
 window.obterMapaMatos = () => mapaMatos;
 window.obterMapaEmpreiteiros = () => mapaEmpreiteiros;
 window.limparMapaMato = limparMapaMato;
