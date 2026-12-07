@@ -101,6 +101,14 @@
                             </select>
                         </div>
                         <div class="input-group">
+                            <label for="cliModeloFrete">Modelo do frete (padrão nos romaneios)</label>
+                            <select id="cliModeloFrete">
+                                <option value="A_PARTE">Só madeira — cliente negocia o frete à parte</option>
+                                <option value="COBRADO">Madeira + frete cobrado no romaneio</option>
+                                <option value="EMBUTIDO">Frete embutido no preço (preço posto)</option>
+                            </select>
+                        </div>
+                        <div class="input-group">
                             <label style="display:flex; align-items:center; gap:8px; cursor:pointer;"><input type="checkbox" id="cliNfSobreFrete"> Cobrar a % da nota também sobre o frete (madeira + frete)</label>
                         </div>
                         <div class="input-group">

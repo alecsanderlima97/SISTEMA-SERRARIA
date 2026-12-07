@@ -123,6 +123,21 @@
                 </aside>
             </div>
 
+            <section class="calccom-panel simfrete" aria-labelledby="simFreteTit">
+                <div class="calccom-panel-head"><div><span class="calccom-eyebrow">Frete</span><h2 id="simFreteTit">Simulador de modelo de frete</h2></div></div>
+                <p class="simfrete-dica">Compare, para uma carga, cobrar só a madeira (frete à parte), madeira + frete, ou frete embutido no preço (preço posto). Use valores reais da carga.</p>
+                <div class="simfrete-campos">
+                    <label>m³ de venda da carga<input id="simFreteM3" inputmode="decimal" placeholder="Ex.: 30"></label>
+                    <label>Preço da madeira (R$/m³)<input id="simFretePreco" inputmode="decimal" placeholder="Ex.: 1.000,00"></label>
+                    <label>Frete cobrado/embutido da carga (R$)<input id="simFreteValor" inputmode="decimal" placeholder="Ex.: 3.000,00"></label>
+                    <label>Frete que a serraria paga (R$)<input id="simFretePago" inputmode="decimal" placeholder="Igual ao de cima se vazio"></label>
+                    <label>% da nota<input id="simFreteTaxa" inputmode="decimal" value="9,3"></label>
+                    <label>Base da nota<select id="simFreteBase"><option value="1">Nota inteira</option><option value="0.5">Meia nota</option><option value="0.3333333333">1/3 da nota</option><option value="0.25">1/4 da nota</option></select></label>
+                    <label class="simfrete-chk"><input type="checkbox" id="simFreteNotaFrete"> % da nota também sobre o frete (no modelo "madeira + frete")</label>
+                </div>
+                <div id="simFreteResultado" aria-live="polite"></div>
+            </section>
+
             <section class="calccom-panel calccom-history-panel">
                 <div class="calccom-panel-head"><div><span class="calccom-eyebrow">Registro comercial</span><h2>Histórico de simulações</h2></div><button type="button" id="btnCalcComAtualizarHistorico" class="calccom-icon-btn" title="Atualizar histórico"><i class="fa-solid fa-rotate"></i></button></div>
                 <div id="calcComHistorico" class="calccom-history-list"><div class="calccom-empty-state">Nenhuma simulação salva ainda.</div></div>

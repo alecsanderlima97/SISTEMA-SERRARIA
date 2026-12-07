@@ -50,6 +50,7 @@ if (formCliente) {
             porcentagemNF: parseFloat(document.getElementById('cliPorcentagemNF').value) || 0,
             baseNF: document.getElementById('cliBaseNF')?.value || 'INTEIRA',
             nfSobreFrete: Boolean(document.getElementById('cliNfSobreFrete')?.checked),
+            modeloFrete: document.getElementById('cliModeloFrete')?.value || 'A_PARTE',
             formaPagamento: document.getElementById('cliFormaPagamento').value,
             prazoPagamento: prazoPrimeiroVencimentoDias > 0 ? `${prazoPrimeiroVencimentoDias} DIAS` : '',
             prazoPrimeiroVencimentoDias,
@@ -130,6 +131,7 @@ window.editarCliente = function(id) {
         document.getElementById('cliPorcentagemNF').value = c.porcentagemNF || '';
         if (document.getElementById('cliBaseNF')) document.getElementById('cliBaseNF').value = c.baseNF || 'INTEIRA';
         if (document.getElementById('cliNfSobreFrete')) document.getElementById('cliNfSobreFrete').checked = Boolean(c.nfSobreFrete);
+        if (document.getElementById('cliModeloFrete')) document.getElementById('cliModeloFrete').value = c.modeloFrete || 'A_PARTE';
         document.getElementById('cliFormaPagamento').value = c.formaPagamento || '';
         
         window.atualizarCamposPagamentoCliente(c.formaPagamento || '');

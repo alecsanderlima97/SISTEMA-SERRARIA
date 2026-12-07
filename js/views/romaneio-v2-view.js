@@ -222,6 +222,14 @@
                             <input type="number" id="v2-taxa-nf" class="input-v2" style="width: 90px; border-color: var(--warning);" value="9.3" step="0.1">
                         </div>
                         <div class="input-group-v2">
+                            <label for="v2-modelo-frete" style="color: var(--warning);">Modelo do frete</label>
+                            <select id="v2-modelo-frete" class="input-v2">
+                                <option value="A_PARTE">Só madeira (frete à parte)</option>
+                                <option value="COBRADO">Madeira + frete cobrado</option>
+                                <option value="EMBUTIDO">Frete embutido (preço posto)</option>
+                            </select>
+                        </div>
+                        <div class="input-group-v2">
                             <label for="v2-nf-sobre-frete" style="color: var(--warning);">% da nota sobre</label>
                             <label style="display:flex; align-items:center; gap:6px; font-weight:600; cursor:pointer;"><input type="checkbox" id="v2-nf-sobre-frete"> madeira + frete</label>
                         </div>

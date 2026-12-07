@@ -1,4 +1,5 @@
-﻿import { db, auth, onAuthStateChanged, collection, addDoc, getDocs, query, where, orderBy, limit, doc, getDoc, updateDoc, runTransaction } from './firebase-init.js?v=romaneio-salvamento-seguro-2';
+﻿import { calcularModeloFrete, compararModelosFrete, normalizarModeloFrete, MODELOS_FRETE } from './frete-modelo-core.mjs?v=1';
+import { db, auth, onAuthStateChanged, collection, addDoc, getDocs, query, where, orderBy, limit, doc, getDoc, updateDoc, runTransaction } from './firebase-init.js?v=romaneio-salvamento-seguro-2';
 
 console.log("Romaneio V2: Script carregado");
 
@@ -773,6 +774,8 @@ function configurarEventos() {
     });
     const chkNfFrete = document.getElementById('v2-nf-sobre-frete');
     if (chkNfFrete) chkNfFrete.onchange = atualizarTotalGeral;
+    const selModeloFrete = document.getElementById('v2-modelo-frete');
+    if (selModeloFrete) selModeloFrete.onchange = atualizarTotalGeral;
 
     ['v2-preco-m3-item', 'v2-adicional-madeira', 'v2-adicional-frete'].forEach(id => {
         const el = document.getElementById(id);
@@ -827,6 +830,8 @@ async function selecionarClienteCadastrado(e) {
     romaneioAtual.financeiro.baseNF = cli.baseNF || 'INTEIRA';
     romaneioAtual.financeiro.nfSobreFrete = Boolean(cli.nfSobreFrete);
     if (document.getElementById('v2-nf-sobre-frete')) document.getElementById('v2-nf-sobre-frete').checked = Boolean(cli.nfSobreFrete);
+    romaneioAtual.financeiro.modeloFrete = normalizarModeloFrete(cli.modeloFrete);
+    if (document.getElementById('v2-modelo-frete')) document.getElementById('v2-modelo-frete').value = romaneioAtual.financeiro.modeloFrete;
     reprecificarPacotesParaCliente(cli);
     
     // Atualizar box de informações comerciais
@@ -1527,12 +1532,22 @@ function atualizarTotalGeral() {
     const taxaStr = (document.getElementById('v2-taxa-nf')?.value || "0").toString().replace(',', '.');
     const taxa = parseFloat(taxaStr) || 0;
     // % da nota sobre madeira + frete (ex.: 9,3% x (madeira + frete)) quando marcado
-    const nfSobreFrete = Boolean(document.getElementById('v2-nf-sobre-frete')?.checked);
+    const modeloFrete = normalizarModeloFrete(document.getElementById('v2-modelo-frete')?.value || romaneioAtual.financeiro.modeloFrete);
+    const chkNf = document.getElementById('v2-nf-sobre-frete');
+    if (chkNf) { if (modeloFrete === 'EMBUTIDO') chkNf.checked = true; chkNf.disabled = modeloFrete === 'EMBUTIDO'; }
+    const nfSobreFrete = modeloFrete === 'EMBUTIDO' || Boolean(chkNf?.checked);
     romaneioAtual.financeiro.nfSobreFrete = nfSobreFrete;
-    const baseNF = calcularBaseNFRomaneio(totalMadeiraComAjuste + (nfSobreFrete ? totalFrete : 0), romaneioAtual.financeiro.baseNF);
-    const imposto = arredondarParaBaixo(baseNF * (taxa / 100), 2);
+    romaneioAtual.financeiro.modeloFrete = modeloFrete;
+    const calcFrete = calcularModeloFrete({
+        madeira: totalMadeiraComAjuste, frete: totalFrete, m3Venda: totalM3Venda, taxa,
+        fatorBase: obterConfigBaseNFRomaneio(romaneioAtual.financeiro.baseNF).fator, modelo: modeloFrete, notaSobreFrete: nfSobreFrete
+    });
+    const baseNF = calcFrete.baseNF;
+    const imposto = calcFrete.nota;
     
-    romaneioAtual.financeiro.totalGeral = arredondarParaBaixo(totalMadeiraComAjuste + imposto, 2);
+    romaneioAtual.financeiro.totalGeral = calcFrete.totalCliente;
+    romaneioAtual.financeiro.freteCobrado = calcFrete.freteCobrado;
+    romaneioAtual.financeiro.precoPostoM3 = calcFrete.precoPostoM3;
     romaneioAtual.financeiro.taxaNF = taxa;
     romaneioAtual.logistica.valorFrete = valorFreteUnit;
     romaneioAtual.numero = parseInt(document.getElementById('v2-numero-ordem').value) || 0;
@@ -1600,16 +1615,18 @@ function normalizarRomaneioDocumento(r = {}, clienteObj = {}) {
     const valorFrete = Number(r.logistica?.valorFrete || 0);
     const freteBruto = arredondarParaBaixo(totalM3Frete * valorFrete, 2);
     const freteFinal = arredondarParaBaixo(freteBruto + Number(r.logistica?.adicionalFrete || 0), 2);
-    const baseNF = calcularBaseNFRomaneio(totalMadeiraComAjuste + (r.financeiro?.nfSobreFrete ? freteFinal : 0), r.financeiro?.baseNF);
-    const baseNFDescricao = descricaoBaseNFRomaneio(r.financeiro?.baseNF) + (r.financeiro?.nfSobreFrete ? ' sobre madeira + frete' : '');
-    const imposto = arredondarParaBaixo(baseNF * (taxa / 100), 2);
-    const subtotalLiquido = arredondarParaBaixo(totalMadeiraComAjuste + imposto, 2);
+    const modeloFreteDoc = normalizarModeloFrete(r.financeiro?.modeloFrete);
+    const calcDoc = calcularModeloFrete({ madeira: totalMadeiraComAjuste, frete: freteFinal, m3Venda: totalM3Madeira, taxa, fatorBase: obterConfigBaseNFRomaneio(r.financeiro?.baseNF).fator, modelo: modeloFreteDoc, notaSobreFrete: r.financeiro?.nfSobreFrete });
+    const baseNF = calcDoc.baseNF;
+    const baseNFDescricao = descricaoBaseNFRomaneio(r.financeiro?.baseNF) + (r.financeiro?.nfSobreFrete || modeloFreteDoc === 'EMBUTIDO' ? ' sobre madeira + frete' : '');
+    const imposto = calcDoc.nota;
+    const subtotalLiquido = calcDoc.totalCliente;
     const totalCarga = Number(r.financeiro?.totalGeral || subtotalLiquido);
-    return { emitente, clienteObj, romaneio: r, pacotes, totalPcts, totalPcs, totalM3Madeira, totalMadeira, totalM3Frete, taxa, baseNF, baseNFDescricao, imposto, subtotalLiquido, valorFrete, freteBruto, freteFinal, totalCarga };
+    return { emitente, clienteObj, romaneio: r, pacotes, totalPcts, totalPcs, totalM3Madeira, totalMadeira, totalM3Frete, taxa, baseNF, baseNFDescricao, imposto, subtotalLiquido, valorFrete, freteBruto, freteFinal, totalCarga, modeloFreteDoc, calcDoc };
 }
 
 function gerarHtmlDocumentoRomaneio(payload) {
-    const { emitente, clienteObj, romaneio: r, pacotes, totalPcts, totalPcs, totalM3Madeira, totalMadeira, totalM3Frete, taxa, baseNF, baseNFDescricao, imposto, subtotalLiquido, valorFrete, freteBruto, freteFinal, totalCarga } = payload;
+    const { emitente, clienteObj, romaneio: r, pacotes, totalPcts, totalPcs, totalM3Madeira, totalMadeira, totalM3Frete, taxa, baseNF, baseNFDescricao, imposto, subtotalLiquido, valorFrete, freteBruto, freteFinal, totalCarga, modeloFreteDoc = 'A_PARTE', calcDoc = {} } = payload;
     const formatarDataDocumento = valor => {
         const partes = String(valor || '').split('-');
         return partes.length === 3 && partes[0].length === 4 ? `${partes[2]}/${partes[1]}/${partes[0]}` : (valor || '-');
@@ -1733,8 +1750,8 @@ function gerarHtmlDocumentoRomaneio(payload) {
                 <div class="rom-doc-kpi"><small>Metragem real / frete</small><strong>${formatarM3Baixo(totalM3Frete)} m³</strong></div>
             </section>
             <section class="rom-doc-finance">
-                <div class="rom-doc-finance-card"><h3>Madeira e cobrança</h3>${linhasFinanceiroClasse}<div class="rom-doc-value-row"><span>Total da madeira serrada</span><strong>R$ ${totalMadeira.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>${adicionalMadeira ? `<div class="rom-doc-value-row"><span>Ajuste da madeira</span><strong>${adicionalMadeira > 0 ? '+' : ''} R$ ${adicionalMadeira.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div><div class="rom-doc-value-row"><span>Madeira após ajuste</span><strong>R$ ${totalMadeiraComAjuste.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>` : ''}<div class="rom-doc-value-row tax"><span>Taxa NF (${taxa}%)${baseNFDescricao !== 'nota inteira' ? ` · base ${baseNFDescricao} R$ ${baseNF.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : ''}</span><strong>+ R$ ${imposto.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div><div class="rom-doc-value-row total"><span>Total do romaneio</span><strong>R$ ${totalCarga.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div></div>
-                <div class="rom-doc-finance-card rom-doc-freight"><h3>Conferência e frete</h3><div class="rom-doc-value-row"><span>Volume usado na venda</span><strong>${formatarM3Baixo(totalM3Madeira)} m³</strong></div><div class="rom-doc-value-row"><span>Metragem real para o frete</span><strong>${formatarM3Baixo(totalM3Frete)} m³</strong></div><div class="rom-doc-value-row"><span>Diferença de cubagem</span><strong>${diferencaCubagem > 0 ? '+' : ''}${formatarM3Baixo(diferencaCubagem)} m³</strong></div><div class="rom-doc-value-row"><span>${formatarM3Baixo(totalM3Frete)} m³ × R$ ${valorFrete.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span><strong>R$ ${freteBruto.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>${adicionalFrete ? `<div class="rom-doc-value-row"><span>Ajuste do frete</span><strong>${adicionalFrete > 0 ? '+' : ''} R$ ${adicionalFrete.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>` : ''}<div class="rom-doc-value-row freight-total"><span><b>Frete estimado</b></span><strong>R$ ${freteFinal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div></div>
+                <div class="rom-doc-finance-card"><h3>Madeira e cobrança</h3>${linhasFinanceiroClasse}<div class="rom-doc-value-row"><span>Total da madeira serrada</span><strong>R$ ${totalMadeira.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>${adicionalMadeira ? `<div class="rom-doc-value-row"><span>Ajuste da madeira</span><strong>${adicionalMadeira > 0 ? '+' : ''} R$ ${adicionalMadeira.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div><div class="rom-doc-value-row"><span>Madeira após ajuste</span><strong>R$ ${totalMadeiraComAjuste.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>` : ''}<div class="rom-doc-value-row tax"><span>Taxa NF (${taxa}%)${baseNFDescricao !== 'nota inteira' ? ` · base ${baseNFDescricao} R$ ${baseNF.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` : ''}</span><strong>+ R$ ${imposto.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>${modeloFreteDoc !== 'A_PARTE' ? `<div class="rom-doc-value-row"><span>${modeloFreteDoc === 'EMBUTIDO' ? 'Frete (embutido no preço)' : 'Frete'}</span><strong>+ R$ ${freteFinal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>` : ''}<div class="rom-doc-value-row total"><span>Total do romaneio</span><strong>R$ ${totalCarga.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div></div>
+                <div class="rom-doc-finance-card rom-doc-freight"><h3>Conferência e frete</h3><div class="rom-doc-value-row"><span>Volume usado na venda</span><strong>${formatarM3Baixo(totalM3Madeira)} m³</strong></div><div class="rom-doc-value-row"><span>Metragem real para o frete</span><strong>${formatarM3Baixo(totalM3Frete)} m³</strong></div><div class="rom-doc-value-row"><span>Diferença de cubagem</span><strong>${diferencaCubagem > 0 ? '+' : ''}${formatarM3Baixo(diferencaCubagem)} m³</strong></div><div class="rom-doc-value-row"><span>${formatarM3Baixo(totalM3Frete)} m³ × R$ ${valorFrete.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span><strong>R$ ${freteBruto.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>${adicionalFrete ? `<div class="rom-doc-value-row"><span>Ajuste do frete</span><strong>${adicionalFrete > 0 ? '+' : ''} R$ ${adicionalFrete.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>` : ''}<div class="rom-doc-value-row freight-total"><span><b>Frete estimado</b></span><strong>R$ ${freteFinal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div><div class="rom-doc-value-row"><span>Modelo do frete</span><strong>${modeloFreteDoc === 'A_PARTE' ? 'À parte (cliente paga a transportadora)' : modeloFreteDoc === 'EMBUTIDO' ? `Embutido no preço${calcDoc.precoPostoM3 ? ` · posto R$ ${Number(calcDoc.precoPostoM3).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}/m³` : ''}` : 'Cobrado no romaneio'}</strong></div></div>
             </section>
             ${r.observacaoCarga ? `<section class="rom-doc-note"><strong>Observações da carga</strong><div>${r.observacaoCarga}</div></section>` : ''}
             <footer class="rom-doc-signatures"><div>Assinatura do motorista</div><div>Assinatura do recebedor</div></footer>
@@ -2030,8 +2047,24 @@ function renderizarTabelaPacotes() {
 
 function renderizarResumoFinanceiro(valFrete, volFrete, totalPacotes, totalPecasGeral, totalMadeira, addMadeira, imposto, totalMadeiraComAjuste, baseNF = totalMadeiraComAjuste, totalM3Venda = 0) {
     const taxa = romaneioAtual.financeiro.taxaNF;
-    const totalComTaxa = arredondarParaBaixo(totalMadeiraComAjuste + imposto, 2);
+    const modeloFrete = normalizarModeloFrete(romaneioAtual.financeiro.modeloFrete);
+    const freteCobrado = modeloFrete === 'A_PARTE' ? 0 : valFrete;
+    const totalComTaxa = arredondarParaBaixo(totalMadeiraComAjuste + freteCobrado + imposto, 2);
     const baseNFDescricao = descricaoBaseNFRomaneio(romaneioAtual.financeiro.baseNF) + (romaneioAtual.financeiro.nfSobreFrete ? ' sobre madeira + frete' : '');
+    const fmtRS = v => `R$ ${Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const comparativo = compararModelosFrete({
+        madeira: totalMadeiraComAjuste, frete: valFrete, m3Venda: totalM3Venda, taxa,
+        fatorBase: obterConfigBaseNFRomaneio(romaneioAtual.financeiro.baseNF).fator, notaSobreFrete: romaneioAtual.financeiro.nfSobreFrete
+    });
+    const comparativoHtml = valFrete > 0 ? `
+        <details class="rom-modelo-frete-comp">
+            <summary>Comparar modelos de frete nesta carga</summary>
+            <table data-no-auto-sort="true" data-no-column-resize="true">
+                <thead><tr><th>Modelo</th><th>Cliente paga</th><th>Nota (${taxa}%)</th><th>Frete pago pela serraria</th><th>Fica p/ serraria*</th></tr></thead>
+                <tbody>${comparativo.map(c => `<tr class="${c.modelo === modeloFrete ? 'ativo' : ''}"><td>${MODELOS_FRETE[c.modelo].rotulo}${c.precoPostoM3 ? `<small>preço posto ${fmtRS(c.precoPostoM3)}/m³</small>` : ''}</td><td>${fmtRS(c.totalCliente)}${c.modelo === 'A_PARTE' ? `<small>+ frete direto: ${fmtRS(valFrete)}</small>` : ''}</td><td>${fmtRS(c.nota)}</td><td>${fmtRS(c.fretePagoSerraria)}</td><td><b>${fmtRS(c.sobraSerraria)}</b></td></tr>`).join('')}</tbody>
+            </table>
+            <small>*Total do cliente − nota − frete pago à transportadora (considerando frete pago = frete estimado). Se a % da nota for imposto, ela é só repasse: confirme com o contador.</small>
+        </details>` : '';
     const linhasClasse = agruparFinanceiroPorClasse(romaneioAtual.pacotes).map(grupo => {
         return `
             <div style="display:flex; justify-content:space-between; gap:12px; margin-bottom:8px; align-items:center;">
@@ -2078,8 +2111,17 @@ function renderizarResumoFinanceiro(valFrete, volFrete, totalPacotes, totalPecas
                     <span style="color: var(--text-muted);">Base considerada para a NF (${baseNFDescricao}):</span>
                     <span>R$ ${baseNF.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</span>
                 </div>` : ''}
+                ${freteCobrado ? `
+                <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+                    <span style="color: var(--text-muted);">${modeloFrete === 'EMBUTIDO' ? `Frete embutido no preço (preço posto ${fmtRS(romaneioAtual.financeiro.precoPostoM3)}/m³)` : 'Frete cobrado do cliente'}:</span>
+                    <span>+ ${fmtRS(freteCobrado)}</span>
+                </div>` : `
+                <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+                    <span style="color: var(--text-muted);">Frete:</span>
+                    <span style="color: var(--text-muted);">à parte (cliente paga a transportadora)</span>
+                </div>`}
                 <div style="display: flex; justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-weight: bold; font-size: 1.1rem;">
-                    <span>Subtotal Líquido:</span>
+                    <span>${freteCobrado ? 'Total a receber:' : 'Subtotal Líquido:'}</span>
                     <span style="color: var(--accent);">R$ ${totalComTaxa.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</span>
                 </div>
                 <div style="margin-top: 20px; padding: 12px; background: rgba(245, 158, 11, 0.1); border-radius: 8px; font-size: 0.9rem;">
@@ -2091,6 +2133,7 @@ function renderizarResumoFinanceiro(valFrete, volFrete, totalPacotes, totalPecas
                     <strong>Frete Estimado:</strong> ${formatarM3Baixo(volFrete)} m³ × R$ ${romaneioAtual.logistica.valorFrete} ${obsFreteHtml} = 
                     <span style="float: right; font-weight: bold;">R$ ${valFrete.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</span>
                 </div>
+                ${comparativoHtml}
             </div>
             
             <div style="text-align: right; display: flex; flex-direction: column; justify-content: center;">
@@ -2180,6 +2223,7 @@ window.carregarRomaneioParaEdicao = function(r) {
     if (document.getElementById('v2-adicional-madeira')) document.getElementById('v2-adicional-madeira').value = window.formatCurrencyValue(r.financeiro?.adicionalMadeira || 0);
     if (document.getElementById('v2-taxa-nf')) document.getElementById('v2-taxa-nf').value = r.financeiro?.taxaNF || 0;
     if (document.getElementById('v2-nf-sobre-frete')) document.getElementById('v2-nf-sobre-frete').checked = Boolean(r.financeiro?.nfSobreFrete);
+    if (document.getElementById('v2-modelo-frete')) document.getElementById('v2-modelo-frete').value = normalizarModeloFrete(r.financeiro?.modeloFrete);
     
     if (document.getElementById('v2-obs-madeira')) document.getElementById('v2-obs-madeira').value = r.financeiro?.obsMadeira || '';
     if (document.getElementById('v2-obs-frete')) document.getElementById('v2-obs-frete').value = r.logistica?.obsFrete || '';
@@ -2222,7 +2266,7 @@ window.cancelarEdicaoRomaneioV2 = function() {
             adicionalFrete: 0, obsFrete: ''
         },
         pacotes: [],
-        financeiro: { taxaNF: 0, totalGeral: 0, adicionalMadeira: 0, baseNF: 'INTEIRA', nfSobreFrete: false, obsMadeira: '' }
+        financeiro: { taxaNF: 0, totalGeral: 0, adicionalMadeira: 0, baseNF: 'INTEIRA', nfSobreFrete: false, modeloFrete: 'A_PARTE', obsMadeira: '' }
     };
     pacoteEditandoId = null;
 
@@ -2238,6 +2282,7 @@ window.cancelarEdicaoRomaneioV2 = function() {
         if (campo) campo.value = valor;
     });
     if (document.getElementById('v2-nf-sobre-frete')) document.getElementById('v2-nf-sobre-frete').checked = false;
+    if (document.getElementById('v2-modelo-frete')) document.getElementById('v2-modelo-frete').value = 'A_PARTE';
     const dataCarregamento = document.getElementById('v2-data-carreg');
     const dataDescarregamento = document.getElementById('v2-data-descarreg');
     if (dataCarregamento) dataCarregamento.value = romaneioAtual.logistica.dataCarregamento;
@@ -2531,10 +2576,12 @@ window.verPreviaRomaneioV2 = () => {
     const totalMadeiraComAjuste = arredondarParaBaixo(totalMadeira + (r.financeiro.adicionalMadeira || 0), 2);
     const freteBruto = arredondarParaBaixo(totalM3Frete * (r.logistica.valorFrete || 0), 2);
     const freteFinal = arredondarParaBaixo(freteBruto + (r.logistica.adicionalFrete || 0), 2);
-    const baseNF = calcularBaseNFRomaneio(totalMadeiraComAjuste + (r.financeiro?.nfSobreFrete ? freteFinal : 0), r.financeiro?.baseNF);
-    const baseNFDescricao = descricaoBaseNFRomaneio(r.financeiro?.baseNF) + (r.financeiro?.nfSobreFrete ? ' sobre madeira + frete' : '');
-    const imposto = arredondarParaBaixo(baseNF * (taxa / 100), 2);
-    const subtotalLiquido = arredondarParaBaixo(totalMadeiraComAjuste + imposto, 2);
+    const modeloFreteDoc = normalizarModeloFrete(r.financeiro?.modeloFrete);
+    const calcDoc = calcularModeloFrete({ madeira: totalMadeiraComAjuste, frete: freteFinal, m3Venda: totalM3Madeira, taxa, fatorBase: obterConfigBaseNFRomaneio(r.financeiro?.baseNF).fator, modelo: modeloFreteDoc, notaSobreFrete: r.financeiro?.nfSobreFrete });
+    const baseNF = calcDoc.baseNF;
+    const baseNFDescricao = descricaoBaseNFRomaneio(r.financeiro?.baseNF) + (r.financeiro?.nfSobreFrete || modeloFreteDoc === 'EMBUTIDO' ? ' sobre madeira + frete' : '');
+    const imposto = calcDoc.nota;
+    const subtotalLiquido = calcDoc.totalCliente;
 
     conteudo.innerHTML = `
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px solid black; padding-bottom: 10px;">
@@ -2587,6 +2634,7 @@ window.verPreviaRomaneioV2 = () => {
                     <p style="margin: 0 0 5px 0;">Estimativa Frete Base: ${formatarM3Baixo(totalM3Frete)} m³ × R$ ${r.logistica.valorFrete}/m³ = R$ ${freteBruto.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</p>
                     ${r.logistica.adicionalFrete ? `<p style="margin: 0 0 5px 0;">Ajuste Frete: R$ ${r.logistica.adicionalFrete.toLocaleString('pt-BR', {minimumFractionDigits: 2})} ${r.logistica.obsFrete ? `(${r.logistica.obsFrete})` : ''}</p>` : ''}
                     <p style="margin: 5px 0 0 0; font-weight: bold; font-size: 1.1rem; color: #111;">Custo Total Frete: R$ ${freteFinal.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</p>
+                    <p style="margin: 5px 0 0 0;">Modelo do frete: <b>${modeloFreteDoc === 'A_PARTE' ? 'à parte (cliente paga a transportadora)' : modeloFreteDoc === 'EMBUTIDO' ? `embutido no preço${calcDoc.precoPostoM3 ? ` (posto R$ ${Number(calcDoc.precoPostoM3).toLocaleString('pt-BR', {minimumFractionDigits: 2})}/m³)` : ''}` : 'cobrado no romaneio'}</b></p>
                 </div>
 
                 <p style="font-size: 1.4rem; font-weight: 900; margin: 15px 0 0 0; border-top: 2px solid #333; padding-top: 10px;">
