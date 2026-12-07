@@ -469,6 +469,7 @@ document.addEventListener('clientesUpdated', carregarDadosSerrariaEmitente);
 window.parseCurrencyValue = function(val) {
     if (val === null || val === undefined || val === '') return 0;
     if (typeof val === 'number') return val;
+    if (window.numeroBR) return window.numeroBR(val);
     let cleanVal = val.toString().replace(/R\$\s?/g, '').replace(/\./g, '').replace(',', '.').trim();
     return parseFloat(cleanVal) || 0;
 };
@@ -509,6 +510,7 @@ window.formatCurrencyInput = function(e) {
 window.parseDecimalValue = function(val) {
     if (val === null || val === undefined || val === '') return 0;
     if (typeof val === 'number') return val;
+    if (window.numeroBR) return window.numeroBR(val);
     return parseFloat(String(val).replace(/\./g, '').replace(',', '.').trim()) || 0;
 };
 

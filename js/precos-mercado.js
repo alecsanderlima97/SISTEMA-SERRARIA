@@ -157,7 +157,7 @@ export function renderPrecosMercado(el, radarDados) {
       <h3 class="pm-tit">Registrar cotação</h3>
       <form id="pmForm" class="pm-form" novalidate>
         <label>Produto<select name="produto" required>${PRODUTOS_MERCADO.map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join('')}</select></label>
-        <label>Valor (R$)<input name="valor" inputmode="decimal" placeholder="0,00" required></label>
+        <label>Valor (R$)<input name="valor" data-mascara="moeda" inputmode="decimal" placeholder="R$ 0,00" required></label>
         <label>Unidade<select name="unidade"></select></label>
         <label>Data<input type="date" name="data" value="${hoje}" max="${hoje}" required></label>
         <label>Cidade / UF<input name="cidade" placeholder="Ex.: ITAPEVA/SP" class="text-uppercase-input"></label>
@@ -203,7 +203,7 @@ export function instalarPrecosMercado(raiz, { render }) {
         const f = e.target;
         const aviso = raiz.querySelector('#pmAviso');
         const valorTxt = String(f.valor.value || '').trim();
-        const valor = Number(valorTxt.replace(/\./g, '').replace(',', '.'));
+        const valor = window.numeroBR ? window.numeroBR(valorTxt) : Number(valorTxt.replace(/\./g, '').replace(',', '.'));
         if (!(valor > 0)) { aviso.textContent = 'Informe um valor maior que zero.'; f.valor.focus(); return; }
         if (!f.data.value) { aviso.textContent = 'Informe a data.'; f.data.focus(); return; }
         const id = `preco_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
