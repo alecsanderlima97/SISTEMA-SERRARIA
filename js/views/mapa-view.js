@@ -93,6 +93,32 @@
                                 Informe a medida para visualizar as conversoes de area.
                             </div>
 
+                            <fieldset class="mapa-bloco mapa-kml-bloco">
+                                <legend><i class="fa-solid fa-draw-polygon"></i> Contorno do mato (Google Earth)</legend>
+                                <p class="mapa-dica">No Google Earth: desenhe o polígono do mato → menu ⋮ → <b>Exportar como arquivo KML</b>. Depois escolha o arquivo aqui: a área em alqueires e a localização são preenchidas sozinhas.</p>
+                                <div class="mapa-kml-linha">
+                                    <label class="btn-secondary mapa-kml-btn"><i class="fa-solid fa-file-import"></i> Importar KML / KMZ<input type="file" id="mapaKml" accept=".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz" hidden></label>
+                                    <button type="button" class="btn-secondary" id="mapaKmlRemover" hidden><i class="fa-solid fa-xmark"></i> Remover contorno</button>
+                                    <span id="mapaKmlStatus" class="mapa-kml-status" role="status">Nenhum contorno importado</span>
+                                </div>
+                                <input type="hidden" id="mapaPoligono">
+                            </fieldset>
+
+                            <fieldset class="mapa-bloco">
+                                <legend><i class="fa-solid fa-file-signature"></i> Contrato do mato</legend>
+                                <div class="mapa-contrato-grid">
+                                    <div class="input-group"><label for="mapaPrecoMato">Valor do mato (R$)</label><input type="text" id="mapaPrecoMato" data-mascara="moeda" inputmode="decimal" placeholder="R$ 0,00"></div>
+                                    <div class="input-group"><label for="mapaFormaPagamento">Forma de pagamento</label>
+                                        <select id="mapaFormaPagamento"><option value="">—</option><option>À vista</option><option>Parcelado</option><option>PIX</option><option>Transferência</option><option>Boleto</option><option>Cheque</option><option>Outro</option></select></div>
+                                    <div class="input-group"><label for="mapaParcelas">Nº de parcelas</label><input type="number" id="mapaParcelas" min="1" step="1" inputmode="numeric" placeholder="1"></div>
+                                    <div class="input-group"><label for="mapaPrimeiroVencimento">1º vencimento</label><input type="date" id="mapaPrimeiroVencimento"></div>
+                                    <div class="input-group"><label for="mapaIntervaloDias">Intervalo entre parcelas (dias)</label><input type="number" id="mapaIntervaloDias" min="1" step="1" inputmode="numeric" placeholder="30"></div>
+                                    <div class="input-group"><label for="mapaPrazoCorte">Prazo final para o corte</label><input type="date" id="mapaPrazoCorte"></div>
+                                    <div class="input-group"><label for="mapaValorEmpreiteiroM3">Empreiteiro neste mato (R$/m³)</label><input type="text" id="mapaValorEmpreiteiroM3" data-mascara="moeda" inputmode="decimal" placeholder="R$ 0,00"></div>
+                                </div>
+                                <div id="mapaParcelasPreview" class="mapa-parcelas" aria-live="polite"></div>
+                            </fieldset>
+
                             <div class="input-group mapa-contrato">
                                 <label for="mapaContrato">Contrato / documento</label>
                                 <input type="file" id="mapaContrato" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,image/*,application/pdf">
@@ -132,6 +158,7 @@
                                 <span>Enquanto isso, o mapa usa sua localizacao atual como base.</span>
                             </div>
                         </div>
+                        <div id="mapaLeaflet" class="mapa-leaflet" hidden aria-label="Mapa com o contorno dos matos"></div>
                         <div id="mapaDistanciaAtual" class="mapa-distance-summary" hidden></div>
                         <div class="mapa-preview-actions">
                             <button type="button" class="btn-secondary" onclick="window.abrirMapaAtual && window.abrirMapaAtual('maps')"><i class="fa-solid fa-map-location-dot"></i> Abrir Maps</button>
