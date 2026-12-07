@@ -101,6 +101,9 @@
                             </select>
                         </div>
                         <div class="input-group">
+                            <label style="display:flex; align-items:center; gap:8px; cursor:pointer;"><input type="checkbox" id="cliNfSobreFrete"> Cobrar a % da nota também sobre o frete (madeira + frete)</label>
+                        </div>
+                        <div class="input-group">
                             <label for="cliFormaPagamento">Forma de Pagamento</label>
                             <select id="cliFormaPagamento" onchange="window.atualizarCamposPagamentoCliente?.(this.value)">
                                 <option value="">Selecione...</option>

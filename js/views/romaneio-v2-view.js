@@ -222,6 +222,10 @@
                             <input type="number" id="v2-taxa-nf" class="input-v2" style="width: 90px; border-color: var(--warning);" value="9.3" step="0.1">
                         </div>
                         <div class="input-group-v2">
+                            <label for="v2-nf-sobre-frete" style="color: var(--warning);">% da nota sobre</label>
+                            <label style="display:flex; align-items:center; gap:6px; font-weight:600; cursor:pointer;"><input type="checkbox" id="v2-nf-sobre-frete"> madeira + frete</label>
+                        </div>
+                        <div class="input-group-v2">
                             <label style="color: var(--accent);">Ajuste Madeira (R\$)</label>
                             <input type="text" id="v2-adicional-madeira" class="input-v2" style="width: 130px;" value="0" placeholder="Ex: -50 ou 100">
                         </div>
