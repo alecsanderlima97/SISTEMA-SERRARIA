@@ -13,9 +13,20 @@ const alqueiresDo = m => { const f = FATOR_HA[m.areaUnidade]; return f && Number
 
 const st = { dados: null, matoId: '', erroProducao: '' };
 
+// Fluxo de custo: usa o mais recente entre a nuvem (configuracoes_sistema/custo_madeira) e este computador.
+async function lerCfgCusto() {
+    let local = {};
+    try { local = JSON.parse(localStorage.getItem('orquestra_custo_madeira_v1') || '{}'); } catch (_) { /* ok */ }
+    try {
+        const nuvem = await window.FS?.getDoc?.('configuracoes_sistema', 'custo_madeira');
+        if (nuvem?.valores && String(nuvem.atualizadoEm || '') > String(local.atualizadoEm || '')) return nuvem;
+    } catch (_) { /* sem acesso */ }
+    return local;
+}
+
 function cfgCusto() {
     try {
-        const v = JSON.parse(localStorage.getItem('orquestra_custo_madeira_v1') || '{}').valores || {};
+        const v = st.cfgBruta?.valores || {};
         const num = x => (typeof x === 'number' ? x : window.numeroBR ? window.numeroBR(x) : Number(String(x || '').replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.'))) || 0;
         return Object.fromEntries(['rendCavaco', 'rendPo', 'precoCavacoM3', 'precoPoM3', 'funcionarios', 'energia', 'outrosFixos', 'volumeToraMes'].map(k => [k, num(v[k])]));
     } catch (_) { return {}; }
@@ -28,6 +39,7 @@ async function carregar() {
     st.erroProducao = '';
     try { romaneios = await FS.getCollection('romaneios'); } catch (_) { st.erroProducao = 'Sem acesso aos romaneios: o preço de venda não pode ser calculado com este usuário. '; }
     try { relatorios = await FS.getCollection('patio_relatorios'); } catch (_) { st.erroProducao += 'Sem acesso ao Controle de Produção: a produção não pode ser calculada com este usuário.'; }
+    st.cfgBruta = await lerCfgCusto();
     return { entradas, relatorios, romaneios };
 }
 
