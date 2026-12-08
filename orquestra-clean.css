@@ -1993,3 +1993,33 @@ table.orq-colunas-redimensionaveis td > * { max-width: 100%; }
 .estqr-linha small { color: var(--text-muted, #94a3b8); }
 .estqr-video { width: 100%; max-height: 50vh; border-radius: 10px; background: #000; margin-top: 10px; }
 @media (max-width: 560px) { .estqr-linha { grid-template-columns: auto 70px 1fr; } .estqr-linha small { display: none; } }
+
+/* ===== Menos informação na tela: cards da frota, saída do estoque, movimentações ===== */
+.frota-card-operacao { padding: 14px !important; }
+.frota-card-operacao .frota-card-foto { height: 130px !important; margin-bottom: 10px !important; }
+.frc-topo { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.frc-setor { font-size: .68rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; letter-spacing: .4px; }
+.frc-status { display: inline-flex; align-items: center; gap: 5px; font-size: .7rem; font-weight: 700; color: var(--text-muted); }
+.frc-status > span { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.frc-titulo { margin: 0 0 4px !important; font-size: 1rem !important; font-weight: 800 !important; line-height: 1.25; }
+.frc-linha { font-size: .82rem; color: var(--text-muted); margin-bottom: 2px; overflow-wrap: anywhere; }
+.frc-linha b { color: var(--accent-color); font-weight: 800; }
+.frc-alerta { margin-top: 6px; font-size: .78rem; font-weight: 700; color: #d97706; }
+.frc-doc { margin-top: 6px; border: none; background: none; padding: 0; color: #3b82f6; font-size: .78rem; cursor: pointer; }
+.frc-acoes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 40px; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--panel-border); position: relative; }
+.frc-acoes > button, .frc-mais > summary { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 46px; padding: 4px 2px; border-radius: 8px; border: 1px solid var(--panel-border); background: rgba(127,127,127,.06); color: inherit; font-size: .7rem; font-weight: 700; cursor: pointer; white-space: nowrap; overflow: hidden; }
+.frc-acoes > button i { font-size: .95rem; }
+.frc-acoes > button:hover, .frc-mais > summary:hover { border-color: var(--accent-color); }
+.frc-acoes > button:focus-visible, .frc-mais > summary:focus-visible, .frc-menu button:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+.frc-mais { position: static; }
+.frc-mais > summary { list-style: none; height: 100%; padding: 0; }
+.frc-mais > summary::-webkit-details-marker { display: none; }
+.frc-menu { position: absolute; right: 0; bottom: calc(100% + 4px); z-index: 20; min-width: 190px; padding: 6px; border-radius: 10px; border: 1px solid var(--panel-border); background: var(--panel-bg, #fff); box-shadow: 0 10px 30px rgba(0,0,0,.25); display: grid; gap: 2px; }
+.frc-menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: none; border-radius: 6px; background: none; color: inherit; font-size: .84rem; text-align: left; cursor: pointer; }
+.frc-menu button:hover { background: rgba(127,127,127,.12); }
+.frc-menu button i { width: 16px; text-align: center; opacity: .75; }
+.frc-menu .frc-perigo { color: #dc2626; }
+body.orquestra-theme .frc-menu { background: #fffdf7; }
+
+.mov-detalhes > summary { cursor: pointer; font-size: .82rem; color: var(--text-muted); padding: 6px 0; }
+.mov-acao-ic { width: 34px; height: 34px; padding: 0 !important; display: inline-flex !important; align-items: center; justify-content: center; }
