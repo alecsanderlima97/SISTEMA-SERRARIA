@@ -15,14 +15,14 @@ test('soma custos reais e estimados do mato', () => {
     assert.equal(c.volume, 50);
     assert.equal(c.empreiteiro, 1500);
     assert.equal(c.empreiteiroEstimado, 1000);
-    assert.equal(c.fretePorCarga, 480);
-    assert.equal(c.frete, 960);
+    assert.equal(c.fretePorCarga, 240);
+    assert.equal(c.frete, 480);
     assert.equal(c.descarga, 250);
-    assert.equal(c.total, 120000 + 1500 + 1000 + 960 + 250);
+    assert.equal(c.total, 120000 + 1500 + 1000 + 480 + 250);
     assert.equal(c.saldoM3, 1950);
     assert.equal(c.pctExtraido, 2.5);
-    assert.equal(c.variavelM3, 74.2);
-    assert.equal(c.projecaoM3, 60 + 74.2);
+    assert.equal(c.variavelM3, 64.6);
+    assert.equal(c.projecaoM3, 60 + 64.6);
     assert.equal(c.pago, 40000);
     assert.equal(c.aPagar, 80000);
     assert.equal(c.vencidas, 1); // 10/11 vencida, 10/12 ainda nao

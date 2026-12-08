@@ -1,6 +1,6 @@
 // Fechamento do mato (Fase 3): producao, venda e lucro estimados por mato, com visao mensal.
 // So le dados (cargas, Controle de Producao, romaneios, Fluxo de custo). Nao grava nada.
-import { custoRealMato } from './mato-custo-core.mjs?v=1';
+import { custoRealMato } from './mato-custo-core.mjs?v=2';
 import { normMato, diasDeProducao, producaoPorMato, precoMedioVenda, fechamentoMato } from './mato-fechamento-core.mjs?v=1';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
