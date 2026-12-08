@@ -57,10 +57,10 @@ const AGENTES_ORQUESTRA = {
         curto: 'Estoque',
         icone: 'fa-boxes-stacked',
         secao: 'view-estoque',
-        status: 'preparado',
-        descricao: 'Vai registrar entradas, saidas, EPI, pecas e alertas de estoque baixo.',
-        palavras: ['estoque', 'entrada', 'saida', 'epi', 'peca', 'material'],
-        exemplos: ['Dar baixa em um EPI para o funcionario Rafael.']
+        status: 'executa',
+        descricao: 'Preenche a saida do estoque (item, quantidade, maquina ou funcionario do EPI) para voce conferir e salvar.',
+        palavras: ['estoque', 'saida', 'epi', 'peca', 'material', 'baixa', 'entregar', 'filtro', 'luva', 'bota', 'oleo'],
+        exemplos: ['Dar baixa em 2 filtros de oleo na pa carregadeira.', 'Entregar 1 luva para o Rafael.']
     },
     frota: {
         nome: 'Agente de Frota',
@@ -469,6 +469,10 @@ async function executarComandoAgenteOrquestra(comando) {
 
     if (agenteId === 'patio' && typeof window.executarComandoAgentePatio === 'function') {
         return window.executarComandoAgentePatio(comando);
+    }
+
+    if (agenteId === 'estoque' && typeof window.executarComandoVozEstoque === 'function') {
+        return window.executarComandoVozEstoque(comando);
     }
 
     if (agente.secao && typeof window.navegarPara === 'function') {
