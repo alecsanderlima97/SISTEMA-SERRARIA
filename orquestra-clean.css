@@ -1961,3 +1961,15 @@ table.orq-colunas-redimensionaveis td > * { max-width: 100%; }
 .rm-kpis .mf-negativo b, .rm-tabela .mf-neg, .rm-tabela .mf-neg b { color: #b91c1c !important; }
 .rm-tabela tfoot td { border-top: 2px solid #cbd5e1; background: #f8fafc; }
 .mapa-fechamento-atalho { display: flex; justify-content: flex-end; margin: 8px 0; }
+.mapa-custo-pag { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.mapa-btn-fin { min-height: 34px; padding: 0 10px; font-size: .82rem; }
+.mapa-fin-ok { color: #15803d; font-weight: 600; font-size: .82rem; }
+
+/* Painel: avisos dos matos */
+.dash-alertas-matos { margin-bottom: 20px; padding: 14px 16px; border-radius: 10px; border-left: 4px solid #d97706; }
+.dash-matos-topo { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dash-matos-topo .btn-secondary { min-height: 34px; padding: 0 12px; }
+.dash-alertas-matos ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: .9rem; }
+.dash-mato-vencido { color: #dc2626; }
+.dash-mato-alerta { color: #b45309; }
+.dash-alertas-matos small { color: var(--text-muted, #64748b); }

@@ -71,3 +71,34 @@ export function custoRealMato({ mato = {}, entradas = [], hoje = new Date() } = 
         faltando
     };
 }
+
+/** Numeros das parcelas pagas: marcadas no mato + pagas no Financeiro (lancamentos gerados pelo mato). */
+export function parcelasPagasMato(mato = {}, lancamentos = []) {
+    const pagas = new Set((Array.isArray(mato.parcelasPagas) ? mato.parcelasPagas : []).map(Number));
+    const lancadas = new Set();
+    lancamentos.forEach(l => {
+        if (l.origem !== 'MAPA_MATO_PARCELA' || String(l.matoId) !== String(mato.id)) return;
+        lancadas.add(Number(l.parcelaNumero));
+        if (l.pago) pagas.add(Number(l.parcelaNumero)); else pagas.delete(Number(l.parcelaNumero));
+    });
+    return { pagas: [...pagas].sort((a, b) => a - b), lancadas: [...lancadas].sort((a, b) => a - b) };
+}
+
+/** Avisos do mato: prazo de corte e parcelas vencidas / vencendo em ate `dias` dias. */
+export function avisosMato(mato = {}, hoje = new Date(), dias = 7) {
+    const avisos = [];
+    const finalizado = /FINALIZ|ENCERR|CONCLU/i.test(String(mato.status || ''));
+    if (mato.prazoCorte && !finalizado) {
+        const d = Math.ceil((new Date(`${mato.prazoCorte}T23:59:59`) - hoje) / 86400000);
+        if (d < 0) avisos.push({ tipo: 'vencido', texto: `Prazo de corte vencido há ${-d} dia(s)` });
+        else if (d <= 30) avisos.push({ tipo: 'alerta', texto: `Prazo de corte acaba em ${d} dia(s)` });
+    }
+    const c = custoRealMato({ mato, entradas: [], hoje });
+    const hojeISO = (hoje instanceof Date ? hoje : new Date(hoje)).toISOString().slice(0, 10);
+    const limite = new Date((hoje instanceof Date ? hoje : new Date(hoje)).getTime() + dias * 86400000).toISOString().slice(0, 10);
+    c.parcelas.filter(p => !p.paga).forEach(p => {
+        if (p.vencimento < hojeISO) avisos.push({ tipo: 'vencido', texto: `Parcela ${p.numero} vencida (${p.vencimento.split('-').reverse().join('/')}) · R$ ${p.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` });
+        else if (p.vencimento <= limite) avisos.push({ tipo: 'alerta', texto: `Parcela ${p.numero} vence ${p.vencimento.split('-').reverse().join('/')} · R$ ${p.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}` });
+    });
+    return avisos;
+}

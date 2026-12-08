@@ -35,3 +35,24 @@ test('sem dados nao inventa valores', () => {
     assert.equal(c.projecaoM3, null);
     assert.equal(c.faltando.length, 3);
 });
+
+import { parcelasPagasMato, avisosMato } from '../js/mato-custo-core.mjs';
+
+test('parcelas pagas vem do Financeiro quando lancadas', () => {
+    const m = { id: 'm1', parcelasPagas: [1, 2] };
+    const fin = [
+        { origem: 'MAPA_MATO_PARCELA', matoId: 'm1', parcelaNumero: 2, pago: false },
+        { origem: 'MAPA_MATO_PARCELA', matoId: 'm1', parcelaNumero: 3, pago: true },
+        { origem: 'OUTRO', matoId: 'm1', parcelaNumero: 1, pago: false }
+    ];
+    assert.deepEqual(parcelasPagasMato(m, fin), { pagas: [1, 3], lancadas: [2, 3] });
+});
+
+test('avisos de prazo e parcelas', () => {
+    const m = { prazoCorte: '2026-12-20', precoMato: 3000, parcelas: 3, primeiroVencimento: '2026-11-01', parcelasPagas: [] };
+    const a = avisosMato(m, new Date('2026-12-08T12:00:00Z'));
+    // prazo em 12 dias + parcelas 1 (01/11) e 2 (01/12) vencidas; a 3 (01/01) passa de 7 dias
+    assert.deepEqual(a.map(x => x.tipo), ['alerta', 'vencido', 'vencido']);
+    assert.match(a[1].texto, /Parcela 1 vencida/);
+    assert.equal(avisosMato({ ...m, status: 'FINALIZADO', parcelasPagas: [1, 2, 3] }, new Date('2026-12-08T12:00:00Z')).length, 0);
+});

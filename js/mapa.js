@@ -1,6 +1,6 @@
 import { db, collection, getDocs, addDoc, doc, updateDoc, deleteDoc } from './firebase-init.js';
 import { parcelasContrato, situacaoPrazoCorte } from './mato-geo-core.mjs?v=1';
-import { custoRealMato } from './mato-custo-core.mjs?v=2';
+import { custoRealMato, parcelasPagasMato } from './mato-custo-core.mjs?v=3';
 
 const MAPA_KEY = 'orquestra_mapa_matos';
 const MAPA_COLLECTION = 'mapa_matos';
@@ -9,6 +9,7 @@ const MAPA_STORE = 'contratos';
 
 let mapaMatos = [];
 let mapaEntradas = [];
+let mapaLancFin = []; // lancamentos do Financeiro gerados pelas parcelas dos matos
 let mapaEmpreiteiros = [];
 let mapaContratoTemp = null;
 let minhaLocalizacao = null;
@@ -455,6 +456,11 @@ async function carregarMapaMatos() {
         mapaEntradas = [];
         console.warn('Mapa: nao foi possivel carregar os indicadores das entradas.', error);
     }
+    try {
+        mapaLancFin = (await window.FS.getCollection('financeiro_lancamentos')).filter(l => l.origem === 'MAPA_MATO_PARCELA');
+    } catch (_) {
+        mapaLancFin = []; // sem acesso ao Financeiro: vale o que foi marcado no mato
+    }
     renderMapaMatos();
 }
 
@@ -554,14 +560,16 @@ function resumoContratoCard(item) {
 
 function blocoCustoReal(item) {
     const entradas = mapaEntradas.filter(e => entradaPertenceAoMato(e, item));
-    const c = custoRealMato({ mato: item, entradas });
+    const fin = parcelasPagasMato(item, mapaLancFin);
+    const lancadas = new Set(fin.lancadas);
+    const c = custoRealMato({ mato: { ...item, parcelasPagas: fin.pagas }, entradas });
     if (!c.cargas && !c.compra) return '';
     const id = escapeHtml(item.id);
     const linha = (rotulo, valor, extra = '') => `<tr><td>${rotulo}</td><td>${escapeHtml(formatarMoeda(valor))}</td><td>${c.volume > 0 ? escapeHtml(formatarMoeda(valor / c.volume)) + '/m³' : '-'}</td><td class="mapa-custo-obs">${extra}</td></tr>`;
     const parcelas = c.parcelas.length ? `<div class="mapa-parcelas">${c.parcelas.map(p => `
         <label class="mapa-parcela ${p.paga ? 'is-paga' : p.vencida ? 'is-vencida' : ''}">
-            <input type="checkbox" ${p.paga ? 'checked' : ''} onchange="window.marcarParcelaMato('${id}', ${p.numero}, this.checked)">
-            ${p.numero}ª · ${escapeHtml(new Date(p.vencimento + 'T12:00:00').toLocaleDateString('pt-BR'))} · ${escapeHtml(formatarMoeda(p.valor))}${p.paga ? ' · paga' : p.vencida ? ' · vencida' : ''}
+            <input type="checkbox" ${p.paga ? 'checked' : ''} ${lancadas.has(p.numero) ? 'disabled title="Lançada no Financeiro: dê baixa por lá"' : ''} onchange="window.marcarParcelaMato('${id}', ${p.numero}, this.checked)">
+            ${p.numero}ª · ${escapeHtml(new Date(p.vencimento + 'T12:00:00').toLocaleDateString('pt-BR'))} · ${escapeHtml(formatarMoeda(p.valor))}${p.paga ? ' · paga' : p.vencida ? ' · vencida' : ''}${lancadas.has(p.numero) ? ' · no Financeiro' : ''}
         </label>`).join('')}</div>` : '';
     return `
         <details class="mapa-custo-real" ${custoAberto.has(item.id) ? 'open' : ''} ontoggle="window.lembrarCustoMato('${id}', this.open)">
@@ -582,9 +590,64 @@ function blocoCustoReal(item) {
                 <tfoot><tr><td>Total</td><td>${escapeHtml(formatarMoeda(c.total))}</td><td>${c.custoM3Atual === null ? '-' : escapeHtml(formatarMoeda(c.custoM3Atual)) + '/m³'}</td><td></td></tr></tfoot>
             </table>
             <p class="mapa-custo-nota">A compra pesa mais no começo: o custo/m³ cai conforme o mato é extraído. A projeção dilui a compra no volume estimado${c.volumeEstimado ? ` (${formatarNumero(c.volumeEstimado)} m³)` : ''}.</p>
-            ${c.parcelas.length ? `<div class="mapa-custo-pag"><strong>Pagamento do mato:</strong> pago ${escapeHtml(formatarMoeda(c.pago))} · falta ${escapeHtml(formatarMoeda(c.aPagar))}</div>${parcelas}` : ''}
+            ${c.parcelas.length ? `<div class="mapa-custo-pag"><strong>Pagamento do mato:</strong> pago ${escapeHtml(formatarMoeda(c.pago))} · falta ${escapeHtml(formatarMoeda(c.aPagar))}
+                ${lancadas.size < c.parcelas.length ? `<button type="button" class="btn-secondary mapa-btn-fin" onclick="window.lancarParcelasMatoFinanceiro('${id}')"><i class="fa-solid fa-file-invoice-dollar"></i> Lançar ${lancadas.size ? 'parcelas restantes' : 'parcelas'} no Financeiro</button>` : '<span class="mapa-fin-ok"><i class="fa-solid fa-check"></i> Parcelas no Financeiro (baixa por lá)</span>'}</div>${parcelas}` : ''}
             ${c.faltando.length ? `<p class="mapa-custo-falta"><i class="fa-solid fa-circle-info"></i> Falta informar: ${escapeHtml(c.faltando.join(', '))}.</p>` : ''}
         </details>`;
+}
+
+async function lancarParcelasMatoFinanceiro(id) {
+    const item = mapaMatos.find(m => m.id === id);
+    if (!item || !window.FS?.setDoc) return;
+    const fin = parcelasPagasMato(item, mapaLancFin);
+    const lancadas = new Set(fin.lancadas);
+    const parcelas = parcelasContrato({ valor: item.precoMato, parcelas: item.parcelas || 1, primeiroVencimento: item.primeiroVencimento, intervaloDias: item.intervaloDias || 30 })
+        .filter(p => !lancadas.has(p.numero));
+    if (!parcelas.length) return;
+    const total = parcelas.reduce((s, p) => s + p.valor, 0);
+    if (!confirm(`Lançar ${parcelas.length} parcela(s) da compra do mato "${item.nome}" no Financeiro (Boletos avulsos), total ${formatarMoeda(total)}?\n\nParcelas já marcadas como pagas no mato entram como pagas.`)) return;
+    const jaPagas = new Set((item.parcelasPagas || []).map(Number));
+    const agora = new Date().toISOString();
+    const authUser = window.auth?.currentUser || {};
+    const appUser = window.App?.userData || {};
+    const usuario = { nome: appUser.nome || appUser.displayName || authUser.displayName || authUser.email || '', email: appUser.email || authUser.email || '' };
+    const novos = parcelas.map(p => ({
+        id: `fin_mato_${String(item.id).replace(/[^A-Za-z0-9_-]/g, '')}_p${p.numero}`,
+        aba: 'boletos',
+        tipo: 'PARCELA',
+        descricao: `COMPRA DE MATO - ${String(item.nome || '').toUpperCase()} - PARCELA ${p.numero}/${item.parcelas || 1}`,
+        fornecedor: String(item.proprietario || '').toUpperCase(),
+        vencimento: p.vencimento,
+        valor: p.valor,
+        observacao: `Gerado pelo Mapa (contrato do mato). Forma de pagamento: ${item.formaPagamento || '-'}`,
+        pago: jaPagas.has(p.numero),
+        pagoEm: jaPagas.has(p.numero) ? agora.slice(0, 10) : null,
+        documento: null,
+        comprovante: null,
+        origem: 'MAPA_MATO_PARCELA',
+        matoId: item.id,
+        parcelaNumero: p.numero,
+        criadoEm: agora,
+        atualizadoEm: agora,
+        criadoPorNome: usuario.nome,
+        criadoPorEmail: usuario.email
+    }));
+    try {
+        for (const l of novos) await window.FS.setDoc('financeiro_lancamentos', l.id, l);
+    } catch (error) {
+        console.warn('Parcelas do mato nao lancadas no Financeiro:', error);
+        alert('Não foi possível lançar no Financeiro. Verifique se seu usuário tem permissão de edição no Financeiro.');
+        return;
+    }
+    try {
+        const local = JSON.parse(localStorage.getItem('orquestra_financeiro_lancamentos') || '[]');
+        novos.forEach(l => { const i = local.findIndex(x => x.id === l.id); if (i >= 0) local[i] = l; else local.push(l); });
+        localStorage.setItem('orquestra_financeiro_lancamentos', JSON.stringify(local));
+    } catch (_) { /* ok */ }
+    mapaLancFin = [...mapaLancFin.filter(l => !novos.some(n => n.id === l.id)), ...novos];
+    if (typeof window.renderFinanceiro === 'function') window.renderFinanceiro();
+    renderMapaMatos();
+    alert(`${novos.length} parcela(s) lançada(s) no Financeiro. A baixa de pagamento agora é feita por lá.`);
 }
 
 async function marcarParcelaMato(id, numero, paga) {
@@ -823,6 +886,8 @@ function bindMapa() {
 
 window.renderMapaMatos = renderMapaMatos;
 window.marcarParcelaMato = marcarParcelaMato;
+window.lancarParcelasMatoFinanceiro = lancarParcelasMatoFinanceiro;
+window.obterLancamentosFinMatos = () => mapaLancFin;
 window.lembrarCustoMato = (id, aberto) => { if (aberto) custoAberto.add(id); else custoAberto.delete(id); };
 window.obterMapaMatos = () => mapaMatos;
 window.obterMapaEmpreiteiros = () => mapaEmpreiteiros;
