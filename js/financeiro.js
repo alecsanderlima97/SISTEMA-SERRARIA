@@ -546,7 +546,9 @@ function obterAssinaturasDocumentoFinanceiro(doc = {}) {
     if (localUrl) assinaturas.push(`url:${localUrl}`);
     if (nome && tamanho > 0) assinaturas.push(`name-size:${nome}|${tamanho}`);
     if (nomeLimpo && tamanho > 0) assinaturas.push(`name-clean-size:${nomeLimpo}|${tamanho}`);
-    if (nome) assinaturas.push(`name:${nome}`);
+    // so o nome (sem tamanho) nao identifica um arquivo: contas mensais vem sempre com o mesmo nome
+    // (ex.: Fatura_Sabesp.pdf). Usa o nome sozinho apenas quando o tamanho e desconhecido.
+    if (nome && !(tamanho > 0) && !hash) assinaturas.push(`name:${nome}`);
 
     return assinaturas;
 }
@@ -588,6 +590,15 @@ function buscarDocumentoDuplicadoFinanceiro(anexo, ignorarRegistroId = '') {
     for (const item of obterLancamentosFinanceiros()) {
         if (ignorarRegistroId && item.id === ignorarRegistroId) continue;
         for (const doc of obterDocumentosIndexadosFinanceiro(item)) {
+            // os dois arquivos tem hash: so e duplicado se o conteudo for identico
+            const hashNovo = anexo.hashArquivo || anexo.sha256 || '';
+            const hashDoc = doc.hashArquivo || doc.sha256 || '';
+            if (hashNovo && hashDoc) {
+                if (normalizarAssinaturaFinanceira(hashNovo) === normalizarAssinaturaFinanceira(hashDoc)) {
+                    return { item, documento: doc, assinatura: `hash:${hashNovo}` };
+                }
+                continue;
+            }
             const docAssinaturas = obterAssinaturasDocumentoFinanceiro(doc);
             const assinaturaComum = docAssinaturas.find(chave => assinaturas.has(chave));
             if (assinaturaComum) {
@@ -2476,7 +2487,7 @@ window.importarPastaFinanceira = async function(files, opcoes = {}) {
                 hashArquivo,
                 dados: await lerArquivoComoDataUrl(file)
             };
-            const assinaturasArquivo = obterAssinaturasDocumentoFinanceiro(anexo);
+            const assinaturasArquivo = hashArquivo ? [`hash:${normalizarAssinaturaFinanceira(hashArquivo)}`] : obterAssinaturasDocumentoFinanceiro(anexo);
             if (assinaturasArquivo.some(chave => assinaturasDoLote.has(chave))) {
                 duplicados.push({ nome: file.name, duplicado: null });
                 continue;
@@ -2543,7 +2554,12 @@ window.importarPastaFinanceira = async function(files, opcoes = {}) {
         ].filter(Boolean).join('\n');
         alert(msg || 'Nenhum documento novo foi importado.');
     }
-    return { importados: importados.length, duplicados: duplicados.length, ids: importados.map(item => item.id) };
+    return {
+        importados: importados.length,
+        duplicados: duplicados.length,
+        ids: importados.map(item => item.id),
+        duplicadosDetalhe: duplicados.map(d => ({ nome: d.nome, item: d.duplicado?.item ? { id: d.duplicado.item.id, descricao: d.duplicado.item.descricao, aba: d.duplicado.item.aba, vencimento: d.duplicado.item.vencimento, valor: d.duplicado.item.valor, pago: d.duplicado.item.pago } : null }))
+    };
 };
 
 function obterEstadoSigeWinFinanceiro() {
@@ -4131,9 +4147,17 @@ window.importarMensagemOutlookFinanceiro = async function(mensagem) {
         alert('Documentos lançados, mas o e-mail não foi marcado de roxo: clique em "Conectar Outlook" de novo em Configurações para liberar essa permissão.');
         return resultado;
     }
+    const onde = (resultado.duplicadosDetalhe || []).filter(d => d.item).map(d => {
+        const it = d.item;
+        const aba = FINANCEIRO_ABAS[it.aba]?.titulo || it.aba || 'Financeiro';
+        const venc = it.vencimento ? ` · venc. ${String(it.vencimento).split('-').reverse().join('/')}` : '';
+        return `• ${d.nome}: já está em "${aba}" como ${it.descricao || 'documento'}${venc}${it.pago ? ' (pago)' : ''}`;
+    });
     alert(resultado.importados
-        ? `${resultado.importados} documento(s) lançado(s) no Financeiro, na caixa de conferência.`
-        : (resultado.duplicados ? 'Esses documentos já estão no Financeiro.' : 'Nenhum boleto, nota ou comprovante encontrado neste e-mail.'));
+        ? `${resultado.importados} documento(s) lançado(s) no Financeiro, na caixa de conferência.${onde.length ? `\n\nJá existiam (arquivo idêntico):\n${onde.join('\n')}` : ''}`
+        : (resultado.duplicados
+            ? `Esses documentos já estão no Financeiro (arquivo idêntico):\n${onde.join('\n') || 'mesmo arquivo já importado.'}`
+            : 'Nenhum boleto, nota ou comprovante encontrado neste e-mail.'));
     return resultado;
 };
 
