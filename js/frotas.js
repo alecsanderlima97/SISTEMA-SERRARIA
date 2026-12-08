@@ -871,72 +871,38 @@ function renderizarFrota() {
                 </div>`;
 
         return `
-            <div class="glass-panel frota-card-operacao" data-frota-codigo="${codigo}" style="padding: 20px; border-radius: 16px; display: flex; flex-direction: column; justify-content: space-between; border: 1px solid var(--panel-border); transition: transform 0.2s, box-shadow 0.2s;" onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
+            <div class="glass-panel frota-card-operacao" data-frota-codigo="${codigo}" style="padding: 20px; border-radius: 16px; display: flex; flex-direction: column; justify-content: space-between; border: 1px solid var(--panel-border);">
                 <div>
                     ${fotoHtml}
                     ${avisoProblemaHtml}
-                    <!-- Header Card -->
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
-                        <div style="width: 42px; height: 42px; border-radius: 12px; background: rgba(255,255,255,0.05); display: flex; align-items: center; justify-content: center; font-size: 1.3rem; color: var(--accent-color);">
-                            ${iconHtml}
-                        </div>
-                        <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px;">
-                            <span style="font-size: 0.72rem; font-weight: 800; padding: 4px 10px; border-radius: 20px; letter-spacing: 0.5px; ${badgeColor}">${v.grupo}</span>
-                            <span title="${statusInfo.label}" style="display:inline-flex; align-items:center; gap:6px; font-size:0.7rem; color:var(--text-muted); font-weight:800;">
-                                <span style="width:10px; height:10px; border-radius:50%; background:${statusInfo.color}; box-shadow:0 0 8px ${statusInfo.color}; display:inline-block;"></span>${statusInfo.label}
-                            </span>
-                        </div>
+                    <!-- Dados (so o essencial; o resto aparece so quando preenchido) -->
+                    <div class="frc-topo">
+                        <span class="frc-setor" style="${badgeColor}">${v.grupo}</span>
+                        <span class="frc-status" title="${statusInfo.label}"><span style="background:${statusInfo.color};"></span>${statusInfo.label}</span>
                     </div>
-
-                    <!-- Dados Principal -->
-                    <h3 class="frota-card-titulo" style="margin: 0 0 10px 0; font-size: 1.05rem; font-weight: 900; letter-spacing: 0.3px; color: white;">${v.modelo}</h3>
-                    <div class="frota-card-info" style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.5; margin-bottom: 15px;">
-                        <span>CÓDIGO: <strong style="color: var(--accent-color);">${codigo}</strong></span><br>
-                        <span>PLACA / PREFIXO: <strong style="color: white;">${v.placa}</strong></span><br>
-                        <span>MOTORISTA: <strong style="color: white;">${v.motorista || 'NAO INFORMADO'}</strong></span><br>
-                        <span>MEDIDAS: <strong style="color: white;">${medidasTexto}</strong></span><br>
-                        <span>ANO FABRICAÇÃO: <strong style="color: white;">${v.ano || '-'}</strong></span><br>
-                        <span>RELATOS PENDENTES: <strong style="color: ${relatosPendentes ? '#f59e0b' : '#22c55e'};">${relatosPendentes}</strong></span><br>
-                        <span class="frota-card-documento" style="display: flex; align-items: center; gap: 8px; margin-top: 6px;">DOCUMENTO: ${docLinkHtml}</span>
-                    </div>
+                    <h3 class="frota-card-titulo frc-titulo">${v.modelo}</h3>
+                    <div class="frc-linha"><b>${codigo}</b>${v.placa && !/^s\/?\s*placa$/i.test(v.placa) ? ` · ${v.placa}` : ''}${v.ano ? ` · ${v.ano}` : ''}</div>
+                    ${v.motorista ? `<div class="frc-linha">${v.motorista}</div>` : ''}
+                    ${relatosPendentes ? `<div class="frc-alerta"><i class="fa-solid fa-triangle-exclamation"></i> ${relatosPendentes} relato(s) pendente(s)</div>` : ''}
+                    ${v.documento ? `<button type="button" class="frc-doc" onclick="window.visualizarDocumento('${v.id}')"><i class="fa-solid fa-file-pdf"></i> Documento</button>` : ''}
                 </div>
-
-                <!-- Ações Rápidas de Frota -->
-                <div class="frota-card-footer" style="border-top: 1px solid rgba(255,255,255,0.05); padding-top: 12px; display: flex; justify-content: space-between; align-items: center;">
-                    <div class="frota-card-actions" style="display: flex; gap: 8px;">
-                        <button onclick="window.abrirModalAbastecimento('${v.id}', 'DIESEL')" class="btn-icon" style="color:#ef4444; font-size:1.1rem; padding: 4px;" title="Lançar Diesel">
-                            <i class="fa-solid fa-gas-pump"></i>
-                        </button>
-                        <button onclick="window.abrirModalAbastecimento('${v.id}', 'LUBRIFICANTE')" class="btn-icon" style="color:#60a5fa; font-size:1.1rem; padding: 4px;" title="Lançar Lubrificante">
-                            <i class="fa-solid fa-oil-can"></i>
-                        </button>
-                        <button onclick="window.abrirModalManutencao('${v.id}')" class="btn-icon" style="color:#3b82f6; font-size:1.1rem; padding: 4px;" title="Registrar Manutenção Preventiva / Corretiva">
-                            <i class="fa-solid fa-screwdriver-wrench"></i>
-                        </button>
-                        <button onclick="window.imprimirQrFrota('${v.id}')" class="btn-icon" style="color:#22c55e; font-size:1.1rem; padding: 4px;" title="Imprimir QR Code">
-                            <i class="fa-solid fa-qrcode"></i>
-                        </button>
-                        <button onclick="window.registrarRelatoFrota('${v.id}')" class="btn-icon" style="color:#f59e0b; font-size:1.1rem; padding: 4px;" title="Relatar Problema">
-                            <i class="fa-solid fa-comment-medical"></i>
-                        </button>
-                        <button onclick="window.imprimirRelatorioGeralFrota('${v.id}')" class="btn-icon" style="color:#a78bfa; font-size:1.1rem; padding: 4px;" title="Relatorio Geral da Maquina">
-                            <i class="fa-solid fa-file-lines"></i>
-                        </button>
-                        <button onclick="window.baixarPdfRelatorioGeralFrota('${v.id}')" class="btn-icon" style="color:#16a34a; font-size:1.1rem; padding: 4px;" title="Baixar PDF do Relatorio">
-                            <i class="fa-solid fa-file-pdf"></i>
-                        </button>
-                        <button onclick="window.enviarWhatsappRelatorioGeralFrota('${v.id}')" class="btn-icon" style="color:#22c55e; font-size:1.1rem; padding: 4px;" title="Enviar Relatorio no WhatsApp">
-                            <i class="fa-brands fa-whatsapp"></i>
-                        </button>
-                    </div>
-                    <div class="frota-card-admin-actions" style="display: flex; gap: 8px;">
-                        <button onclick="window.editarVeiculo('${v.id}')" class="btn-icon" style="color:var(--accent); font-size:1.1rem; padding: 4px;" title="Editar Dados do Veículo">
-                            <i class="fa-solid fa-pen-to-square"></i>
-                        </button>
-                        <button onclick="window.excluirVeiculo('${v.id}')" class="btn-icon" style="color:var(--danger-color); font-size:1.1rem; padding: 4px;" title="Excluir Registro permanentemente">
-                            <i class="fa-solid fa-trash-can"></i>
-                        </button>
-                    </div>
+                <!-- Ações: 3 principais + menu -->
+                <div class="frc-acoes">
+                    <button type="button" onclick="window.abrirModalAbastecimento('${v.id}', 'DIESEL')" title="Lançar diesel"><i class="fa-solid fa-gas-pump"></i> Diesel</button>
+                    <button type="button" onclick="window.abrirModalAbastecimento('${v.id}', 'LUBRIFICANTE')" title="Lançar lubrificante"><i class="fa-solid fa-oil-can"></i> Óleo</button>
+                    <button type="button" onclick="window.abrirModalManutencao('${v.id}')" title="Registrar manutenção"><i class="fa-solid fa-screwdriver-wrench"></i> Manut.</button>
+                    <details class="frc-mais">
+                        <summary title="Mais opções" aria-label="Mais opções"><i class="fa-solid fa-ellipsis"></i></summary>
+                        <div class="frc-menu">
+                            <button type="button" onclick="window.registrarRelatoFrota('${v.id}')"><i class="fa-solid fa-comment-medical"></i> Relatar problema</button>
+                            <button type="button" onclick="window.imprimirRelatorioGeralFrota('${v.id}')"><i class="fa-solid fa-file-lines"></i> Relatório</button>
+                            <button type="button" onclick="window.baixarPdfRelatorioGeralFrota('${v.id}')"><i class="fa-solid fa-file-pdf"></i> Baixar PDF</button>
+                            <button type="button" onclick="window.enviarWhatsappRelatorioGeralFrota('${v.id}')"><i class="fa-brands fa-whatsapp"></i> Enviar no WhatsApp</button>
+                            <button type="button" onclick="window.imprimirQrFrota('${v.id}')"><i class="fa-solid fa-qrcode"></i> Etiqueta QR</button>
+                            <button type="button" onclick="window.editarVeiculo('${v.id}')"><i class="fa-solid fa-pen-to-square"></i> Editar</button>
+                            <button type="button" class="frc-perigo" onclick="window.excluirVeiculo('${v.id}')"><i class="fa-solid fa-trash-can"></i> Excluir</button>
+                        </div>
+                    </details>
                 </div>
             </div>
         `;
@@ -1977,3 +1943,10 @@ window.imprimirManutencao = function(id, veiculoId) {
     `);
     win.document.close();
 };
+
+// Fecha o menu "..." dos cards ao clicar fora ou escolher uma opcao.
+document.addEventListener('click', e => {
+    document.querySelectorAll('details.frc-mais[open]').forEach(d => {
+        if (!d.contains(e.target) || e.target.closest('.frc-menu button')) d.removeAttribute('open');
+    });
+});

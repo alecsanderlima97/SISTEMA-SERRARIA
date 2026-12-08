@@ -1798,8 +1798,8 @@ window.renderizarMovimentacoesEstoque = function() {
                 </td>
                 <td style="padding: 10px 8px; text-align: center; vertical-align: middle;">
                     <div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap;">
-                        <button type="button" class="btn-action-card" onclick="window.excluirMovimentacaoEstoque('${mov.id}')" title="Estornar lancamento" style="padding: 6px 10px; color: #f87171;"><i class="fa-solid fa-rotate-left"></i> Estornar</button>
-                        <button type="button" class="btn-action-card" onclick="window.apagarMovimentacaoEstoque('${mov.id}')" title="Excluir lancamento com senha" style="padding: 6px 10px; color: #fb7185;"><i class="fa-solid fa-trash-can"></i> Excluir</button>
+                        <button type="button" class="btn-action-card mov-acao-ic" onclick="window.excluirMovimentacaoEstoque('${mov.id}')" title="Estornar (desfaz o saldo)" aria-label="Estornar" style="color: #f87171;"><i class="fa-solid fa-rotate-left"></i></button>
+                        <button type="button" class="btn-action-card mov-acao-ic" onclick="window.apagarMovimentacaoEstoque('${mov.id}')" title="Excluir só o registro (com senha)" aria-label="Excluir" style="color: #fb7185;"><i class="fa-solid fa-trash-can"></i></button>
                     </div>
                 </td>
             </tr>

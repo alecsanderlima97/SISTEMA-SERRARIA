@@ -22,12 +22,29 @@
                         <option value="">-- SELECIONE O ITEM --</option>
                     </select>
                 </div>
+                <div style="grid-column: span 2; margin-bottom: 0;">
+                    <label for="movQtd" style="font-size: 0.8rem; margin-bottom: 4px; display: block; color: #ccc;">Quantidade *</label>
+                    <input type="number" id="movQtd" step="0.01" min="0.01" placeholder="Ex: 1" required style="width: 100%; border-radius: 6px; border: 1px solid var(--panel-border); background: rgba(255,255,255,0.05); color: white; padding: 8px 10px; font-size: 0.85rem;">
+                </div>
+                <div style="margin-bottom: 0;">
+                    <label for="movData" style="font-size: 0.8rem; margin-bottom: 4px; display: block; color: #ccc;">Data</label>
+                    <input type="date" id="movData" style="width: 100%; border-radius: 6px; border: 1px solid var(--panel-border); background: rgba(255,255,255,0.05); color: white; padding: 8px 10px; font-size: 0.85rem;">
+                </div>
+                <div id="containerMovFrota" style="grid-column: span 3; display: none; margin-bottom: 0;">
+                    <label for="movFrotaId" style="font-size: 0.8rem; margin-bottom: 4px; display: block; color: #ccc;"><i class="fa-solid fa-truck-pickup"></i> Veículo / Máquina (se consumo de frota)</label>
+                    <select id="movFrotaId" onchange="window.onChangeMovFrota()" style="width: 100%; border-radius: 6px; border: 1px solid var(--panel-border); background: #1e293b; color: white; padding: 8px 10px; font-size: 0.85rem;">
+                        <option value="">-- NENHUM / NÃO SE APLICA --</option>
+                    </select>
+                </div>
                 <div style="grid-column: span 3; margin-bottom: 0;">
                     <label for="movFuncionarioId" style="font-size: 0.8rem; margin-bottom: 4px; display: block; color: #86efac;"><i class="fa-solid fa-id-card-clip"></i> Funcionário vinculado ao EPI / retirada</label>
                     <select id="movFuncionarioId" onchange="window.onChangeMovFuncionario?.()" style="width: 100%; border-radius: 6px; border: 1px solid rgba(34,197,94,0.35); background: rgba(34,197,94,0.07); color: white; padding: 8px 10px; font-size: 0.85rem;">
                         <option value="">-- SELECIONE SE FOR ENTREGA PARA FUNCIONÁRIO --</option>
                     </select>
                 </div>
+                <details class="mov-detalhes" style="grid-column: span 3;">
+                    <summary>Mais detalhes (opcional): responsável, setor, valor, observação</summary>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 10px;">
                 <div style="grid-column: span 3; margin-bottom: 0;">
                     <label for="movRetiradoPor" style="font-size: 0.8rem; margin-bottom: 4px; display: block; color: #a78bfa;"><i class="fa-solid fa-user"></i> Retirado por / Responsável</label>
                     <input type="text" id="movRetiradoPor" class="text-uppercase-input" placeholder="Ex: JOÃO DA SILVA" style="width: 100%; border-radius: 6px; border: 1px solid rgba(167,139,250,0.4); background: rgba(167,139,250,0.05); color: white; padding: 8px 10px; font-size: 0.85rem;">
@@ -43,28 +60,16 @@
                     </div>
                     <input type="text" id="movDestino" class="text-uppercase-input" placeholder="Ou digite manualmente..." style="width: 100%; border-radius: 6px; border: 1px solid var(--panel-border); background: rgba(255,255,255,0.05); color: white; padding: 8px 10px; font-size: 0.85rem;">
                 </div>
-                <div style="margin-bottom: 0;">
-                    <label for="movData" style="font-size: 0.8rem; margin-bottom: 4px; display: block; color: #ccc;">Data</label>
-                    <input type="date" id="movData" style="width: 100%; border-radius: 6px; border: 1px solid var(--panel-border); background: rgba(255,255,255,0.05); color: white; padding: 8px 10px; font-size: 0.85rem;">
-                </div>
-                <div style="margin-bottom: 0;">
-                    <label for="movQtd" style="font-size: 0.8rem; margin-bottom: 4px; display: block; color: #ccc;">Quantidade *</label>
-                    <input type="number" id="movQtd" step="0.01" min="0.01" placeholder="Ex: 1" required style="width: 100%; border-radius: 6px; border: 1px solid var(--panel-border); background: rgba(255,255,255,0.05); color: white; padding: 8px 10px; font-size: 0.85rem;">
-                </div>
-                <div style="margin-bottom: 0;">
+                <div style="grid-column: span 3; margin-bottom: 0;">
                     <label for="movUnitario" style="font-size: 0.8rem; margin-bottom: 4px; display: block; color: #ccc;">Valor Unit. (R\$) opcional</label>
                     <input type="text" id="movUnitario" placeholder="R\$ 0,00" oninput="window.formatCurrencyInput(event)" style="width: 100%; border-radius: 6px; border: 1px solid var(--panel-border); background: rgba(255,255,255,0.05); color: white; padding: 8px 10px; font-size: 0.85rem;">
-                </div>
-                <div id="containerMovFrota" style="grid-column: span 3; display: none; margin-bottom: 0;">
-                    <label for="movFrotaId" style="font-size: 0.8rem; margin-bottom: 4px; display: block; color: #ccc;"><i class="fa-solid fa-truck-pickup"></i> Veículo / Máquina (se consumo de frota)</label>
-                    <select id="movFrotaId" onchange="window.onChangeMovFrota()" style="width: 100%; border-radius: 6px; border: 1px solid var(--panel-border); background: #1e293b; color: white; padding: 8px 10px; font-size: 0.85rem;">
-                        <option value="">-- NENHUM / NÃO SE APLICA --</option>
-                    </select>
                 </div>
                 <div style="grid-column: span 3; margin-bottom: 0;">
                     <label for="movObs" style="font-size: 0.8rem; margin-bottom: 4px; display: block; color: #ccc;">Observação</label>
                     <input type="text" id="movObs" class="text-uppercase-input" placeholder="Ex: CORREIA A27 SUBSTITUÍDA NA SERRA PRINCIPAL..." style="width: 100%; border-radius: 6px; border: 1px solid var(--panel-border); background: rgba(255,255,255,0.05); color: white; padding: 8px 10px; font-size: 0.85rem;">
                 </div>
+                    </div>
+                </details>
                 <div style="grid-column: span 3; display: flex; justify-content: flex-end; gap: 10px; margin-top: 5px;">
                     <button type="button" class="btn-secondary" onclick="window.fecharModalNovaMovimentacao()" style="padding: 8px 16px; border-radius: 6px; font-size: 0.9rem;">Cancelar</button>
                     <button type="submit" class="btn-primary" style="padding: 8px 20px; border-radius: 6px; font-size: 0.9rem; display: flex; align-items: center; gap: 8px;"><i class="fa-solid fa-check"></i> Confirmar Lançamento</button>
