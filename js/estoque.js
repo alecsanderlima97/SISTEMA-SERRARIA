@@ -684,13 +684,13 @@ function renderizarEstoque() {
             ? Number(item.quantidade || 0)
             : quantidadeGaloes * litrosPorGalao;
         const quantidadeHtml = item.categoria === 'LUBRIFICANTES'
-            ? `${quantidadeGaloes.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} galão(ões)<small style="display:block; margin-top:3px; color:var(--text-muted); font-weight:500;">${litrosPorGalao.toLocaleString('pt-BR')} L cada · Total ${totalLitrosLubrificante.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} L</small>`
+            ? `${quantidadeGaloes.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} ${item.unidadeEmbalagem === 'balde' ? 'balde(s)' : 'galão(ões)'}<small style="display:block; margin-top:3px; color:var(--text-muted); font-weight:500;">${litrosPorGalao.toLocaleString('pt-BR')} L cada · Total ${totalLitrosLubrificante.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} L</small>`
             : `${item.quantidade.toFixed(1)} ${unidade}`;
         
         return `
             <tr style="border-bottom: 1px solid var(--panel-border); transition: background 0.15s;" onmouseover="this.style.background='rgba(255,255,255,0.02)'" onmouseout="this.style.background='none'">
                 <td style="padding: 12px 8px; text-align: center; vertical-align: middle;"><span style="font-size: 0.72rem; font-weight: bold; background: rgba(255,255,255,0.06); padding: 4px 8px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); color: var(--accent-color); white-space: nowrap;">${item.categoria}</span></td>
-                <td style="padding: 12px 10px; font-weight: 700; color: white; text-align: center; vertical-align: middle; line-height: 1.25;">${item.nome}</td>
+                <td style="padding: 12px 10px; font-weight: 700; color: white; text-align: center; vertical-align: middle; line-height: 1.25;"><div class="est-nome-cel">${item.foto ? `<img class="est-foto" src="${item.foto}" alt="" loading="lazy">` : ''}<span>${item.nome}${item.especificacao ? `<small class="est-espec">${item.especificacao}</small>` : ''}</span></div></td>
                 <td style="padding: 12px 8px; text-align: center; vertical-align: middle;">${statusBadge}</td>
                 <td style="padding: 12px 8px; text-align: center; vertical-align: middle; font-weight: bold; color: white;">
                     ${quantidadeHtml}
@@ -1860,3 +1860,5 @@ window.abrirBaixaEstoque = async function({ itemId, quantidade, frotaId, funcion
     if (observacao) { const o = document.getElementById('movObs'); if (o) o.value = observacao.toUpperCase().slice(0, 200); }
     document.getElementById(quantidade > 0 ? 'movObs' : 'movQtd')?.focus();
 };
+
+window.recarregarTelaEstoque = () => agendarRenderEstoque(0);

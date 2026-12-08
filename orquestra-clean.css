@@ -2023,3 +2023,17 @@ body.orquestra-theme .frc-menu { background: #fffdf7; }
 
 .mov-detalhes > summary { cursor: pointer; font-size: .82rem; color: var(--text-muted); padding: 6px 0; }
 .mov-acao-ic { width: 34px; height: 34px; padding: 0 !important; display: inline-flex !important; align-items: center; justify-content: center; }
+
+/* ===== Foto do item no estoque e levantamento ===== */
+.est-nome-cel { display: flex; align-items: center; gap: 10px; justify-content: flex-start; text-align: left; }
+.est-foto { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; border: 1px solid var(--panel-border); flex: 0 0 44px; background: #fff; }
+.est-espec { display: block; font-size: .72rem; font-weight: 500; color: var(--text-muted); margin-top: 2px; }
+.inv-box { width: min(820px, 100%); }
+.inv-lista { display: grid; gap: 8px; max-height: 60vh; overflow: auto; }
+.inv-linha { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: start; padding: 8px; border: 1px solid var(--panel-border); border-radius: 10px; }
+.inv-linha img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; background: #fff; }
+.inv-info { display: grid; gap: 3px; min-width: 0; font-size: .86rem; }
+.inv-info small { color: var(--text-muted); font-size: .76rem; }
+.inv-info .inv-nota { color: #b45309; }
+.inv-contado { font-size: .8rem; }
+.inv-info select { width: 100%; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--panel-border); background: rgba(127,127,127,.06); color: inherit; font-size: .82rem; }
