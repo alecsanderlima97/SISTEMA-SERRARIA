@@ -1381,6 +1381,12 @@ function senhasPdfFinanceiro() {
 function guardarSenhaPdfFinanceiro(senha) {
     try { localStorage.setItem(FINANCEIRO_SENHAS_PDF_KEY, JSON.stringify([senha, ...senhasPdfFinanceiro().filter(x => x !== senha)].slice(0, 20))); } catch (_) {}
 }
+// Senhas usuais de boleto/fatura: inicio do CNPJ da empresa (3 a 8 digitos) ou ele inteiro.
+function candidatasSenhaPdfFinanceiro() {
+    const cnpj = String(window.dadosSerrariaEmitente?.cnpj || '').replace(/\D/g, '');
+    const doCnpj = cnpj.length === 14 ? [5, 4, 6, 3, 8, 14].map(n => cnpj.slice(0, n)) : [];
+    return [...new Set([...senhasPdfFinanceiro(), ...doCnpj])];
+}
 async function abrirPdfFinanceiro(bytes, nome = '') {
     const tentar = senha => window.pdfjsLib.getDocument({ data: bytes.slice(), ...(senha ? { password: senha } : {}) }).promise;
     try {
@@ -1388,8 +1394,12 @@ async function abrirPdfFinanceiro(bytes, nome = '') {
     } catch (erro) {
         if (erro?.name !== 'PasswordException') throw erro;
     }
-    for (const senha of senhasPdfFinanceiro()) {
-        try { return await tentar(senha); } catch (_) { /* proxima */ }
+    for (const senha of candidatasSenhaPdfFinanceiro()) {
+        try {
+            const pdf = await tentar(senha);
+            guardarSenhaPdfFinanceiro(senha);
+            return pdf;
+        } catch (_) { /* proxima */ }
     }
     if (financeiroPedirSenhaPdf) {
         for (let i = 0; i < 3; i++) {
