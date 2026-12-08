@@ -677,9 +677,25 @@ window.abrirFrotaPorCodigo = function(codigo) {
     return true;
 };
 
+// Lista das maquinas com codigo garantido (para etiquetas QR e baixa por voz/QR do estoque).
+window.listarFrotaQr = function() {
+    let mudou = false;
+    frota.forEach(v => { if (!v.codigo) { garantirCodigoFrota(v); mudou = true; } });
+    if (mudou) {
+        salvarBanco(KEYS.FROTA, frota);
+        frota.forEach(v => salvarDocFrota(FROTA_COLLECTIONS.FROTA, v));
+    }
+    return frota.slice();
+};
+
 window.imprimirQrFrota = function(id) {
     const v = frota.find(item => item.id === id);
     if (!v) return;
+    if (typeof window.imprimirEtiquetasQr === 'function') {
+        window.listarFrotaQr();
+        window.imprimirEtiquetasQr('frota', [id]);
+        return;
+    }
     const codigo = garantirCodigoFrota(v);
     salvarBanco(KEYS.FROTA, frota);
     const url = getUrlFrotaCodigo(codigo);

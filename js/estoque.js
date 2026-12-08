@@ -4,6 +4,7 @@ let db = null;
 let doc = null;
 let setDoc = null;
 let validarSenhaOperacional = null;
+import { gerarCodigosEstoque } from './estoque-comando-core.mjs?v=1';
 const estoqueFirebasePronto = import('./firebase-init.js').then(modulo => {
     auth = modulo.auth;
     db = modulo.db;
@@ -1821,3 +1822,41 @@ document.addEventListener('click', (e) => {
 document.addEventListener('estoqueUpdated', () => {
     agendarRenderEstoque();
 });
+
+// ===== Etiquetas QR / comando de voz (ver estoque-qr.js) =====
+window.listarItensEstoqueQr = () => obterEstoque();
+window.listarFuncionariosEstoqueQr = () => obterFuncionariosEstoque();
+
+// Da um codigo EST-0001... aos itens que ainda nao tem e grava so esse campo no banco.
+window.garantirCodigosEstoque = async function() {
+    obterEstoque();
+    const novos = gerarCodigosEstoque(itensEstoque || []);
+    const ids = Object.keys(novos);
+    if (!ids.length) return obterEstoque();
+    itensEstoque.forEach(item => { if (novos[item.id]) item.codigoInterno = novos[item.id]; });
+    salvarEstoque(itensEstoque);
+    if (window.FS?.updateDoc) {
+        for (const id of ids) {
+            try { await window.FS.updateDoc('estoque', id, { codigoInterno: novos[id] }); }
+            catch (err) { console.warn('Codigo do item nao gravado na nuvem:', id, err); }
+        }
+    }
+    return obterEstoque();
+};
+
+// Abre a saida ja preenchida (QR ou voz). Nada e gravado sem o usuario confirmar no formulario.
+window.abrirBaixaEstoque = async function({ itemId, quantidade, frotaId, funcionarioId, observacao } = {}) {
+    window.abrirSaidaRapida(itemId);
+    await popularFuncionariosMovimentacaoManual();
+    if (quantidade > 0) { const q = document.getElementById('movQtd'); if (q) q.value = quantidade; }
+    if (frotaId) {
+        const s = document.getElementById('movFrotaId');
+        if (s && [...s.options].some(o => o.value === frotaId)) { s.value = frotaId; window.onChangeMovFrota(); }
+    }
+    if (funcionarioId) {
+        const s = document.getElementById('movFuncionarioId');
+        if (s && [...s.options].some(o => o.value === funcionarioId)) { s.value = funcionarioId; window.onChangeMovFuncionario(); }
+    }
+    if (observacao) { const o = document.getElementById('movObs'); if (o) o.value = observacao.toUpperCase().slice(0, 200); }
+    document.getElementById(quantidade > 0 ? 'movObs' : 'movQtd')?.focus();
+};
