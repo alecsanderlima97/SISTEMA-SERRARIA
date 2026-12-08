@@ -37,6 +37,8 @@
                     <small id="dashPeriodoInfo" style="display:block; margin-top:8px; color: var(--text-muted);">Indicadores baseados no periodo selecionado.</small>
                 </div>
 
+                <div id="dashAlertasMatos" class="glass-panel dash-alertas-matos" hidden aria-live="polite"></div>
+
                 <div id="panelProducaoPatio" class="glass-panel fluxo-patio-panel" data-dashboard-permission="fluxo-patio" style="display: none; margin-bottom: 25px; padding: 22px; border-radius: 10px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 14px; margin-bottom: 16px;">
                         <div>
