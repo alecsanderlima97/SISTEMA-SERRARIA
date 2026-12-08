@@ -1,6 +1,6 @@
 import { db, collection, getDocs, addDoc, doc, updateDoc, deleteDoc } from './firebase-init.js';
 import { parcelasContrato, situacaoPrazoCorte } from './mato-geo-core.mjs?v=1';
-import { custoRealMato } from './mato-custo-core.mjs?v=1';
+import { custoRealMato } from './mato-custo-core.mjs?v=2';
 
 const MAPA_KEY = 'orquestra_mapa_matos';
 const MAPA_COLLECTION = 'mapa_matos';
@@ -576,7 +576,7 @@ function blocoCustoReal(item) {
                 <tbody>
                     ${linha('Compra do mato', c.compra, c.pctExtraido !== null ? `${formatarNumero(c.pctExtraido)}% extraído` : '')}
                     ${linha('Empreiteiro', c.empreiteiro + c.empreiteiroEstimado, c.empreiteiroEstimado ? `${escapeHtml(formatarMoeda(c.empreiteiroEstimado))} pelo R$/m³ do contrato (carga sem valor)` : 'das cargas conferidas')}
-                    ${linha('Frete', c.frete, c.fretePorCarga ? `${c.cargas} carga(s) × ${escapeHtml(formatarMoeda(c.fretePorCarga))} ida e volta` : 'informe distância e custo/km')}
+                    ${linha('Frete', c.frete, c.fretePorCarga ? `${c.cargas} carga(s) × ${escapeHtml(formatarMoeda(c.fretePorCarga))} ida e volta (km × custo/km)` : 'informe distância e custo/km')}
                     ${linha('Descarga', c.descarga, 'das cargas conferidas')}
                 </tbody>
                 <tfoot><tr><td>Total</td><td>${escapeHtml(formatarMoeda(c.total))}</td><td>${c.custoM3Atual === null ? '-' : escapeHtml(formatarMoeda(c.custoM3Atual)) + '/m³'}</td><td></td></tr></tfoot>
@@ -645,7 +645,7 @@ function renderMapaMatos() {
                 <span><i class="fa-solid fa-route"></i> ${escapeHtml(item.distanciaKm ? `${Number(item.distanciaKm).toLocaleString('pt-BR')} km` : 'Distancia nao informada')}</span>
                 ${distanciaDaLocalizacaoAtual(item) ? `<span class="mapa-live-distance"><i class="fa-solid fa-location-arrow"></i> ${escapeHtml(distanciaDaLocalizacaoAtual(item))} da sua localizacao</span>` : ''}
                 <span><i class="fa-solid fa-cubes-stacked"></i> ${escapeHtml(item.volumeEstimado ? `${Number(item.volumeEstimado).toLocaleString('pt-BR')} estimado` : 'Volume nao informado')}</span>
-                ${custoRota > 0 ? `<span><i class="fa-solid fa-road"></i> ${escapeHtml(formatarMoeda(custoRota))} por trajeto estimado</span>` : ''}
+                ${custoRota > 0 ? `<span><i class="fa-solid fa-road"></i> ${escapeHtml(formatarMoeda(custoRota))} por carga (ida e volta)</span>` : ''}
             </div>
             <div class="mapa-mato-operational">
                 <span><strong>${indicadores.cargas}</strong><small>Cargas</small></span>

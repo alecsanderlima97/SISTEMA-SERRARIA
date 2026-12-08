@@ -86,7 +86,7 @@
                                 <input type="number" id="mapaDistanciaKm" inputmode="decimal" step="any" placeholder="Km ate a serraria">
                             </div>
                             <div class="input-group">
-                                <label for="mapaCustoKm">Custo estimado por km</label>
+                                <label for="mapaCustoKm">Custo por km (ida e volta)</label>
                                 <input type="number" id="mapaCustoKm" inputmode="decimal" step="any" placeholder="R$ por km">
                             </div>
                             <div class="mapa-conversion-summary" id="mapaConversaoArea">

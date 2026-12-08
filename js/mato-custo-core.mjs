@@ -24,10 +24,10 @@ export function custoRealMato({ mato = {}, entradas = [], hoje = new Date() } = 
 
     const descarga = entradas.reduce((s, e) => s + n(e.totalDescarga), 0);
 
-    // frete: ida e volta por carga = 2 x km x custo/km
+    // frete por carga = km x custo/km (o custo/km cadastrado ja inclui ida e volta)
     const km = n(mato.distanciaKm);
     const custoKm = n(mato.custoKm);
-    const fretePorCarga = km > 0 && custoKm > 0 ? 2 * km * custoKm : 0;
+    const fretePorCarga = km > 0 && custoKm > 0 ? km * custoKm : 0;
     const frete = fretePorCarga * cargas;
     if (cargas && !fretePorCarga) faltando.push('distância e custo por km do mato (frete)');
 
