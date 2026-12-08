@@ -61,7 +61,35 @@ const mostrarSugestao = (id, v) => (TIPO[id] === 'moeda' ? rs(v) : TIPO[id] === 
 const st = { origem: 'PROPRIO', valores: {}, sugestoes: {}, refs: {}, carregado: false };
 try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (_) { /* sem storage */ }
 st.sugestoes = {}; st.refs = {}; st.carregado = false;
-const salvar = () => { try { localStorage.setItem(KEY, JSON.stringify({ origem: st.origem, valores: st.valores })); } catch (_) { /* ok */ } };
+// Guarda no navegador e na nuvem (configuracoes_sistema/custo_madeira) para valer em todos os computadores.
+// Gravar na nuvem exige a permissao de gerente (regra ja existente); sem ela fica so neste computador.
+const CLOUD = ['configuracoes_sistema', 'custo_madeira'];
+let timerNuvem = null;
+const salvar = () => {
+    st.atualizadoEm = new Date().toISOString();
+    try { localStorage.setItem(KEY, JSON.stringify({ origem: st.origem, valores: st.valores, atualizadoEm: st.atualizadoEm })); } catch (_) { /* ok */ }
+    clearTimeout(timerNuvem);
+    timerNuvem = setTimeout(() => {
+        window.FS?.setDoc?.(CLOUD[0], CLOUD[1], { origem: st.origem, valores: st.valores, atualizadoEm: st.atualizadoEm })
+            .catch(() => { /* sem permissao de gravar: fica so neste computador */ });
+    }, 1200);
+};
+let nuvemLida = false;
+async function lerNuvem() {
+    if (nuvemLida || !window.FS?.getDoc) return false;
+    nuvemLida = true;
+    try {
+        const d = await window.FS.getDoc(CLOUD[0], CLOUD[1]);
+        if (d?.valores && String(d.atualizadoEm || '') > String(st.atualizadoEm || '')) {
+            st.origem = d.origem || st.origem;
+            st.valores = { ...d.valores };
+            st.atualizadoEm = d.atualizadoEm;
+            try { localStorage.setItem(KEY, JSON.stringify({ origem: st.origem, valores: st.valores, atualizadoEm: st.atualizadoEm })); } catch (_) { /* ok */ }
+            return true;
+        }
+    } catch (_) { /* sem acesso: usa o local */ }
+    return false;
+}
 
 async function carregarSugestoes() {
     const FS = window.FS;
@@ -258,6 +286,7 @@ function instalar() {
         if (e.target.matches('[data-cmad]')) { st.valores[e.target.dataset.cmad] = formatarCampo(e.target.dataset.cmad, e.target.value); salvar(); render(); }
     });
     render();
+    lerNuvem().then(mudou => { if (mudou) render(); });
     carregarSugestoes().catch(() => { /* sem permissão: segue só com o digitado */ }).finally(render);
 }
 
