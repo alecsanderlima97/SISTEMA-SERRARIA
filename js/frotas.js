@@ -1132,7 +1132,9 @@ window.editarAbastecimento = function(id, veiculoId) {
     }
     document.getElementById('abastData').value = ab.data || '';
     document.getElementById('abastQtd').value = ab.qtd ?? '';
-    document.getElementById('abastPreco').value = window.formatCurrencyValue(Number(ab.preco || 0));
+    document.getElementById('abastPreco').value = window.formatCurrencyValue(ab.tipo === 'LUBRIFICANTE'
+        ? Number(ab.precoGalao ?? (Number(ab.preco || 0) * litrosPorGalaoFrota(itemLubrificanteSelecionado())))
+        : Number(ab.preco || 0));
     document.getElementById('abastHorimetro').value = ab.horimetro || '';
     document.getElementById('abastRequisicao').value = ab.requisicao || '';
     calcularTotalAbastecimento();
@@ -1154,7 +1156,7 @@ async function salvarEdicaoAbastecimento() {
     const v = frota.find(item => item.id === veiculoId);
     const data = document.getElementById('abastData').value || ab.data;
     const qtd = parseFloat(document.getElementById('abastQtd').value) || 0;
-    const preco = window.parseCurrencyValue(document.getElementById('abastPreco').value) || 0;
+    const preco = precoPorLitroFormulario();
     const horimetro = parseInt(document.getElementById('abastHorimetro').value) || 0;
     const requisicao = (document.getElementById('abastRequisicao')?.value || '').trim().toUpperCase();
 
@@ -1191,7 +1193,13 @@ async function salvarEdicaoAbastecimento() {
         estoque = obterBanco(KEYS.ESTOQUE, DEFAULT_ESTOQUE);
     }
 
-    const editado = aplicarAuditoriaFrota({ ...ab, data, qtd, preco, total: qtd * preco, horimetro, requisicao });
+    const editado = aplicarAuditoriaFrota({
+        ...ab, data, qtd, preco, total: qtd * preco, horimetro, requisicao,
+        ...(ab.tipo === 'LUBRIFICANTE' ? {
+            precoGalao: window.parseCurrencyValue(document.getElementById('abastPreco').value) || 0,
+            litrosPorGalao: litrosPorGalaoFrota(itemLubrificanteSelecionado())
+        } : {})
+    });
 
     if (ab.tipo === 'DIESEL_POSTO' && ab.financeiroId) {
         const lista = JSON.parse(localStorage.getItem(FINANCEIRO_FROTAS_KEY) || '[]');
@@ -1247,6 +1255,43 @@ function preencherSelectLubrificantesFrota() {
     if (lubrificantes.length) select.value = lubrificantes[0].id;
 }
 
+function itemLubrificanteSelecionado() {
+    const sel = document.getElementById('abastLubrificanteItem');
+    return estoque.find(i => i.id === sel?.value) || estoque.find(ehItemLubrificante) || null;
+}
+
+function litrosPorGalaoFrota(item) {
+    const n = Number(item?.litrosPorGalao || 20);
+    return n > 0 ? n : 20;
+}
+
+// No lubrificante o campo de preco e o do galao cheio; o sistema divide pelos litros
+function precoPorLitroFormulario() {
+    const valor = window.parseCurrencyValue(document.getElementById('abastPreco').value) || 0;
+    if (document.getElementById('abastTipo').value !== 'LUBRIFICANTE') return valor;
+    return valor / litrosPorGalaoFrota(itemLubrificanteSelecionado());
+}
+
+function atualizarRotuloPrecoAbastecimento() {
+    const tipo = document.getElementById('abastTipo')?.value;
+    const label = document.getElementById('abastPrecoLabel');
+    const info = document.getElementById('abastPrecoLitroInfo');
+    if (!label) return;
+    if (tipo === 'LUBRIFICANTE') {
+        const item = itemLubrificanteSelecionado();
+        const litros = litrosPorGalaoFrota(item);
+        const emb = item?.unidadeEmbalagem === 'balde' ? 'Balde' : 'Galão';
+        label.textContent = `Preço do ${emb} cheio (${litros.toLocaleString('pt-BR')} L)`;
+        if (info) {
+            info.style.display = 'block';
+            info.textContent = `= ${window.formatCurrencyValue(precoPorLitroFormulario())} por litro`;
+        }
+    } else {
+        label.textContent = 'Preço por Litro (R$)';
+        if (info) info.style.display = 'none';
+    }
+}
+
 window.atualizarPrecoUnitarioEstoque = function() {
     const tipo = document.getElementById('abastTipo').value;
     const inputPreco = document.getElementById('abastPreco');
@@ -1269,16 +1314,17 @@ window.atualizarPrecoUnitarioEstoque = function() {
         setTimeout(() => inputPreco.focus(), 50);
     } else if (tipo === 'LUBRIFICANTE') {
         if (selectLubrificante && selectLubrificante.options.length <= 1) preencherSelectLubrificantesFrota();
-        const item = estoque.find(i => i.id === selectLubrificante?.value) || estoque.find(ehItemLubrificante);
-        inputPreco.value = item ? window.formatCurrencyValue(item.unitario) : '';
+        const item = itemLubrificanteSelecionado();
+        inputPreco.value = item ? window.formatCurrencyValue(Number(item.unitario || 0) * litrosPorGalaoFrota(item)) : '';
     }
     calcularTotalAbastecimento();
 };
 window.calcularTotalAbastecimento = function() {
     const qtd = parseFloat(document.getElementById('abastQtd').value) || 0;
-    const preco = window.parseCurrencyValue(document.getElementById('abastPreco').value) || 0;
+    const preco = precoPorLitroFormulario();
     const inputTotal = document.getElementById('abastTotal');
     if (inputTotal) inputTotal.value = window.formatCurrencyValue(qtd * preco);
+    atualizarRotuloPrecoAbastecimento();
 };
 
 function obterUltimoHorimetro(veiculoId) {
@@ -1296,7 +1342,7 @@ async function salvarAbastecimento() {
     const data = document.getElementById('abastData').value || new Date().toISOString().split('T')[0];
     const tipo = document.getElementById('abastTipo').value || 'DIESEL';
     const qtd = parseFloat(document.getElementById('abastQtd').value) || 0;
-    const preco = window.parseCurrencyValue(document.getElementById('abastPreco').value) || 0;
+    const preco = precoPorLitroFormulario();
     const horimetro = parseInt(document.getElementById('abastHorimetro').value) || 0;
     const requisicao = (document.getElementById('abastRequisicao')?.value || '').trim().toUpperCase();
     const v = frota.find(item => item.id === veiculoId);
@@ -1322,7 +1368,11 @@ async function salvarAbastecimento() {
         qtd,
         preco,
         total: qtd * preco,
-        horimetro
+        horimetro,
+        ...(tipo === 'LUBRIFICANTE' ? {
+            precoGalao: window.parseCurrencyValue(document.getElementById('abastPreco').value) || 0,
+            litrosPorGalao: litrosPorGalaoFrota(itemLubrificanteSelecionado())
+        } : {})
     }, true);
 
     if (tipo === 'DIESEL') {
