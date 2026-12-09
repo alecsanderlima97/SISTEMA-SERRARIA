@@ -283,6 +283,7 @@ function inicializarEventosEstoque() {
     document.getElementById('estCategoria')?.addEventListener('change', atualizarCamposLubrificanteEstoque);
     document.getElementById('estQtdGaloes')?.addEventListener('input', atualizarTotalLubrificanteEstoque);
     document.getElementById('estLitrosGalao')?.addEventListener('input', atualizarTotalLubrificanteEstoque);
+    document.getElementById('estLitrosGalao')?.addEventListener('input', atualizarPrecoLitroEstoque);
 
     const formTanque = document.getElementById('formReabastecerTanqueEstoque');
     if (formTanque) {
@@ -698,7 +699,7 @@ function renderizarEstoque() {
                 <td style="padding: 12px 8px; text-align: center; vertical-align: middle; color: var(--text-muted);">
                     ${limite.toFixed(0)} ${unidade}
                 </td>
-                <td style="padding: 12px 8px; text-align: center; vertical-align: middle; color: white;">R$ ${(Number(item.unitario) || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td>
+                <td style="padding: 12px 8px; text-align: center; vertical-align: middle; color: white;">R$ ${(Number(item.unitario) || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2})}${item.categoria === 'LUBRIFICANTES' ? `<small style="display:block; margin-top:3px; color:var(--text-muted); font-weight:500;">por litro · galão R$ ${(Number(item.precoGalao ?? (Number(item.unitario || 0) * litrosPorGalao)) || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2})}</small>` : ''}</td>
                 <td style="padding: 12px 8px; text-align: center; vertical-align: middle; font-weight: bold; color: var(--accent-color);">R$ ${total.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td>
                 <td style="padding: 12px 8px; text-align: center; vertical-align: middle;">
                     <div style="display: flex; gap: 7px; justify-content: center; flex-wrap: nowrap; align-items: center;">
@@ -735,6 +736,21 @@ function atualizarTotalLubrificanteEstoque() {
     if (resumo) resumo.textContent = `${totalLitros.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} L`;
 }
 
+// Lubrificante: o usuario informa o preco do galao cheio; no estoque fica o preco por litro
+function atualizarPrecoLitroEstoque() {
+    const isLub = document.getElementById('estCategoria')?.value === 'LUBRIFICANTES';
+    const label = document.getElementById('estUnitarioLabel');
+    const info = document.getElementById('estPrecoLitroInfo');
+    const litros = Number(document.getElementById('estLitrosGalao')?.value || 20) || 20;
+    if (label) label.textContent = isLub ? `Preço do galão cheio (${litros.toLocaleString('pt-BR')} L)` : 'Valor Unitário (R$)';
+    if (!info) return;
+    if (!isLub) { info.style.display = 'none'; return; }
+    const galao = window.parseCurrencyValue(document.getElementById('estUnitario').value) || 0;
+    info.style.display = 'block';
+    info.textContent = `= ${window.formatCurrencyValue(galao / litros)} por litro`;
+}
+window.atualizarPrecoLitroEstoque = atualizarPrecoLitroEstoque;
+
 function atualizarCamposLubrificanteEstoque() {
     const isLubrificante = document.getElementById('estCategoria')?.value === 'LUBRIFICANTES';
     const grupo = document.getElementById('grupoEstoqueLubrificante');
@@ -745,6 +761,7 @@ function atualizarCamposLubrificanteEstoque() {
     if (campoQuantidade) campoQuantidade.readOnly = isLubrificante;
     if (labelQuantidade) labelQuantidade.textContent = isLubrificante ? 'Total em Litros' : 'Quantidade Atual';
     if (isLubrificante) atualizarTotalLubrificanteEstoque();
+    atualizarPrecoLitroEstoque();
 }
 
 window.abrirModalNovoItemEstoque = function() {
@@ -783,7 +800,9 @@ window.editarItemEstoque = function(id) {
     document.getElementById('estQtdGaloes').value = item.categoria === 'LUBRIFICANTES'
         ? quantidadeGaloes.toFixed(2)
         : '';
-    document.getElementById('estUnitario').value = window.formatCurrencyValue(item.unitario);
+    document.getElementById('estUnitario').value = window.formatCurrencyValue(item.categoria === 'LUBRIFICANTES'
+        ? Number(item.precoGalao ?? (Number(item.unitario || 0) * litrosPorGalao))
+        : item.unitario);
     document.getElementById('estAlerta').value = item.limite_alerta !== undefined && item.limite_alerta !== null ? item.limite_alerta : '';
     
     document.getElementById('tituloModalEstoque').innerHTML = `<i class="fa-solid fa-pen-to-square"></i> Editar Item: ${item.nome}`;
@@ -801,7 +820,9 @@ async function salvarItemEstoque() {
     const quantidade = categoria === 'LUBRIFICANTES'
         ? quantidadeGaloes * litrosPorGalao
         : (parseFloat(document.getElementById('estQtd').value) || 0);
-    const unitario = window.parseCurrencyValue(document.getElementById('estUnitario').value) || 0;
+    const valorInformado = window.parseCurrencyValue(document.getElementById('estUnitario').value) || 0;
+    const precoGalao = categoria === 'LUBRIFICANTES' ? valorInformado : null;
+    const unitario = categoria === 'LUBRIFICANTES' && litrosPorGalao > 0 ? valorInformado / litrosPorGalao : valorInformado;
     const alertVal = document.getElementById('estAlerta').value.trim();
     const limite_alerta = alertVal !== "" ? parseFloat(alertVal) : null;
 
@@ -821,7 +842,7 @@ async function salvarItemEstoque() {
             nome,
             categoria,
             quantidade,
-            ...(categoria === 'LUBRIFICANTES' ? { quantidadeGaloes, litrosPorGalao } : {}),
+            ...(categoria === 'LUBRIFICANTES' ? { quantidadeGaloes, litrosPorGalao, precoGalao } : {}),
             unitario,
             limite_alerta,
             criadoEm: id ? (itensEstoque.find(i => i.id === id)?.criadoEm || new Date().toISOString()) : new Date().toISOString(),

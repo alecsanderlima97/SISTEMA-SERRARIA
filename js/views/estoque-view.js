@@ -429,8 +429,9 @@
                         </div>
 
                         <div class="input-group" style="grid-column: span 1.5;">
-                            <label for="estUnitario">Valor Unitário (R\$)</label>
-                            <input type="text" id="estUnitario" required placeholder="R\$ 0,00" oninput="window.formatCurrencyInput(event)">
+                            <label for="estUnitario" id="estUnitarioLabel">Valor Unitário (R\$)</label>
+                            <input type="text" id="estUnitario" required placeholder="R\$ 0,00" oninput="window.formatCurrencyInput(event); window.atualizarPrecoLitroEstoque && window.atualizarPrecoLitroEstoque()">
+                            <small id="estPrecoLitroInfo" style="display: none; margin-top: 4px; font-size: 0.78rem; font-weight: 600; color: var(--text-muted);"></small>
                         </div>
 
                         <div class="input-group" style="grid-column: span 3;">
