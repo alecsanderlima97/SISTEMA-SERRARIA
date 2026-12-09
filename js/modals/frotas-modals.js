@@ -46,8 +46,9 @@
                         </div>
 
                         <div class="input-group">
-                            <label for="abastPreco">Preço Unitário (R\$)</label>
+                            <label for="abastPreco" id="abastPrecoLabel">Preço por Litro (R\$)</label>
                             <input type="text" id="abastPreco" placeholder="R\$ 0,00" oninput="window.calcularTotalAbastecimento()">
+                            <small id="abastPrecoLitroInfo" class="abast-preco-info" style="display: none;"></small>
                         </div>
 
                         <div class="input-group">

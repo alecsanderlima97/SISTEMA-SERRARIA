@@ -2051,3 +2051,4 @@ body.orquestra-theme .frc-menu { background: #fffdf7; }
   #modalAbastecimento .abast-modal { padding: 16px !important; }
   #modalAbastecimento .abast-modal .grid-form { grid-template-columns: 1fr 1fr; }
 }
+#modalAbastecimento .abast-preco-info { margin-top: 4px; font-size: .78rem; font-weight: 600; color: var(--text-muted); }
