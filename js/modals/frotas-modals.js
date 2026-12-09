@@ -1,8 +1,8 @@
 (function() {
     const html = `            <!-- ====== MODAL: LANÇAMENTO DE ABASTECIMENTO (DIESEL / LUBRIFICANTES) ====== -->
             <div id="modalAbastecimento" class="modal-v2" style="display: none; align-items: center; justify-content: center; z-index: 10000; background: rgba(0,0,0,0.85);">
-                <div class="modal-content-v2" style="width: 100%; max-width: 650px; border-radius: 16px; padding: 25px; border: 1px solid var(--panel-border); background: #1e293b;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <div class="modal-content-v2 abast-modal" style="width: 100%; max-width: 900px; max-height: 94vh; overflow-y: auto; border-radius: 16px; padding: 22px 26px; border: 1px solid var(--panel-border); background: #1e293b;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
                         <h2 id="tituloModalAbastecimento" style="margin: 0; color: white;"><i class="fa-solid fa-gas-pump" style="color: var(--danger-color);"></i> Lancar Abastecimento</h2>
                         <button type="button" class="btn-action-card" onclick="window.fecharModalAbastecimento()" style="padding: 8px 12px;"><i class="fa-solid fa-xmark"></i></button>
                     </div>
@@ -60,16 +60,18 @@
                             <input type="number" id="abastHorimetro" placeholder="Ex: 154200">
                         </div>
 
-                        <div style="grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px; flex-wrap: wrap;">
+                        <div style="grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap;">
+                            <span id="abastAvisoEdicao" class="abast-aviso-edicao" style="display: none; margin-right: auto;"><i class="fa-solid fa-pen"></i> Editando lançamento</span>
+                            <button type="button" id="btnCancelarEdicaoAbast" class="btn-secondary" onclick="window.cancelarEdicaoAbastecimento()" style="display: none; padding: 10px 20px;">Cancelar edição</button>
                             <button type="button" class="btn-secondary" onclick="window.fecharModalAbastecimento()" style="padding: 10px 20px;">Fechar</button>
-                            <button type="submit" class="btn-primary" style="padding: 10px 25px; background: var(--danger-color) !important; box-shadow: 0 0 10px rgba(239,68,68,0.25);">Registrar Consumo</button>
+                            <button type="submit" id="btnSalvarAbast" class="btn-primary" style="padding: 10px 25px; background: var(--danger-color) !important; box-shadow: 0 0 10px rgba(239,68,68,0.25);">Registrar Consumo</button>
                         </div>
                     </form>
 
                     <!-- Histórico de Consumo do Veículo -->
                     <h3 style="font-size: 0.95rem; border-bottom: 1px solid var(--panel-border); padding-bottom: 5px; margin-bottom: 10px; color: white;">Historico de Consumo Recente</h3>
-                    <div class="table-container" style="max-height: 180px; overflow-y: auto;">
-                        <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.85rem;">
+                    <div class="table-container abast-historico" style="max-height: 340px; overflow-y: auto;">
+                        <table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 0.85rem; table-layout: auto;">
                             <thead>
                                 <tr style="border-bottom: 1px solid var(--panel-border);">
                                     <th style="padding: 6px; color: var(--text-muted);">Data</th>

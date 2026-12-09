@@ -1054,6 +1054,7 @@ window.abrirModalAbastecimento = function(veiculoId, tipoPadrao = 'DIESEL') {
     const v = frota.find(item => item.id === veiculoId);
     if (!v) return;
 
+    resetarEdicaoAbastecimento();
     document.getElementById('abastVeiculoId').value = v.id;
     document.getElementById('abastData').value = new Date().toISOString().split('T')[0];
     document.getElementById('abastQtd').value = '';
@@ -1086,8 +1087,140 @@ window.abrirModalAbastecimento = function(veiculoId, tipoPadrao = 'DIESEL') {
 };
 
 window.fecharModalAbastecimento = function() {
+    resetarEdicaoAbastecimento();
     document.getElementById('modalAbastecimento').style.display = 'none';
 };
+
+let abastEditandoId = null;
+
+function resetarEdicaoAbastecimento() {
+    abastEditandoId = null;
+    const tipo = document.getElementById('abastTipo');
+    const lub = document.getElementById('abastLubrificanteItem');
+    if (tipo) tipo.disabled = false;
+    if (lub) lub.disabled = false;
+    const btn = document.getElementById('btnSalvarAbast');
+    if (btn) btn.textContent = 'Registrar Consumo';
+    ['btnCancelarEdicaoAbast', 'abastAvisoEdicao'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = 'none';
+    });
+}
+
+window.cancelarEdicaoAbastecimento = function() {
+    const veiculoId = document.getElementById('abastVeiculoId').value;
+    const tipo = document.getElementById('abastTipo').value;
+    resetarEdicaoAbastecimento();
+    document.getElementById('abastData').value = new Date().toISOString().split('T')[0];
+    document.getElementById('abastQtd').value = '';
+    document.getElementById('abastRequisicao').value = '';
+    document.getElementById('abastHorimetro').value = obterUltimoHorimetro(veiculoId);
+    document.getElementById('abastTipo').value = tipo;
+    atualizarPrecoUnitarioEstoque();
+};
+
+window.editarAbastecimento = function(id, veiculoId) {
+    const ab = abastecimentos.find(a => a.id === id);
+    if (!ab) return;
+    abastEditandoId = id;
+    const tipoSel = document.getElementById('abastTipo');
+    tipoSel.value = ab.tipo;
+    atualizarPrecoUnitarioEstoque();
+    if (ab.tipo === 'LUBRIFICANTE' && ab.estoqueItemId) {
+        const lub = document.getElementById('abastLubrificanteItem');
+        if (lub && [...lub.options].some(o => o.value === ab.estoqueItemId)) lub.value = ab.estoqueItemId;
+    }
+    document.getElementById('abastData').value = ab.data || '';
+    document.getElementById('abastQtd').value = ab.qtd ?? '';
+    document.getElementById('abastPreco').value = window.formatCurrencyValue(Number(ab.preco || 0));
+    document.getElementById('abastHorimetro').value = ab.horimetro || '';
+    document.getElementById('abastRequisicao').value = ab.requisicao || '';
+    calcularTotalAbastecimento();
+    // Tipo e item ficam travados: para trocar, estorne e lance de novo
+    tipoSel.disabled = true;
+    const lub = document.getElementById('abastLubrificanteItem');
+    if (lub) lub.disabled = true;
+    document.getElementById('btnSalvarAbast').textContent = 'Salvar alteração';
+    document.getElementById('btnCancelarEdicaoAbast').style.display = '';
+    document.getElementById('abastAvisoEdicao').style.display = '';
+    document.querySelector('#modalAbastecimento .abast-modal')?.scrollTo({ top: 0, behavior: 'smooth' });
+    document.getElementById('abastQtd').focus();
+};
+
+async function salvarEdicaoAbastecimento() {
+    const ab = abastecimentos.find(a => a.id === abastEditandoId);
+    if (!ab) { resetarEdicaoAbastecimento(); return; }
+    const veiculoId = ab.veiculoId;
+    const v = frota.find(item => item.id === veiculoId);
+    const data = document.getElementById('abastData').value || ab.data;
+    const qtd = parseFloat(document.getElementById('abastQtd').value) || 0;
+    const preco = window.parseCurrencyValue(document.getElementById('abastPreco').value) || 0;
+    const horimetro = parseInt(document.getElementById('abastHorimetro').value) || 0;
+    const requisicao = (document.getElementById('abastRequisicao')?.value || '').trim().toUpperCase();
+
+    if (qtd <= 0 || preco < 0 || horimetro < 0) {
+        alert('Por favor, informe quantidade maior que zero e valores validos.');
+        return;
+    }
+    if (ab.tipo === 'DIESEL_POSTO' && !requisicao) {
+        alert('Informe o numero da requisicao para abastecimento no posto.');
+        return;
+    }
+
+    const delta = qtd - Number(ab.qtd || 0);
+    if ((ab.tipo === 'DIESEL' || ab.tipo === 'LUBRIFICANTE') && delta !== 0) {
+        estoque = obterBanco(KEYS.ESTOQUE, DEFAULT_ESTOQUE);
+        const itemEstoque = (ab.estoqueItemId && estoque.find(i => i.id === ab.estoqueItemId))
+            || (ab.tipo === 'DIESEL' ? estoque.find(i => i.nome === 'DIESEL COMUM') : null);
+        if (!itemEstoque) {
+            alert('Item do estoque deste lancamento nao foi encontrado. Estorne e lance novamente.');
+            return;
+        }
+        const atualizado = await ajustarSaldoEstoqueFrota(itemEstoque, -delta);
+        if (!atualizado) return;
+        if (window.registrarMovimentacaoEstoque) {
+            window.registrarMovimentacaoEstoque({
+                tipo: delta > 0 ? 'SAÍDA' : 'ENTRADA',
+                itemId: itemEstoque.id, itemNome: itemEstoque.nome, categoria: itemEstoque.categoria,
+                quantidade: Math.abs(delta), unitario: preco, frotaId: veiculoId,
+                frotaPlaca: v ? `${v.modelo} (${v.placa})` : 'FROTA',
+                destino: `Ajuste Consumo: ${v ? v.modelo : 'Veiculo'}`,
+                observacao: `Edicao de lancamento de ${tipoAbastecimentoLabel(ab.tipo).toLowerCase()}: ${ab.qtd} -> ${qtd}.`
+            });
+        }
+        estoque = obterBanco(KEYS.ESTOQUE, DEFAULT_ESTOQUE);
+    }
+
+    const editado = aplicarAuditoriaFrota({ ...ab, data, qtd, preco, total: qtd * preco, horimetro, requisicao });
+
+    if (ab.tipo === 'DIESEL_POSTO' && ab.financeiroId) {
+        const lista = JSON.parse(localStorage.getItem(FINANCEIRO_FROTAS_KEY) || '[]');
+        const idx = lista.findIndex(item => item.id === ab.financeiroId);
+        const base = idx >= 0 ? lista[idx] : null;
+        if (base) {
+            // Preserva status de pagamento e anexos; atualiza so valor/data/obs
+            const fin = aplicarAuditoriaFrota({
+                ...base,
+                vencimento: base.pago ? base.vencimento : data,
+                valor: editado.total,
+                observacao: `Gerado automaticamente pelo modulo de frotas. Requisicao: ${requisicao || '-'} | Litros: ${qtd.toLocaleString('pt-BR')} | Horimetro/KM: ${horimetro || '-'} | Editado por: ${obterUsuarioOperacaoFrota().nome}`
+            });
+            lista[idx] = fin;
+            localStorage.setItem(FINANCEIRO_FROTAS_KEY, JSON.stringify(lista));
+            if (window.FS) await window.FS.setDoc(FINANCEIRO_FROTAS_COLLECTION, fin.id, fin);
+            if (typeof window.renderFinanceiro === 'function') window.renderFinanceiro();
+        }
+    }
+
+    abastecimentos = abastecimentos.map(a => a.id === ab.id ? editado : a);
+    salvarBanco(KEYS.ABASTECIMENTOS, abastecimentos);
+    await salvarDocFrota(FROTA_COLLECTIONS.ABASTECIMENTOS, editado);
+    window.cancelarEdicaoAbastecimento();
+    renderizarAbastecimentosVeiculo(veiculoId);
+    if (typeof window.renderSimuladores === 'function') window.renderSimuladores();
+    if (typeof window.renderizarEstoque === 'function') window.renderizarEstoque();
+    alert('Lancamento atualizado.');
+}
 
 // Autopreencher preço unitário se houver no estoque virtual
 function atualizarTituloModalAbastecimento(tipo) {
@@ -1158,6 +1291,7 @@ function obterUltimoHorimetro(veiculoId) {
 }
 
 async function salvarAbastecimento() {
+    if (abastEditandoId) return salvarEdicaoAbastecimento();
     const veiculoId = document.getElementById('abastVeiculoId').value;
     const data = document.getElementById('abastData').value || new Date().toISOString().split('T')[0];
     const tipo = document.getElementById('abastTipo').value || 'DIESEL';
@@ -1272,9 +1406,12 @@ function renderizarAbastecimentosVeiculo(veiculoId) {
             <td style="padding: 8px 6px; text-align: center; color: white;">${a.qtd.toFixed(1)}</td>
             <td style="padding: 8px 6px; text-align: right; font-weight: bold; color: white;">R$ ${a.total.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td>
             <td style="padding: 8px 6px; text-align: center; color: var(--text-muted); font-size: 0.8rem;">${a.horimetro}</td>
-            <td style="padding: 8px 6px; text-align: center; display: flex; gap: 4px; justify-content: center;">
-                <button type="button" class="btn-action-card" onclick="window.imprimirAbastecimento('${a.id}', '${veiculoId}')" title="Imprimir Comprovante" style="padding: 4px 8px; color: #60a5fa;"><i class="fa-solid fa-print"></i></button>
-                <button type="button" class="btn-action-card" onclick="window.excluirAbastecimento('${a.id}', '${veiculoId}')" title="Estornar Registro" style="padding: 4px 8px; color: #f87171;"><i class="fa-solid fa-trash"></i></button>
+            <td style="padding: 8px 6px; text-align: center; white-space: nowrap;">
+                <div class="abast-acoes">
+                    <button type="button" class="btn-action-card" onclick="window.editarAbastecimento('${a.id}', '${veiculoId}')" title="Editar lançamento" aria-label="Editar lançamento"><i class="fa-solid fa-pen"></i></button>
+                    <button type="button" class="btn-action-card" onclick="window.imprimirAbastecimento('${a.id}', '${veiculoId}')" title="Imprimir comprovante" aria-label="Imprimir comprovante"><i class="fa-solid fa-print"></i></button>
+                    <button type="button" class="btn-action-card" onclick="window.excluirAbastecimento('${a.id}', '${veiculoId}')" title="Estornar registro" aria-label="Estornar registro"><i class="fa-solid fa-trash"></i></button>
+                </div>
             </td>
         </tr>
     `).join('');
@@ -1283,6 +1420,7 @@ function renderizarAbastecimentosVeiculo(veiculoId) {
 window.excluirAbastecimento = async function(id, veiculoId) {
     const autorizado = await window.confirmarExclusaoComSenha('Tem certeza que deseja estornar este abastecimento? Diesel da serraria volta ao estoque; diesel posto remove a despesa financeira.');
     if (!autorizado) return;
+    if (abastEditandoId === id) window.cancelarEdicaoAbastecimento();
 
     const ab = abastecimentos.find(a => a.id === id);
     if (ab) {

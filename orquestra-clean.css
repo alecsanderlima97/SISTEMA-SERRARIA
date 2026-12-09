@@ -2037,3 +2037,17 @@ body.orquestra-theme .frc-menu { background: #fffdf7; }
 .inv-info .inv-nota { color: #b45309; }
 .inv-contado { font-size: .8rem; }
 .inv-info select { width: 100%; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--panel-border); background: rgba(127,127,127,.06); color: inherit; font-size: .82rem; }
+
+/* Modal de abastecimento: mais respiro + ações compactas */
+#modalAbastecimento .abast-modal .grid-form { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; }
+#modalAbastecimento .abast-historico { border-radius: 10px; }
+#modalAbastecimento .abast-historico thead th { position: sticky; top: 0; z-index: 1; background: var(--panel-bg, #1e293b); }
+#modalAbastecimento .abast-historico td { vertical-align: middle; }
+#modalAbastecimento .abast-acoes { display: inline-flex; gap: 6px; }
+#modalAbastecimento .abast-acoes .btn-action-card { width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+#modalAbastecimento .abast-aviso-edicao { font-size: .85rem; font-weight: 700; color: #b45309; background: rgba(245,158,11,.14); padding: 6px 10px; border-radius: 8px; }
+#modalAbastecimento select:disabled { opacity: .7; cursor: not-allowed; }
+@media (max-width: 720px) {
+  #modalAbastecimento .abast-modal { padding: 16px !important; }
+  #modalAbastecimento .abast-modal .grid-form { grid-template-columns: 1fr 1fr; }
+}
