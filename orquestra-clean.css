@@ -2055,3 +2055,4 @@ body.orquestra-theme .frc-menu { background: #fffdf7; }
 #financeiroCaixaConferencia .fin-caixa-tag.falha { background: rgba(220, 38, 38, .12); color: #b91c1c; }
 #financeiroCaixaConferencia .fin-caixa-btn-falhas { color: #b91c1c; border-color: rgba(220, 38, 38, .35); }
 #financeiroCaixaConferencia .fin-caixa-btn-falhas.ativo { background: rgba(220, 38, 38, .1); }
+.est-pendencia { display: block; margin-top: 4px; font-size: .72rem; font-weight: 700; color: #b45309; background: rgba(245,158,11,.14); border-radius: 6px; padding: 2px 6px; }

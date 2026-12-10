@@ -149,6 +149,10 @@
                                     <input type="checkbox" id="chkEstoqueAcabando" onchange="window.filtrarEstoque()" style="accent-color: #ef4444;">
                                     <span>⚠️ Somente Estoque Baixo</span>
                                 </label>
+                                <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); padding: 8px 12px; border-radius: 8px; font-size: 0.82rem; color: #b45309;">
+                                    <input type="checkbox" id="chkEstoqueSemPreco" onchange="window.filtrarEstoque()" style="accent-color: #f59e0b;">
+                                    <span>Sem preço / conferir</span>
+                                </label>
 
                                 <button type="button" class="btn-primary" onclick="window.abrirModalNovoItemEstoque()" style="padding: 8px 16px; border-radius: 8px; font-size: 0.85rem; display: flex; align-items: center; gap: 6px;">
                                     <i class="fa-solid fa-plus"></i> Novo Item
@@ -417,7 +421,7 @@
                         <div id="grupoEstoqueLubrificante" style="grid-column: span 3; display: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 12px; border: 1px solid rgba(34, 197, 94, 0.35); border-radius: 8px; background: rgba(34, 197, 94, 0.06);">
                             <div class="input-group">
                                 <label for="estQtdGaloes">Quantidade de Galões</label>
-                                <input type="number" id="estQtdGaloes" min="0" step="1" inputmode="numeric" placeholder="Ex: 5">
+                                <input type="number" id="estQtdGaloes" min="0" step="0.01" inputmode="decimal" placeholder="Ex: 5">
                             </div>
                             <div class="input-group">
                                 <label for="estLitrosGalao">Litros por Galão</label>

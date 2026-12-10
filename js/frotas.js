@@ -1315,7 +1315,7 @@ window.atualizarPrecoUnitarioEstoque = function() {
     } else if (tipo === 'LUBRIFICANTE') {
         if (selectLubrificante && selectLubrificante.options.length <= 1) preencherSelectLubrificantesFrota();
         const item = itemLubrificanteSelecionado();
-        inputPreco.value = item ? window.formatCurrencyValue(Number(item.unitario || 0) * litrosPorGalaoFrota(item)) : '';
+        inputPreco.value = item ? window.formatCurrencyValue(typeof window.precoGalaoLubrificante === 'function' ? window.precoGalaoLubrificante(item) : Number(item.unitario || 0) * litrosPorGalaoFrota(item)) : '';
     }
     calcularTotalAbastecimento();
 };
