@@ -2433,8 +2433,80 @@ function confirmarImportacaoFinanceira(anexo, dados, origemArquivo) {
     });
 }
 
+// PDF com senha: o visualizador do navegador nao guarda a senha. Abre aqui com PDF.js,
+// usando as senhas ja guardadas (ou pede uma vez e guarda neste computador).
+function bytesPdfProtegidoFinanceiro(dataUrl) {
+    const [header, base64] = String(dataUrl || '').split(',');
+    if (!/application\/pdf/i.test(header || '') || !base64) return null;
+    try {
+        const binario = atob(base64);
+        if (!binario.includes('/Encrypt')) return null;
+        const bytes = new Uint8Array(binario.length);
+        for (let i = 0; i < binario.length; i++) bytes[i] = binario.charCodeAt(i);
+        return bytes;
+    } catch (_) { return null; }
+}
+async function visualizarPdfProtegidoFinanceiro(bytes, nome = '') {
+    if (!window.pdfjsLib) { alert('Biblioteca PDF.js não carregada.'); return; }
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'assets/vendor/pdfjs/pdf.worker.min.js';
+    const anterior = financeiroPedirSenhaPdf;
+    financeiroPedirSenhaPdf = true;
+    let pdf;
+    try {
+        pdf = await abrirPdfFinanceiro(bytes, nome);
+    } catch (erro) {
+        alert(erro?.pdfComSenha ? 'Senha não informada ou incorreta. O PDF não foi aberto.' : 'Não foi possível abrir este PDF.');
+        return;
+    } finally {
+        financeiroPedirSenhaPdf = anterior;
+    }
+    document.getElementById('finPdfVisor')?.remove();
+    const visor = document.createElement('div');
+    visor.id = 'finPdfVisor';
+    visor.className = 'fin-pdf-visor';
+    visor.setAttribute('role', 'dialog');
+    visor.setAttribute('aria-modal', 'true');
+    visor.setAttribute('aria-label', nome || 'Documento');
+    visor.innerHTML = `<div class="fin-pdf-visor-barra"><strong>${escapeHtmlFinanceiro(nome || 'Documento')}</strong><span>Aberto com a senha guardada</span><button type="button" class="btn-secondary" data-acao="imprimir"><i class="fa-solid fa-print" aria-hidden="true"></i> Imprimir</button><button type="button" class="btn-primary" data-acao="fechar" aria-label="Fechar"><i class="fa-solid fa-xmark" aria-hidden="true"></i> Fechar</button></div><div class="fin-pdf-visor-paginas" role="status">Carregando…</div>`;
+    document.body.appendChild(visor);
+    const fechar = () => { visor.remove(); document.removeEventListener('keydown', esc); };
+    const esc = ev => { if (ev.key === 'Escape') fechar(); };
+    document.addEventListener('keydown', esc);
+    const paginasEl = visor.querySelector('.fin-pdf-visor-paginas');
+    const imagens = [];
+    for (let n = 1; n <= pdf.numPages; n++) {
+        const pagina = await pdf.getPage(n);
+        const viewport = pagina.getViewport({ scale: 1.6 });
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await pagina.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        imagens.push(canvas.toDataURL('image/png'));
+    }
+    paginasEl.removeAttribute('role');
+    paginasEl.innerHTML = imagens.map((src, i) => `<img src="${src}" alt="Página ${i + 1}">`).join('');
+    visor.addEventListener('click', ev => {
+        const acao = ev.target.closest('[data-acao]')?.dataset.acao;
+        if (acao === 'fechar') fechar();
+        if (acao === 'imprimir') {
+            const win = window.open('', '_blank');
+            if (!win) { alert('Libere pop-ups para imprimir.'); return; }
+            win.document.write(`<title>${escapeHtmlFinanceiro(nome || 'Documento')}</title><style>body{margin:0}img{width:100%;page-break-after:always;display:block}</style>${imagens.map(src => `<img src="${src}">`).join('')}`);
+            win.document.close();
+            win.onload = () => win.print();
+            setTimeout(() => { try { win.print(); } catch (_) {} }, 600);
+        }
+    });
+    visor.querySelector('[data-acao="fechar"]').focus();
+}
+
 function abrirAnexoFinanceiroDireto(anexo) {
     if (!anexo) return;
+    const bytesProtegido = anexo.dados ? bytesPdfProtegidoFinanceiro(anexo.dados) : null;
+    if (bytesProtegido) {
+        visualizarPdfProtegidoFinanceiro(bytesProtegido, anexo.nome || '');
+        return;
+    }
     if (anexo.dados) {
         const blobUrl = dataUrlParaBlobUrlFinanceiro(anexo.dados);
         if (blobUrl) {
