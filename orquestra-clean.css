@@ -2052,3 +2052,6 @@ body.orquestra-theme .frc-menu { background: #fffdf7; }
   #modalAbastecimento .abast-modal .grid-form { grid-template-columns: 1fr 1fr; }
 }
 #modalAbastecimento .abast-preco-info { margin-top: 4px; font-size: .78rem; font-weight: 600; color: var(--text-muted); }
+#financeiroCaixaConferencia .fin-caixa-tag.falha { background: rgba(220, 38, 38, .12); color: #b91c1c; }
+#financeiroCaixaConferencia .fin-caixa-btn-falhas { color: #b91c1c; border-color: rgba(220, 38, 38, .35); }
+#financeiroCaixaConferencia .fin-caixa-btn-falhas.ativo { background: rgba(220, 38, 38, .1); }

@@ -3804,23 +3804,55 @@ window.abrirArquivoCaixaFinanceiro = async function(id) {
     abrirAnexoFinanceiroDireto(anexo);
 };
 let financeiroLeituraLote = null;
+let financeiroCaixaSoFalhas = false;
+function precisaLeituraCaixaFinanceiro(item) {
+    return (financeiroPrecisaConferir(item) && camposFaltandoFinanceiro(item).length)
+        || (classeDocumentoFinanceiro(item) === 'comprovante' && (!(Number(item.valor) > 0) || !item.dataEmissao || descricaoFinanceiraRuim(item.descricao) || FIN_REGEX_COMPROVANTE_NOME.test(normalizarTexto(item.descricao))));
+}
+function motivoFalhaLeituraFinanceiro(item) {
+    if (!item) return 'não encontrado';
+    if (item.leituraErro === 'senha') return 'PDF com senha';
+    const faltando = camposFaltandoFinanceiro(item);
+    return faltando.length ? `IA não achou: ${faltando.join(', ')}` : 'IA não reconheceu os dados';
+}
+window.filtrarFalhasCaixaFinanceiro = function() {
+    financeiroCaixaSoFalhas = !financeiroCaixaSoFalhas;
+    if (financeiroCaixaSoFalhas) financeiroCaixaExpandida = true;
+    renderCaixaConferenciaFinanceiro();
+};
 window.lerTodosCaixaFinanceiro = async function() {
     if (financeiroLeituraLote) return;
-    const alvos = obterLancamentosFinanceiros().filter(item => (financeiroPrecisaConferir(item) && camposFaltandoFinanceiro(item).length)
-        || (classeDocumentoFinanceiro(item) === 'comprovante' && (!(Number(item.valor) > 0) || !item.dataEmissao || descricaoFinanceiraRuim(item.descricao) || FIN_REGEX_COMPROVANTE_NOME.test(normalizarTexto(item.descricao)))));
-    if (!alvos.length) return;
-    if (!confirm(`Ler de novo ${alvos.length} documento(s) com a IA? Pode levar alguns minutos; pode continuar usando o sistema.`)) return;
+    const pendentes = obterLancamentosFinanceiros().filter(precisaLeituraCaixaFinanceiro);
+    const novos = pendentes.filter(item => !item.leituraFalhou);
+    const jaFalharam = pendentes.length - novos.length;
+    let alvos = novos;
+    if (!novos.length) {
+        if (!jaFalharam) return;
+        if (!confirm(`Não há documentos novos para ler.\n${jaFalharam} já falharam antes. Tentar ler esses de novo?`)) return;
+        alvos = pendentes;
+    } else if (!confirm(`Ler ${novos.length} documento(s) novo(s) com a IA?${jaFalharam ? `\n(${jaFalharam} que já falharam ficam de fora: veja em "Falharam" e use "Ler de novo" em cada um.)` : ''}\nPode continuar usando o sistema.`)) return;
     financeiroLeituraLote = { total: alvos.length, feitos: 0, lidos: 0, semArquivo: 0, falhas: 0, senha: 0 };
     financeiroDuplicadosLote.clear();
     financeiroPedirSenhaPdf = false; // no lote nao para pedindo senha; usa as ja guardadas
     renderCaixaConferenciaFinanceiro();
+    const falharam = [];
     for (const item of alvos) {
         const anexo = await hidratarAnexoFinanceiro(anexoPrincipalCaixaFinanceiro(item));
+        let ok = false;
         if (!anexo?.dados) financeiroLeituraLote.semArquivo++;
-        else if (await window.analisarFinanceiroDocumento(item.id, true, true)) financeiroLeituraLote.lidos++;
-        else if (financeiroDuplicadosLote.has(item.id)) { /* contado abaixo */ }
-        else if (obterLancamentosFinanceiros().find(reg => reg.id === item.id)?.leituraErro === 'senha') financeiroLeituraLote.senha++;
-        else financeiroLeituraLote.falhas++;
+        else ok = await window.analisarFinanceiroDocumento(item.id, true, true);
+        if (!financeiroDuplicadosLote.has(item.id)) {
+            const lista = obterLancamentosFinanceiros();
+            const atual = lista.find(reg => reg.id === item.id);
+            if (atual && precisaLeituraCaixaFinanceiro(atual)) {
+                const motivo = !anexo?.dados ? 'arquivo não está neste computador' : motivoFalhaLeituraFinanceiro(atual);
+                atual.leituraFalhou = { em: new Date().toISOString(), motivo };
+                salvarLancamentosFinanceiros(lista);
+                falharam.push(`• ${nomeLegivelCaixaFinanceiro(atual) || atual.descricao || 'Documento'} — ${motivo}`);
+                if (atual.leituraErro === 'senha') financeiroLeituraLote.senha++;
+                else if (anexo?.dados) financeiroLeituraLote.falhas++;
+            } else if (ok) financeiroLeituraLote.lidos++;
+        }
         financeiroLeituraLote.feitos++;
         renderCaixaConferenciaFinanceiro();
         await new Promise(resolve => setTimeout(resolve, 150));
@@ -3829,14 +3861,13 @@ window.lerTodosCaixaFinanceiro = async function() {
     financeiroLeituraLote = null;
     financeiroPedirSenhaPdf = true;
     try { await sugerirVinculosFinanceiroSilencioso(); } catch (_) { /* opcional */ }
+    if (falharam.length) financeiroCaixaSoFalhas = true;
     renderFinanceiro();
     const dups = [...financeiroDuplicadosLote];
     alert([
         `Leitura concluída: ${r.lidos} preenchido(s).`,
         dups.length ? `${dups.length} já estavam lançados (repetidos).` : '',
-        r.senha ? `${r.senha} PDF(s) com senha: clique em "Ler de novo" neles e digite a senha uma vez.` : '',
-        r.falhas ? `${r.falhas} sem dados reconhecidos (confira em "Ver arquivo" e use Editar).` : '',
-        r.semArquivo ? `${r.semArquivo} sem o arquivo neste computador.` : ''
+        falharam.length ? `\n${falharam.length} falharam (estão marcados em vermelho na caixa):\n${falharam.slice(0, 15).join('\n')}${falharam.length > 15 ? `\n… e mais ${falharam.length - 15}` : ''}` : ''
     ].filter(Boolean).join('\n'));
     if (dups.length) await removerDuplicadosCaixaFinanceiro(dups);
 };
@@ -3853,6 +3884,7 @@ function cartaoCaixaConferenciaFinanceiro(item) {
     const estado = jaLancado
         ? `<span class="fin-caixa-tag vinculo">Já lançado: ${escapeHtmlFinanceiro(jaLancado.descricao || jaLancado.tipo || 'registro')}${Number(jaLancado.valor) ? ` · ${formatarMoeda(jaLancado.valor)}` : ''}</span>`
         : item.leituraErro === 'senha' ? '<span class="fin-caixa-tag falta">PDF com senha: clique em Ler de novo e digite a senha</span>'
+        : item.leituraFalhou && precisaLeituraCaixaFinanceiro(item) ? `<span class="fin-caixa-tag falha"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> Leitura falhou: ${escapeHtmlFinanceiro(item.leituraFalhou.motivo || '')}</span>`
         : financeiroPrecisaConferir(item)
         ? (pronto ? '<span class="fin-caixa-tag ok">Pronto para aprovar</span>' : `<span class="fin-caixa-tag falta">Falta: ${faltando.join(', ')}</span>`)
         : (sugestao ? '<span class="fin-caixa-tag vinculo">Vínculo sugerido</span>' : '<span class="fin-caixa-tag vinculo">Nota de compra: dar entrada no estoque?</span>');
@@ -3896,7 +3928,10 @@ function renderCaixaConferenciaFinanceiro() {
     const vinculos = lista.filter(item => !financeiroPrecisaConferir(item) && financeiroTemVinculoSugerido(item));
     const notasEstoque = lista.filter(item => !financeiroPrecisaConferir(item) && !financeiroTemVinculoSugerido(item) && notaAguardandoEstoqueFinanceiro(item));
     const prontos = conferir.filter(item => !camposFaltandoFinanceiro(item).length);
-    const itens = [...prontos, ...conferir.filter(item => camposFaltandoFinanceiro(item).length), ...vinculos, ...notasEstoque];
+    const todosItens = [...prontos, ...conferir.filter(item => camposFaltandoFinanceiro(item).length), ...vinculos, ...notasEstoque];
+    const falhas = lista.filter(item => item.leituraFalhou && precisaLeituraCaixaFinanceiro(item));
+    if (!falhas.length) financeiroCaixaSoFalhas = false;
+    const itens = financeiroCaixaSoFalhas ? falhas : todosItens;
     if (!itens.length) {
         box.innerHTML = `<div class="fin-caixa-vazia"><strong>Caixa de conferência em dia.</strong> <span>Documentos novos aparecem aqui já lidos, prontos para aprovar.</span></div>`;
         return;
@@ -3915,9 +3950,10 @@ function renderCaixaConferenciaFinanceiro() {
                 <small>${conferir.length} para conferir · ${prontos.length} pronto(s) · ${vinculos.length} vínculo(s) sugerido(s)${notasEstoque.length ? ` · ${notasEstoque.length} nota(s) para o estoque` : ''}</small>
             </div>
             <div class="fin-caixa-head-acoes">
+                ${falhas.length ? `<button type="button" class="btn-secondary fin-caixa-btn-falhas${financeiroCaixaSoFalhas ? ' ativo' : ''}" onclick="window.filtrarFalhasCaixaFinanceiro()" aria-pressed="${financeiroCaixaSoFalhas}"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> ${financeiroCaixaSoFalhas ? 'Mostrar todos' : `Falharam (${falhas.length})`}</button>` : ''}
                 ${repetidos ? `<button type="button" class="btn-secondary" onclick="window.tirarRepetidosCaixaFinanceiro()">Tirar ${repetidos} já lançado(s)</button>` : ''}
                 ${financeiroLeituraLote ? `<span class="fin-caixa-progresso" role="status">Lendo ${financeiroLeituraLote.feitos}/${financeiroLeituraLote.total}…</span>`
-                    : `<button type="button" class="btn-secondary" onclick="window.lerTodosCaixaFinanceiro()" title="Lê de novo os documentos sem valor/vencimento e os comprovantes sem favorecido, valor ou data"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Ler todos de novo</button>`}
+                    : `<button type="button" class="btn-secondary" onclick="window.lerTodosCaixaFinanceiro()" title="Lê com a IA os documentos incompletos que ainda não foram tentados. Os que já falharam ficam em Falharam."><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Ler novos</button>`}
                 ${prontos.length ? `<button type="button" class="btn-primary" onclick="window.aprovarProntosFinanceiro()">Aprovar ${prontos.length} pronto(s)</button>` : ''}
                 <button type="button" class="btn-secondary" onclick="window.alternarOcultarCaixaFinanceiro()" aria-expanded="true" title="Ocultar a caixa de conferência"><i class="fa-solid fa-eye-slash" aria-hidden="true"></i> Ocultar</button>
             </div>
@@ -4553,6 +4589,7 @@ window.analisarFinanceiroDocumento = async function(id, silencioso = false, semE
             ...(ehNota && dados.situacaoDocumento === 'PAGO_A_VISTA' ? { pago: true, pagoEm: dados.dataEmissao || item.pagoEm || new Date().toISOString(), pagoOrigem: 'XML: pagamento à vista' } : {}),
             ia: dadosIA,
             leituraErro: '',
+            leituraFalhou: null,
             atualizadoEm: new Date().toISOString()
         };
         if (atualizado.tipo === 'COMPROVANTE') {
