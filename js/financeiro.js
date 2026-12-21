@@ -2557,6 +2557,7 @@ window.importarPastaFinanceira = async function(files, opcoes = {}) {
     const lista = obterLancamentosFinanceiros();
     const importados = [];
     const duplicados = [];
+    const emailsConcluidos = [];
     const assinaturasDoLote = new Set();
     for (const file of listaArquivos) {
         try {
@@ -2577,6 +2578,7 @@ window.importarPastaFinanceira = async function(files, opcoes = {}) {
             const duplicado = buscarDocumentoDuplicadoFinanceiro(anexo);
             if (duplicado) {
                 duplicados.push({ nome: file.name, duplicado });
+                if (file.__emailChave) emailsConcluidos.push(file.__emailChave);
                 continue;
             }
             assinaturasArquivo.forEach(chave => assinaturasDoLote.add(chave));
@@ -2610,11 +2612,13 @@ window.importarPastaFinanceira = async function(files, opcoes = {}) {
             const duplicadoRegistro = buscarLancamentoDuplicadoFinanceiro(registro);
             if (duplicadoRegistro) {
                 duplicados.push({ nome: file.name, duplicado: duplicadoRegistro });
+                if (file.__emailChave) emailsConcluidos.push(file.__emailChave);
                 continue;
             }
             obterAssinaturasLancamentoFinanceiro(registro).forEach(chave => assinaturasDoLote.add(chave));
             lista.push(registro);
             importados.push(registro);
+            if (file.__emailChave) emailsConcluidos.push(file.__emailChave);
             await salvarFinanceiroNuvem(registro);
         } catch (error) {
             console.error('Falha ao importar documento financeiro:', file.name, error);
@@ -2640,7 +2644,8 @@ window.importarPastaFinanceira = async function(files, opcoes = {}) {
         importados: importados.length,
         duplicados: duplicados.length,
         ids: importados.map(item => item.id),
-        duplicadosDetalhe: duplicados.map(d => ({ nome: d.nome, item: d.duplicado?.item ? { id: d.duplicado.item.id, descricao: d.duplicado.item.descricao, aba: d.duplicado.item.aba, vencimento: d.duplicado.item.vencimento, valor: d.duplicado.item.valor, pago: d.duplicado.item.pago } : null }))
+        duplicadosDetalhe: duplicados.map(d => ({ nome: d.nome, item: d.duplicado?.item ? { id: d.duplicado.item.id, descricao: d.duplicado.item.descricao, aba: d.duplicado.item.aba, vencimento: d.duplicado.item.vencimento, valor: d.duplicado.item.valor, pago: d.duplicado.item.pago } : null })),
+        emailsConcluidos
     };
 };
 
@@ -3712,9 +3717,9 @@ window.renderFinanceiro = function() {
         const outrosVinculados = processoVinculado
             ? [...new Set(obterMembrosProcessoVinculoFinanceiro(listaCompletaVinculos, item.processoVinculoId))].filter(mid => mid !== item.id).map(mid => porIdVinculos.get(mid)).filter(Boolean)
             : [];
-        const parcelasNota = Array.isArray(item.ia?.parcelas) && item.ia.parcelas.length && classeDocumentoFinanceiro(item) === 'nota'
-            ? `<small class="financeiro-ia-line"><i class="fa-solid fa-calendar-days"></i> ${item.ia.formaPagamento ? `${escapeHtmlFinanceiro(item.ia.formaPagamento)} · ` : ''}${item.ia.parcelas.map(p => `${p.numero ? `${escapeHtmlFinanceiro(p.numero)}: ` : ''}${dataBR(p.vencimento)} ${formatarMoeda(p.valor)}`).join(' · ')}</small>`
-            : (item.ia?.formaPagamento && classeDocumentoFinanceiro(item) === 'nota' ? `<small class="financeiro-ia-line"><i class="fa-solid fa-money-bill"></i> ${escapeHtmlFinanceiro(item.ia.formaPagamento)}</small>` : '');
+        const parcelasNota = Array.isArray(item.ia?.parcelas) && item.ia.parcelas.length
+            ? `<small class="financeiro-ia-line"><i class="fa-solid fa-calendar-days"></i> ${item.ia.parcelas.length} parcela(s): ${item.ia.parcelas.map((p, i) => `${escapeHtmlFinanceiro(p.numero || `${i + 1}/${item.ia.parcelas.length}`)} ${dataBR(p.vencimento)} ${formatarMoeda(p.valor)}`).join(' · ')}</small>`
+            : (item.ia?.formaPagamento ? `<small class="financeiro-ia-line"><i class="fa-solid fa-money-bill"></i> ${escapeHtmlFinanceiro(item.ia.formaPagamento)}</small>` : '');
         const pagoOrigem = item.pago && item.pagoOrigem ? `<small class="financeiro-ia-line"><i class="fa-solid fa-circle-check"></i> ${escapeHtmlFinanceiro(item.pagoOrigem)}</small>` : '';
         const vinculoResumo = processoVinculado
             ? `${outrosVinculados.length ? outrosVinculados.map(reg => `<small class="financeiro-ia-line"><i class="fa-solid fa-link"></i> ${escapeHtmlFinanceiro(rotuloVinculo(reg))}</small>`).join('') : '<small class="financeiro-ia-line"><i class="fa-solid fa-link"></i> Processo financeiro vinculado</small>'}${parcelasNota}${pagoOrigem}`
@@ -3737,13 +3742,13 @@ window.renderFinanceiro = function() {
                 <td><span class="financeiro-status-badge ${status.classe}">${status.label}</span></td>
                 <td>${anexos || '<span style="color:var(--text-muted);">-</span>'}</td>
                 <td class="financeiro-acoes orq-coluna-acoes-fixa">
-                    <div class="financeiro-acoes-inner">
+                    <details class="financeiro-row-menu" onclick="event.stopPropagation()"><summary title="Ações do lançamento" aria-label="Ações do lançamento"><i class="fa-solid fa-ellipsis"></i></summary><div class="financeiro-row-menu-items">
                         ${vinculoAcao}
                         <button type="button" class="btn-icon financeiro-acao-ia" onclick="event.stopPropagation(); window.analisarFinanceiroDocumento('${item.id}')" title="Ler documento automaticamente" aria-label="Ler documento automaticamente"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
                         <button type="button" class="btn-icon financeiro-acao-editar" onclick="event.stopPropagation(); window.editarFinanceiro('${item.id}')" title="Editar lançamento" aria-label="Editar lançamento"><i class="fa-solid fa-pen-to-square"></i></button>
                         <button type="button" class="btn-icon financeiro-acao-pago" onclick="event.stopPropagation(); window.alternarPagoFinanceiro('${item.id}')" title="Marcar como pago ou não pago" aria-label="Marcar como pago ou não pago"><i class="fa-solid fa-circle-check"></i></button>
                         <button type="button" class="btn-icon financeiro-acao-excluir" onclick="event.stopPropagation(); window.excluirFinanceiro('${item.id}')" title="Excluir" aria-label="Excluir lançamento"><i class="fa-solid fa-trash-can"></i></button>
-                    </div>
+                    </div></details>
                 </td>
             </tr>
         `;
@@ -4189,7 +4194,6 @@ async function marcarEmailRoxoFinanceiro(mensagem) {
 async function importarMensagensOutlookFinanceiro(mensagens, opcoes = {}) {
     const vistos = new Set(lerOutlookImportadosFinanceiro());
     const arquivos = [];
-    const chavesNovas = [];
     const paraMarcar = [];
     for (const mensagem of mensagens) {
         if (!opcoes.forcar && window.categoriaEmailSistema(mensagem)) continue;
@@ -4204,8 +4208,8 @@ async function importarMensagensOutlookFinanceiro(mensagens, opcoes = {}) {
                 if (!r.ok || !conteudo.conteudoBase64) continue;
                 const arquivoEmail = arquivoDeBase64Financeiro(conteudo.conteudoBase64, conteudo.nome || anexo.nome, conteudo.tipo || anexo.tipo);
                 arquivoEmail.__emailOrigem = { messageId: mensagem.id, assunto: String(mensagem.assunto || '').slice(0, 200), remetente: String(mensagem.remetenteNome || mensagem.remetente || '').slice(0, 120) };
+                arquivoEmail.__emailChave = chave;
                 arquivos.push(arquivoEmail);
-                chavesNovas.push(chave);
                 baixouAlgum = true;
             } catch (error) {
                 console.warn('Anexo do e-mail não baixado:', anexo.nome, error);
@@ -4216,12 +4220,16 @@ async function importarMensagensOutlookFinanceiro(mensagens, opcoes = {}) {
     const resultado = arquivos.length
         ? await window.importarPastaFinanceira(arquivos, { silencioso: true, origem: 'outlook', rotuloOrigem: 'E-MAIL' })
         : { importados: 0, duplicados: 0 };
-    if (chavesNovas.length) {
-        const atuais = lerOutlookImportadosFinanceiro().filter(c => !chavesNovas.includes(c));
-        localStorage.setItem(FINANCEIRO_OUTLOOK_IMPORTADOS_KEY, JSON.stringify([...chavesNovas, ...atuais].slice(0, 600)));
+    // Somente marca como processado o que foi salvo ou reconhecido como duplicado.
+    // Falhas de download/leitura ficam elegíveis para nova tentativa.
+    const chavesConcluidas = resultado.emailsConcluidos || [];
+    if (chavesConcluidas.length) {
+        const atuais = lerOutlookImportadosFinanceiro().filter(c => !chavesConcluidas.includes(c));
+        localStorage.setItem(FINANCEIRO_OUTLOOK_IMPORTADOS_KEY, JSON.stringify([...chavesConcluidas, ...atuais].slice(0, 600)));
     }
     for (const mensagem of paraMarcar) {
-        if (!window.categoriaEmailSistema(mensagem)) await marcarEmailRoxoFinanceiro(mensagem);
+        const chavesDaMensagem = chavesConcluidas.filter(chave => chave.startsWith(`${mensagem.id}|`));
+        if (chavesDaMensagem.length && !window.categoriaEmailSistema(mensagem)) await marcarEmailRoxoFinanceiro(mensagem);
     }
     return resultado;
 }
