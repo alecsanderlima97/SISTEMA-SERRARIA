@@ -17,6 +17,9 @@
     },
     "api/financeiro-ai.js": {
       "maxDuration": 60
+    },
+    "api/entrada-romaneio-foto.js": {
+      "maxDuration": 60
     }
   }
 }

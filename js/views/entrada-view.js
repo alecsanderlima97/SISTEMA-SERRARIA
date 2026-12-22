@@ -80,6 +80,13 @@
                                 <h2><i class="fa-solid fa-calculator"></i> Calculadora de M³</h2>
                             </div>
                             <form id="formEntrada" class="grid-form">
+                                <div class="input-group" style="grid-column:1 / -1; display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:10px 12px; border:1px solid var(--panel-border); border-radius:8px; background:rgba(15,143,166,.04);">
+                                    <strong style="margin-right:auto;">Preencher pelo romaneio</strong>
+                                    <button type="button" class="btn-secondary" id="btnFotoRomaneioEntrada"><i class="fa-solid fa-camera" aria-hidden="true"></i> Tirar foto</button>
+                                    <button type="button" class="btn-secondary" id="btnAnexarRomaneioEntrada"><i class="fa-solid fa-paperclip" aria-hidden="true"></i> Anexar foto ou PDF</button>
+                                    <input type="file" id="fotoRomaneioEntradaCamera" accept="image/*" capture="environment" hidden>
+                                    <input type="file" id="fotoRomaneioEntradaArquivo" accept="image/*,.pdf,application/pdf" hidden>
+                                </div>
                                 <div class="input-group">
                                     <label for="entOrigemTora">Origem da tora *</label>
                                     <select id="entOrigemTora" required>
