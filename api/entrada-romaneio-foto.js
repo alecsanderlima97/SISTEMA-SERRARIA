@@ -21,10 +21,10 @@ module.exports = async function handler(req, res) {
         if (!match || imagem.length > 6 * 1024 * 1024) return res.status(400).json({ error: 'Envie uma foto JPG, PNG ou WEBP de até 4 MB.' });
         const key = process.env.OPENAI_API_KEY;
         if (!key) return res.status(503).json({ error: 'Leitura indisponível: serviço de imagem não configurado no servidor.' });
-        const response = await fetch('https://api.openai.com/v1/responses', {
+        const modelRequest = model => fetch('https://api.openai.com/v1/responses', {
             method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                model: process.env.OPENAI_VISION_MODEL || 'gpt-5-mini',
+                model,
                 instructions: INSTRUCOES,
                 input: [{ role: 'user', content: [
                     { type: 'input_text', text: 'Extraia os dados desta imagem para a prévia de conferência.' },
@@ -32,7 +32,13 @@ module.exports = async function handler(req, res) {
                 ] }]
             })
         });
-        const data = await response.json().catch(() => ({}));
+        let response = await modelRequest(process.env.OPENAI_VISION_MODEL || 'gpt-6.1-terra');
+        let data = await response.json().catch(() => ({}));
+        const modelError = String(data.error?.message || '');
+        if (!response.ok && /deprecated|deprecat|does not exist|not found|retired/i.test(modelError)) {
+            response = await modelRequest('gpt-6.1-terra');
+            data = await response.json().catch(() => ({}));
+        }
         if (!response.ok) return res.status(502).json({ error: data.error?.message || 'Falha ao ler a imagem.' });
         const text = data.output_text || (data.output || []).flatMap(item => item.content || []).map(part => part.text || '').join('\n');
         return res.status(200).json({ dados: jsonResposta(text) });
