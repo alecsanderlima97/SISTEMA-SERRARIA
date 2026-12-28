@@ -1490,7 +1490,8 @@ async function renderizarPrimeiraPaginaPdfFinanceiro(anexo) {
 
 function valorXmlPorTag(xml, tags = []) {
     for (const tag of tags) {
-        const el = xml.getElementsByTagName(tag)?.[0];
+        // alguns emissores usam prefixo (ns2:Numero): procura também só pelo nome do campo
+        const el = xml.getElementsByTagName(tag)?.[0] || primeiroElementoXmlPorNome(xml, tag);
         const texto = el?.textContent?.trim();
         if (texto) return texto;
     }
@@ -1591,11 +1592,33 @@ function extrairDadosNfseXmlFinanceiro(xml) {
     };
 }
 
+// CT-e (conhecimento de transporte / frete): layout próprio, sem infNFe.
+function extrairDadosCteXmlFinanceiro(xml) {
+    if (!primeiroElementoXmlPorNome(xml, 'infCte')) return null;
+    const emit = primeiroElementoXmlPorNome(xml, 'emit');
+    const ide = primeiroElementoXmlPorNome(xml, 'ide');
+    const valor = numeroXmlFinanceiro(valorXmlPorTag(xml, ['vTPrest', 'vRec']));
+    if (!valor) return null;
+    const nome = valorXmlNoElemento(emit, 'xNome') || 'CT-E';
+    return {
+        tipo: 'NOTA FISCAL', descricao: nome, fornecedor: nome, cnpj: valorXmlNoElemento(emit, 'CNPJ'),
+        numeroDocumento: valorXmlNoElemento(ide, 'nCT'), chaveNfe: valorXmlPorTag(xml, ['chCTe']),
+        vencimento: '', dataEmissao: normalizarDataXmlFinanceiro(valorXmlNoElemento(ide, 'dhEmi')),
+        valor, produtos: [], parcelas: [], pagamento: { formas: [], indPag: '' },
+        confianca: 'alta', confiancaData: 'alta', fonteVencimento: 'XML CT-e', analisadoPorIA: false,
+        geraCobranca: false, situacaoDocumento: 'AGUARDANDO_BOLETO'
+    };
+}
+
 function extrairDadosXmlFinanceiro(texto) {
     const limpo = String(texto || '').replace(/^\uFEFF/, '').replace(/^[^<]+/, '');
     const xml = new DOMParser().parseFromString(limpo, 'text/xml');
     const erro = xml.getElementsByTagName('parsererror')?.[0];
     if (erro) return null;
+    const cte = extrairDadosCteXmlFinanceiro(xml);
+    if (cte) return cte;
+    // cancelamento e carta de correção não são nota: não há o que lançar
+    if (primeiroElementoXmlPorNome(xml, 'infEvento') && !primeiroElementoXmlPorNome(xml, 'infNFe')) return null;
     if (!primeiroElementoXmlPorNome(xml, 'infNFe') && !primeiroElementoXmlPorNome(xml, 'ICMSTot')) {
         const nfse = extrairDadosNfseXmlFinanceiro(xml);
         if (nfse) return nfse;
@@ -3955,6 +3978,7 @@ function motivoFalhaLeituraFinanceiro(item) {
     if (!item) return 'não encontrado';
     if (item.leituraErro === 'senha') return 'PDF com senha';
     const faltando = camposFaltandoFinanceiro(item);
+    if (/\.xml$/i.test(item.documento?.nome || '')) return 'XML não reconhecido (evento/cancelamento ou formato diferente)';
     return faltando.length ? `IA não achou: ${faltando.join(', ')}` : 'IA não reconheceu os dados';
 }
 window.filtrarFalhasCaixaFinanceiro = function() {
