@@ -129,6 +129,89 @@ function obterModeloCaminhaoEntrada() {
     return document.getElementById('entCaminhaoManual')?.value || '';
 }
 
+async function comprimirFotoRomaneioEntrada(file) {
+    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')) {
+        if (!window.pdfjsLib) throw new Error('Leitor de PDF não carregou. Atualize a página.');
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'assets/vendor/pdfjs/pdf.worker.min.js';
+        const bytes = await file.arrayBuffer();
+        const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(bytes) }).promise;
+        const page = await pdf.getPage(1);
+        const viewport = page.getViewport({ scale: 1.6 });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.floor(viewport.width); canvas.height = Math.floor(viewport.height);
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        return canvas.toDataURL('image/jpeg', .86);
+    }
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Não foi possível abrir a imagem.'));
+        reader.onload = () => {
+            const image = new Image();
+            image.onerror = () => reject(new Error('O arquivo não é uma imagem válida.'));
+            image.onload = () => {
+                const scale = Math.min(1, 1800 / Math.max(image.width, image.height));
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.round(image.width * scale);
+                canvas.height = Math.round(image.height * scale);
+                canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+                resolve(canvas.toDataURL('image/jpeg', 0.86));
+            };
+            image.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+async function lerFotoRomaneioEntrada(file) {
+    try {
+        const imagem = await comprimirFotoRomaneioEntrada(file);
+        const idToken = await auth.currentUser?.getIdToken();
+        if (!idToken) throw new Error('Sessão expirada. Entre novamente no sistema.');
+        const response = await fetch('/api/entrada-romaneio-foto', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ imagem, idToken })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Não foi possível ler a foto.');
+        const dados = result.dados || {};
+        const truckName = String(dados.caminhao || '').toUpperCase();
+        const matches = transportesEntradaAtuais.filter(item => /CONSTELLATION|CONST/i.test(String(item.caminhao || item.modelo || '')) && (!truckName || /CONST/i.test(truckName)));
+        const missing = [];
+        const valores = {
+            entRomaneio: dados.romaneioNum || '', entData: dados.data || '', entMotorista: dados.motorista || '',
+            entMato: dados.mato || '', entComp: dados.comprimentoM ?? '', entLarg: dados.larguraM ?? ''
+        };
+        (dados.alturasEsquerda || []).slice(0, 4).forEach((v, i) => { valores[`entAltEsq${i + 1}`] = v ?? ''; });
+        (dados.alturasDireita || []).slice(0, 4).forEach((v, i) => { valores[`entAltDir${i + 1}`] = v ?? ''; });
+        const linhasResumo = [
+            `Romaneio: ${valores.entRomaneio || 'não lido'}`, `Data: ${valores.entData || 'não lida'}`,
+            `Fornecedor: ${dados.fornecedor || 'não lido'}`, `Motorista: ${valores.entMotorista || 'não lido'}`,
+            `Madeira: ${dados.madeira || 'não lida'}`, `Caminhão: Constellation`,
+            `Placa: ${matches.length === 1 ? matches[0].placa : matches.length > 1 ? 'escolher na frota' : 'não encontrado na frota'}`,
+            `Comprimento/largura: ${valores.entComp || '?'} m / ${valores.entLarg || '?'} m`,
+            `Alturas E: ${(dados.alturasEsquerda || []).filter(v => v != null).join(', ') || 'não lidas'}`,
+            `Alturas D: ${(dados.alturasDireita || []).filter(v => v != null).join(', ') || 'não lidas'}`,
+            `Dúvidas da leitura: ${(dados.duvidas || []).join(', ') || 'nenhuma sinalizada'}`
+        ];
+        if (!window.confirm(`Confira a leitura antes de preencher o formulário:\n\n${linhasResumo.join('\n')}\n\nOK = aplicar para revisão. Cancelar = descartar leitura.`)) return;
+        Object.entries(valores).forEach(([id, value]) => { if (value !== '' && value != null) document.getElementById(id).value = value; else missing.push(id); });
+        if (dados.madeira) {
+            const produto = document.getElementById('entProdutoCarga');
+            const option = [...produto.options].find(o => o.value.includes(String(dados.madeira).toUpperCase()));
+            if (option) produto.value = option.value;
+        } else missing.push('Tipo de madeira');
+        if (matches.length === 1) {
+            document.getElementById('entCaminhao').value = matches[0].chave;
+            preencherTransporteEntrada(matches[0]);
+        } else if (matches.length > 1) missing.push('Escolher qual Constellation');
+        else missing.push('Caminhão/placa: Constellation não localizado na frota');
+        calcularVolumeAtual();
+        alert(`Pré-preenchimento aplicado. Revise os campos antes de salvar.\n\n${missing.length ? `Confira ou complete:\n- ${[...new Set(missing)].join('\n- ')}` : 'Os campos identificados foram preenchidos; confira os valores e confirme no formulário.'}`);
+    } catch (error) {
+        alert(error.message || 'Falha na leitura do romaneio.');
+    }
+}
+
 function localizarTransporteEntrada(entrada) {
     if (!entrada) return null;
     if (entrada.frotaId) {
@@ -3304,6 +3387,16 @@ function inicializarModuloEntrada() {
     entData = document.getElementById('entData');
     entHorario = document.getElementById('entHorario');
     carregarTransportesEntrada();
+
+    const cameraRomaneio = document.getElementById('fotoRomaneioEntradaCamera');
+    const arquivoRomaneio = document.getElementById('fotoRomaneioEntradaArquivo');
+    document.getElementById('btnFotoRomaneioEntrada')?.addEventListener('click', () => cameraRomaneio?.click());
+    document.getElementById('btnAnexarRomaneioEntrada')?.addEventListener('click', () => arquivoRomaneio?.click());
+    [cameraRomaneio, arquivoRomaneio].forEach(input => input?.addEventListener('change', () => {
+        const file = input.files?.[0];
+        input.value = '';
+        if (file) lerFotoRomaneioEntrada(file);
+    }));
 
     const transporteEntradaSelect = document.getElementById('entCaminhao');
     if (transporteEntradaSelect) {
