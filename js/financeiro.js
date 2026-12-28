@@ -2832,6 +2832,13 @@ window.importarFilaMonitorFinanceiro = async function(files) {
     ].filter(Boolean).join('\n'));
 };
 
+// "2026-12-01" vira 30/11 21h no fuso do Brasil se lida com new Date(); trata data pura como dia local.
+function dataPagamentoFinanceiro(valor) {
+    const texto = String(valor || '');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(texto)) return new Date(`${texto}T12:00:00`);
+    return new Date(texto);
+}
+
 function calcularKpisFinanceiro() {
     const lista = obterLancamentosFinanceiros();
     const agora = new Date();
@@ -2843,7 +2850,7 @@ function calcularKpisFinanceiro() {
     const aberto = cobrancas.filter(item => !item.pago).reduce((acc, item) => acc + Number(item.valor || 0), 0);
     const pagoMes = lista.filter(item => {
         if (!item.pago || !item.pagoEm) return false;
-        const dt = new Date(item.pagoEm);
+        const dt = dataPagamentoFinanceiro(item.pagoEm);
         return dt.getMonth() === mes && dt.getFullYear() === ano;
     }).reduce((acc, item) => acc + Number(item.valor || 0), 0);
 
@@ -3543,6 +3550,8 @@ function aplicarEstadoVisualFinanceiro() {
 window.limparFinanceiroForm = function() {
     document.getElementById('financeiroForm')?.reset();
     document.getElementById('financeiroId').value = '';
+    const tituloForm = document.getElementById('financeiroTituloForm');
+    if (tituloForm && /Editando/.test(tituloForm.textContent)) tituloForm.innerHTML = '<i class="fa-solid fa-plus-circle"></i> Novo documento financeiro';
     financeiroClassificacaoManual = false;
     document.querySelectorAll('.financeiro-classificacao-manual').forEach(elemento => {
         elemento.hidden = true;
@@ -3581,7 +3590,7 @@ function renderPrevisaoFinanceiro() {
     const soma = l => l.reduce((s, i) => s + Number(i.valor || 0), 0);
     const pagoMes = obterLancamentosFinanceiros().filter(i => {
         if (!i.pago || !i.pagoEm) return false;
-        const d = new Date(i.pagoEm);
+        const d = dataPagamentoFinanceiro(i.pagoEm);
         return d.getMonth() === hoje.getMonth() && d.getFullYear() === hoje.getFullYear();
     }).reduce((s, i) => s + Number(i.valor || 0), 0);
     const totalProx = soma(proximos), totalAtr = soma(atrasados);
@@ -3648,6 +3657,7 @@ window.renderFinanceiro = function() {
             item.vencimento,
             item.dataEmissao,
             item.ia?.numeroDocumento,
+            item.ia?.fornecedor,
             item.documento?.nome,
             formatarMoeda(item.valor)
         ].some(valor => normalizarTexto(valor).includes(busca)));
@@ -3733,8 +3743,8 @@ window.renderFinanceiro = function() {
                 : '');
 
         return `
-            <tr class="financeiro-row ${duplicado ? 'financeiro-row-duplicado' : ''}" title="${tooltipLancamento}" onclick="window.toggleFinanceiroLinha('${escapeJsStringFinanceiro(item.id)}', event)">
-                <td><input type="checkbox" class="financeiro-check" value="${item.id}" onchange="window.atualizarSelecaoFinanceiro()"></td>
+            <tr class="financeiro-row ${duplicado ? 'financeiro-row-duplicado' : ''}" title="${escapeHtmlFinanceiro(tooltipLancamento)}" onclick="window.toggleFinanceiroLinha('${escapeJsStringFinanceiro(item.id)}', event)">
+                <td><input type="checkbox" class="financeiro-check" value="${escapeHtmlFinanceiro(item.id)}" onchange="window.atualizarSelecaoFinanceiro()"></td>
                 <td><span class="financeiro-tipo-pill">${escapeHtmlFinanceiro(item.tipo || 'Documento')}</span></td>
                 <td class="financeiro-descricao-cell"><strong>${escapeHtmlFinanceiro(item.descricao || 'Sem descrição')}</strong>${duplicado ? '<span class="financeiro-duplicado-badge"><i class="fa-solid fa-copy"></i> Possível duplicado</span>' : ''}${item.ia ? `<small class="financeiro-ia-line"><i class="fa-solid fa-wand-magic-sparkles"></i> IA ${escapeHtmlFinanceiro(item.ia.confianca || 'media')}${item.ia.fornecedor ? ` - ${escapeHtmlFinanceiro(item.ia.fornecedor)}` : ''}</small>` : ''}${vinculoRomaneio}${vinculoResumo}<small>${escapeHtmlFinanceiro(item.observacao || '')}</small></td>
                 <td>${dataBR(dataExibicao)}${ehNota ? '<small>Emissão fiscal</small>' : ''}</td>
@@ -4796,7 +4806,13 @@ window.editarFinanceiro = function(id) {
     preencherNomeArquivo('documento', item.documento ? { name: item.documento.nome } : null);
     preencherNomeArquivo('comprovante', item.comprovante ? { name: item.comprovante.nome } : null);
     atualizarStatusToggle();
-    window.scrollTo({ top: document.getElementById('view-financeiro').offsetTop, behavior: 'smooth' });
+    const corpoForm = document.getElementById('financeiroFormBody');
+    if (corpoForm?.classList.contains('is-collapsed')) window.toggleFinanceiroBloco('financeiroFormBody');
+    const tituloForm = document.getElementById('financeiroTituloForm');
+    if (tituloForm) tituloForm.innerHTML = `<i class="fa-solid fa-pen-to-square"></i> Editando: ${escapeHtmlFinanceiro(item.descricao || item.tipo || 'registro')}`;
+    const cartaoForm = document.querySelector('#view-financeiro .financeiro-form-card');
+    cartaoForm?.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    setTimeout(() => document.getElementById('financeiroDescricao')?.focus({ preventScroll: true }), 350);
 };
 
 window.alternarPagoFinanceiro = async function(id) {
