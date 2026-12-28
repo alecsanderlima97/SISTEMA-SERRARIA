@@ -449,13 +449,39 @@ function extrairIdentificadoresFinanceiros(item = {}) {
     return Array.from(ids);
 }
 
-function chavesFortesVinculoFinanceiro(item = {}) {
-    return extrairIdentificadoresFinanceiros(item)
-        .filter(chave => /^(nfe|linha|barcode):/.test(chave));
+// Boleto traz a linha digitável (47) e o comprovante costuma trazer o código de barras (44):
+// as duas formas viram o mesmo código de 44 dígitos para poderem casar.
+function codigoBarrasCanonicoFinanceiro(valor = '') {
+    const d = String(valor).replace(/\D/g, '');
+    if (d.length === 44) return d;
+    if (d.length === 47) return d.slice(0, 4) + d[32] + d.slice(33) + d.slice(4, 9) + d.slice(10, 20) + d.slice(21, 31);
+    if (d.length === 48 && d[0] === '8') return d.slice(0, 11) + d.slice(12, 23) + d.slice(24, 35) + d.slice(36, 47);
+    return '';
 }
 
-function normalizarFornecedorVinculoFinanceiro(item = {}) {
-    return normalizarTexto(item.ia?.fornecedor || item.fornecedor || '').replace(/[^A-Z0-9]/g, '');
+function chavesFortesVinculoFinanceiro(item = {}) {
+    const chaves = extrairIdentificadoresFinanceiros(item)
+        .filter(chave => /^(nfe|linha|barcode):/.test(chave));
+    const codigos = chaves.filter(chave => !chave.startsWith('nfe:'))
+        .map(chave => codigoBarrasCanonicoFinanceiro(chave.split(':')[1]))
+        .filter(Boolean)
+        .map(codigo => `barcode:${codigo}`);
+    return [...new Set([...codigos, ...chaves])];
+}
+
+// O pagador é a própria serraria: nome e CNPJ dela nunca identificam um fornecedor.
+function nomeProprioFinanceiro(nome = '') {
+    return /VANMART/i.test(String(nome));
+}
+function cnpjFornecedorFinanceiro(item = {}) {
+    const cnpj = String(item.ia?.cnpj || '').replace(/\D/g, '');
+    const proprio = String(window.dadosSerrariaEmitente?.cnpj || '').replace(/\D/g, '');
+    return cnpj && cnpj !== proprio ? cnpj : '';
+}
+
+function chaveFornecedorVinculoFinanceiro(item = {}) {
+    const nome = item.ia?.fornecedor || item.fornecedor || '';
+    return nomeProprioFinanceiro(nome) ? '' : chaveNomeFornecedorFinanceiro(nome);
 }
 
 function diferencaDiasFinanceiro(dataA, dataB) {
@@ -491,8 +517,8 @@ function obterSugestoesVinculoFinanceiro(registro, lista = []) {
     const grupoAtual = grupoVinculoFinanceiro(registro);
     if (!gruposVinculaveis.has(grupoAtual)) return [];
     const fortesAtuais = new Set(chavesFortesVinculoFinanceiro(registro));
-    const cnpjAtual = String(registro.ia?.cnpj || '').replace(/\D/g, '');
-    const fornecedorAtual = normalizarFornecedorVinculoFinanceiro(registro);
+    const cnpjAtual = cnpjFornecedorFinanceiro(registro);
+    const fornecedorAtual = chaveFornecedorVinculoFinanceiro(registro);
     const valorAtual = valorCentavosFinanceiro(registro.valor);
     const dataAtual = registro.dataEmissao || registro.emissao || registro.vencimento || '';
     if (!fortesAtuais.size && !cnpjAtual && !fornecedorAtual) return [];
@@ -504,15 +530,17 @@ function obterSugestoesVinculoFinanceiro(registro, lista = []) {
             if (grupoItem === grupoAtual || !gruposVinculaveis.has(grupoItem)) return null;
             const fortesItem = new Set(chavesFortesVinculoFinanceiro(item));
             const identificadorComum = Array.from(fortesAtuais).find(chave => fortesItem.has(chave));
-            const cnpjComum = cnpjAtual && cnpjAtual === String(item.ia?.cnpj || '').replace(/\D/g, '') ? cnpjAtual : '';
-            const fornecedorComum = fornecedorAtual && fornecedorAtual === normalizarFornecedorVinculoFinanceiro(item);
+            const cnpjItem = cnpjFornecedorFinanceiro(item);
+            const cnpjComum = cnpjAtual && cnpjAtual === cnpjItem ? cnpjAtual : '';
+            const fornecedorComum = fornecedorAtual && fornecedorAtual === chaveFornecedorVinculoFinanceiro(item);
             const valoresItem = [valorCentavosFinanceiro(item.valor), ...(item.ia?.parcelas || []).map(p => valorCentavosFinanceiro(p.valor))];
             const valoresAtual = [valorAtual, ...(registro.ia?.parcelas || []).map(p => valorCentavosFinanceiro(p.valor))];
             const mesmoValor = valoresAtual.some(v => v > 0 && valoresItem.includes(v));
             const numA = numeroNotaVinculoFinanceiro(registro), numB = numeroNotaVinculoFinanceiro(item);
-            const mesmaNota = Boolean(numA && numB && numA === numB && (cnpjAtual ? (!String(item.ia?.cnpj || '').replace(/\D/g, '') || cnpjAtual === String(item.ia?.cnpj || '').replace(/\D/g, '')) : true));
+            const mesmaNota = Boolean(numA && numB && numA === numB && (!cnpjAtual || !cnpjItem || cnpjAtual === cnpjItem));
             const dias = diferencaDiasFinanceiro(dataAtual, item.dataEmissao || item.emissao || item.vencimento || '');
-            const dataProxima = dias !== null && dias <= 45;
+            const envolveNota = grupoAtual === 'NOTA_FISCAL' || grupoItem === 'NOTA_FISCAL';
+            const dataProxima = dias !== null && dias <= (envolveNota ? 120 : 45);
             if (!identificadorComum && !mesmaNota && !(cnpjComum && mesmoValor && dataProxima) && !(fornecedorComum && mesmoValor && dataProxima)) return null;
 
             const confianca = (identificadorComum || (mesmaNota && (cnpjComum || mesmoValor))) ? 'alta' : (cnpjComum || mesmaNota ? 'media' : 'baixa');
@@ -1745,10 +1773,11 @@ function normalizarDadosIAFinanceiro(dados = {}) {
     const tipo = normalizarTexto(dados.tipo || 'DOCUMENTO');
     const ehNota = /(?:^|[^A-Z0-9])(?:NOTA FISCAL|DANFE|NF-?E|NFS-?E|XML)(?![A-Z])/.test(tipo);
     const ehComprovante = /COMPROVANTE/.test(tipo);
+    const leuPagador = !ehNota && (nomeProprioFinanceiro(fornecedor) || nomeProprioFinanceiro(descricao));
     return {
         tipo,
-        descricao: normalizarTexto(descricao).slice(0, 90),
-        fornecedor: normalizarTexto(fornecedor),
+        descricao: leuPagador ? 'PENDENTE DE CONFERENCIA' : normalizarTexto(descricao).slice(0, 90),
+        fornecedor: leuPagador ? '' : normalizarTexto(fornecedor),
         cnpj: dados.cnpj || '',
         vencimento: ehNota || ehComprovante ? '' : (dados.vencimento || ''),
         dataEmissao: dados.dataEmissao || dados.emissao || (ehComprovante ? dados.vencimento || '' : ''),
@@ -1767,7 +1796,7 @@ function normalizarDadosIAFinanceiro(dados = {}) {
         fonteVencimento: dados.fonteVencimento || '',
         observacaoIA: dados.observacao || '',
         analisadoPorIA: true,
-        precisaConferencia: dados.confianca === 'baixa' || dados.confiancaData === 'baixa',
+        precisaConferencia: leuPagador || dados.confianca === 'baixa' || dados.confiancaData === 'baixa',
         geraCobranca: !ehNota,
         situacaoDocumento: ehNota ? (dados.situacaoDocumento === 'PAGO_A_VISTA' ? 'PAGO_A_VISTA' : 'AGUARDANDO_BOLETO') : (dados.situacaoDocumento || 'A_PAGAR')
     };
@@ -2019,16 +2048,40 @@ function extrairDadosNotaFiscalTextoFinanceiro(texto, textoBusca, limpo) {
 // Boleto bancario (47 digitos): campo 5 = fator de vencimento (4) + valor (10).
 // Fator: base 07/10/1997; a partir de 22/02/2025 recomeca em 1000. Escolhe a data mais proxima de hoje.
 // Arrecadacao/concessionaria (48 digitos, comeca com 8): so o valor.
+function mod10Financeiro(numeros) {
+    let soma = 0;
+    for (let i = numeros.length - 1, peso = 2; i >= 0; i--, peso = peso === 2 ? 1 : 2) {
+        const p = Number(numeros[i]) * peso;
+        soma += p > 9 ? p - 9 : p;
+    }
+    return (10 - (soma % 10)) % 10;
+}
+function codigoBarrasValidoFinanceiro(codigo) {
+    let soma = 0;
+    const semDv = codigo.slice(0, 4) + codigo.slice(5);
+    for (let i = semDv.length - 1, peso = 2; i >= 0; i--, peso = peso === 9 ? 2 : peso + 1) soma += Number(semDv[i]) * peso;
+    const dv = 11 - (soma % 11);
+    return Number(codigo[4]) === (dv > 9 ? 1 : dv);
+}
+// Evita que uma sequência qualquer de números do documento seja tomada como boleto.
+function linhaDigitavelValidaFinanceiro(linha) {
+    return mod10Financeiro(linha.slice(0, 9)) === Number(linha[9])
+        && mod10Financeiro(linha.slice(10, 20)) === Number(linha[20])
+        && mod10Financeiro(linha.slice(21, 31)) === Number(linha[31])
+        && codigoBarrasValidoFinanceiro(codigoBarrasCanonicoFinanceiro(linha));
+}
 function decodificarLinhaDigitavelFinanceiro(texto) {
     const bruto = String(texto || '');
     const m = bruto.match(/(\d{5})[.\s]?(\d{5})\s+(\d{5})[.\s]?(\d{6})\s+(\d{5})[.\s]?(\d{6})\s+(\d)\s+(\d{14})/);
     let linha = m ? m.slice(1).join('') : '';
-    if (!linha) linha = bruto.replace(/[.\s-]/g, '').match(/(?<!\d)[0-7]\d{46}(?!\d)/)?.[0] || '';
-    if (linha.length === 47) {
+    if (!linha || !linhaDigitavelValidaFinanceiro(linha)) {
+        linha = (bruto.replace(/[.\s-]/g, '').match(/(?<!\d)[0-7]\d{46}(?!\d)/g) || []).find(linhaDigitavelValidaFinanceiro) || '';
+    }
+    if (linha) {
         const campo5 = linha.slice(33);
         return montarLinhaDecodificadaFinanceiro(linha, Number(campo5.slice(0, 4)), Number(campo5.slice(4)));
     }
-    const barras = bruto.replace(/[.\s-]/g, '').match(/(?<!\d)[0-7]\d{43}(?!\d)/)?.[0];
+    const barras = (bruto.replace(/[.\s-]/g, '').match(/(?<!\d)[0-7]\d{43}(?!\d)/g) || []).find(codigoBarrasValidoFinanceiro);
     if (barras) return montarLinhaDecodificadaFinanceiro(barras, Number(barras.slice(5, 9)), Number(barras.slice(9, 19)));
     const arrec = bruto.match(/(8\d{10})[-\s]?\d\s+(\d{11})[-\s]?\d\s+(\d{11})[-\s]?\d\s+(\d{11})[-\s]?\d/);
     if (arrec) {
@@ -2056,13 +2109,15 @@ function aplicarLinhaDigitavelFinanceiro(dados, texto) {
     if (!ld) return dados;
     const out = { ...dados, linhaDigitavel: dados.linhaDigitavel || ld.linhaDigitavel };
     if (ld.valor > 0) out.valor = ld.valor;
-    if (ld.vencimento && (!out.vencimento || out.confiancaData === 'baixa' || out.precisaConferencia)) {
+    const divergiu = Boolean(ld.vencimento && out.vencimento && out.vencimento !== ld.vencimento);
+    if (ld.vencimento) {
         out.vencimento = ld.vencimento;
         out.confiancaData = 'alta';
         out.fonteVencimento = 'linha digitável';
     }
     if (!out.tipo || /DOCUMENTO/i.test(out.tipo)) out.tipo = ld.arrecadacao ? 'CONTA' : 'BOLETO';
     if (out.valor > 0 && out.vencimento && !descricaoFinanceiraRuim(out.descricao)) out.precisaConferencia = false;
+    if (divergiu) out.observacaoIA = [out.observacaoIA, 'Vencimento ajustado pela linha digitável.'].filter(Boolean).join(' ');
     return out;
 }
 
@@ -4739,7 +4794,11 @@ async function analisarFinanceiroImportados(ids = []) {
         else falhas++;
         await new Promise(resolve => setTimeout(resolve, 120));
     }
-    try { await sugerirVinculosFinanceiroSilencioso(); } catch (error) { console.warn('Sugestao automatica de vinculos falhou:', error); }
+    try {
+        await sugerirVinculosFinanceiroSilencioso();
+        const comprovantes = obterLancamentosFinanceiros().filter(item => !item.processoVinculoId && classeDocumentoFinanceiro(item) === 'comprovante');
+        for (const item of comprovantes) await vincularComprovanteAutomaticoFinanceiro(item.id);
+    } catch (error) { console.warn('Sugestao automatica de vinculos falhou:', error); }
     renderFinanceiro();
     if (resumo) resumo.textContent = `${ids.length} importado(s) | ${lidos} lido(s), ${falhas} pendente(s)`;
 }
@@ -5839,7 +5898,7 @@ function chaveNomeFornecedorFinanceiro(nome = '') {
 function nomeFornecedorFinanceiro(item = {}) {
     const candidatos = [item.ia?.fornecedor, item.fornecedor, item.descricao].filter(Boolean);
     for (const c of candidatos) {
-        if (descricaoFinanceiraRuim(c) || nomeEmbaralhadoFinanceiro(c)) continue;
+        if (descricaoFinanceiraRuim(c) || nomeEmbaralhadoFinanceiro(c) || nomeProprioFinanceiro(c)) continue;
         if (classeDocumentoFinanceiro(item) === 'comprovante' && FIN_REGEX_COMPROVANTE_NOME.test(normalizarTexto(c))) continue;
         if (c === item.ia?.fornecedor || c === item.fornecedor) return String(c).trim();
         // nome vindo do nome do arquivo: tira "FATURA", "BOLETO", "NF", numeros etc.
@@ -5854,7 +5913,7 @@ function montarPastasFornecedoresFinanceiro(lista) {
     const porCnpj = new Map();
     const porNome = new Map();
     lista.forEach(item => {
-        const cnpj = String(item.ia?.cnpj || '').replace(/\D/g, '');
+        const cnpj = cnpjFornecedorFinanceiro(item);
         const nome = nomeFornecedorFinanceiro(item);
         if (!nome && cnpj.length < 11 && item.processoVinculoId) return; // aparece junto do grupo ligado
         const chaveNome = chaveNomeFornecedorFinanceiro(nome);
