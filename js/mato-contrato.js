@@ -1,7 +1,7 @@
 // Mapa > mato: importação do contorno (KML/KMZ do Google Earth), mapa com os contornos,
 // parcelas do contrato e valor do empreiteiro no mato. Cálculos em mato-geo-core.mjs.
 import { lerKml, areaContorno, centroide, simplificar, parcelasContrato, situacaoPrazoCorte } from './mato-geo-core.mjs?v=1';
-import { lerCoordenadas } from './mapa-core.mjs?v=1';
+import { lerCoordenadas, lerReferencia } from './mapa-core.mjs?v=2';
 
 const $ = id => document.getElementById(id);
 const rs = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -108,14 +108,14 @@ function desenharMato(L, camada, m, cor, destaque) {
 }
 
 // Mapa principal: todos os matos da lista. Clicar no mato mostra os dados.
-let ultimoRender = { matos: [], selecionado: null, minhaLocalizacao: null }, ultimoFoco = '';
+let ultimoRender = { matos: [], selecionado: null, minhaLocalizacao: null, referencia: null }, ultimoFoco = '';
 const mapaVisivel = id => $(id)?.offsetParent !== null && $(id)?.offsetWidth > 0;
 async function desenharGeral() {
     if (!mapaVisivel('mapaGeral')) return;
     const g = await obterMapa('mapaGeral');
     if (!g) return;
     const { L, mapa, camada } = g;
-    const { matos, selecionado, minhaLocalizacao } = ultimoRender;
+    const { matos, selecionado, minhaLocalizacao, referencia } = ultimoRender;
     mapa.invalidateSize();
     camada.clearLayers();
     const limites = [];
@@ -131,11 +131,12 @@ async function desenharGeral() {
         if (ativo) doSelecionado = pts;
     });
     if (minhaLocalizacao) L.circleMarker([minhaLocalizacao.latitude, minhaLocalizacao.longitude], { radius: 7, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).bindTooltip('Você está aqui').addTo(camada);
+    if (referencia) L.circleMarker([referencia.latitude, referencia.longitude], { radius: 11, color: '#fff', weight: 3, fillColor: '#dc2626', fillOpacity: 1 }).bindTooltip('Local buscado', { permanent: true, direction: 'top', offset: [0, -8] }).addTo(camada);
     // só reposiciona quando muda a lista ou a seleção, para não tirar a pessoa do lugar
-    const foco = JSON.stringify([selecionado, doSelecionado, limites]);
+    const foco = JSON.stringify([selecionado, doSelecionado, limites, referencia]);
     if (foco === ultimoFoco) return;
     ultimoFoco = foco;
-    const alvo = doSelecionado.length ? doSelecionado : limites;
+    const alvo = referencia ? [[referencia.latitude, referencia.longitude]] : doSelecionado.length ? doSelecionado : limites;
     if (alvo.length) mapa.fitBounds(alvo, { padding: [50, 50], maxZoom: 15, animate: false });
 }
 document.addEventListener('mapa:render', e => { ultimoRender = e.detail; desenharGeral(); });
@@ -180,6 +181,7 @@ async function acharEndereco() {
     const status = $('mapaLocalStatus'), botao = $('mapaAcharEndereco');
     const q = $('mapaEndereco')?.value.trim();
     if (!q) { status.textContent = 'Escreva a cidade ou o bairro para procurar.'; $('mapaEndereco')?.focus(); return; }
+    if (marcarReferencia()) return;
     botao.disabled = true;
     status.textContent = 'Procurando...';
     try {
@@ -196,13 +198,20 @@ async function acharEndereco() {
     } finally { botao.disabled = false; }
 }
 
+// Referência digitada no endereço (24°19'06.5"S 48°48'31.4"W) marca o ponto sozinha.
+function marcarReferencia() {
+    const c = lerReferencia($('mapaEndereco')?.value);
+    if (c) marcarLocal(c.latitude, c.longitude, 'Local marcado pela referência.');
+    return Boolean(c);
+}
+
 function lerLocalColado() {
     const campo = $('mapaColarLocal');
     if (!campo.value.trim()) return;
     const c = lerCoordenadas(campo.value);
-    if (c) { campo.value = ''; marcarLocal(c.latitude, c.longitude, 'Local marcado pelas coordenadas.'); }
+    if (c) marcarLocal(c.latitude, c.longitude, 'Local marcado pelas coordenadas.');
     else if (/goo\.gl/i.test(campo.value)) $('mapaLocalStatus').textContent = 'Link curto não traz as coordenadas. Abra o link no navegador e copie o endereço completo.';
-    else $('mapaLocalStatus').textContent = 'Não achei coordenadas nesse texto. Exemplo: -24.220833, -48.765833';
+    else $('mapaLocalStatus').textContent = 'Não achei coordenadas nesse texto. Exemplos: -24.220833, -48.765833 ou 24°13\'15.0"S 48°45\'57.0"W';
 }
 
 function renderParcelas() {
@@ -257,6 +266,7 @@ function instalar() {
     });
     ['mapaLatitude', 'mapaLongitude'].forEach(id => $(id)?.addEventListener('change', desenharMapa));
     $('mapaAcharEndereco')?.addEventListener('click', acharEndereco);
+    $('mapaEndereco')?.addEventListener('input', marcarReferencia);
     $('mapaEndereco')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); acharEndereco(); } });
     $('mapaColarLocal')?.addEventListener('input', lerLocalColado);
     $('mapaColarLocal')?.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });

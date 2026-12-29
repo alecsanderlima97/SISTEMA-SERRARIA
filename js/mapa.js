@@ -1,7 +1,7 @@
 import { db, collection, getDocs, addDoc, doc, updateDoc, deleteDoc } from './firebase-init.js';
 import { parcelasContrato, situacaoPrazoCorte } from './mato-geo-core.mjs?v=1';
 import { custoRealMato, parcelasPagasMato } from './mato-custo-core.mjs?v=3';
-import { mesclarMatos } from './mapa-core.mjs?v=1';
+import { mesclarMatos, lerReferencia } from './mapa-core.mjs?v=2';
 
 const MAPA_KEY = 'orquestra_mapa_matos';
 const MAPA_COLLECTION = 'mapa_matos';
@@ -736,7 +736,9 @@ function renderMapaMatos() {
     const resumo = document.getElementById('mapaResumoLista');
     if (!lista) return;
 
-    const busca = normalizarTexto(document.getElementById('mapaBusca')?.value || '');
+    const textoBusca = document.getElementById('mapaBusca')?.value || '';
+    const referencia = lerReferencia(textoBusca); // coordenada na busca mostra o ponto, não filtra a lista
+    const busca = referencia ? '' : normalizarTexto(textoBusca);
     const status = document.getElementById('mapaFiltroStatus')?.value || 'TODOS';
     const filtrados = mapaMatos
         .filter(item => status === 'TODOS' || (item.status || 'EM_ANALISE') === status)
@@ -755,11 +757,15 @@ function renderMapaMatos() {
     else if (situacaoCarga === 'carregando') lista.innerHTML = '<div class="mato-vazio"><p>Carregando...</p></div>';
     else lista.innerHTML = '<div class="mato-vazio"><p>Nenhum mato cadastrado. Cadastre o primeiro para ele aparecer no mapa.</p><button type="button" class="fin-btn fin-btn-principal" onclick="window.novoMapaMato()">Cadastrar mato</button></div>';
 
+    if (referencia) lista.insertAdjacentHTML('afterbegin', '<div class="mato-vazio"><p>Local buscado marcado em vermelho no mapa.</p><button type="button" class="fin-btn fin-btn-principal" onclick="window.novoMapaMato(true)">Cadastrar mato aqui</button></div>');
+
     renderDetalheMato();
-    document.dispatchEvent(new CustomEvent('mapa:render', { detail: { matos: filtrados, selecionado: matoSelecionado, minhaLocalizacao } }));
+    document.dispatchEvent(new CustomEvent('mapa:render', { detail: { matos: filtrados, selecionado: matoSelecionado, minhaLocalizacao, referencia } }));
 }
 
 function selecionarMapaMato(id) {
+    const busca = document.getElementById('mapaBusca');
+    if (busca && lerReferencia(busca.value)) busca.value = ''; // sai do local buscado para mostrar o mato
     matoSelecionado = id;
     renderMapaMatos();
     document.querySelector('#mapaMatosLista [aria-pressed="true"]')?.focus({ preventScroll: true });
@@ -782,9 +788,19 @@ function abrirFormMato(titulo) {
     window.atualizarContratoMato?.(); // o mapa da janela só pode ser medido depois de abrir
 }
 
-function novoMapaMato() {
+function novoMapaMato(noLocalBuscado = false) {
+    const busca = document.getElementById('mapaBusca');
+    const local = noLocalBuscado ? lerReferencia(busca?.value) : null;
     limparMapaMato();
+    if (local) {
+        document.getElementById('mapaEndereco').value = busca.value.trim();
+        document.getElementById('mapaLatitude').value = local.latitude.toFixed(6);
+        document.getElementById('mapaLongitude').value = local.longitude.toFixed(6);
+        busca.value = '';
+        renderMapaMatos();
+    }
     abrirFormMato('Novo mato');
+    if (local) document.getElementById('mapaLocalStatus').textContent = 'Local marcado pela referência.';
 }
 
 function fecharMapaMato() {
