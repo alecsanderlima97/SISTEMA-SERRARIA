@@ -1,4 +1,5 @@
 import { db, auth, collection, addDoc, getDocs, doc, getDoc, deleteDoc, updateDoc, runTransaction } from './firebase-init.js';
+import { cargasDeTora, serradoPorDia } from './patio-toras-core.mjs?v=1';
 
 // ---- MÓDULO DE CONTROLE DE PÁTIO & ETIQUETAS ----
 
@@ -4021,6 +4022,39 @@ window.verPctsPatio3D = async function() {
     }
 };
 
+// Pilha de tora do patio em 3D: cargas da Conferencia, producao do patio e a ultima medida da pilha.
+// A medida fica no relatorio do dia (campo contagemToras); vale a mais recente entre os relatorios.
+async function torasDoPatio(relatorios, atual) {
+    const agora = new Date(), dois = x => String(x).padStart(2, '0');
+    const hoje = `${agora.getFullYear()}-${dois(agora.getMonth() + 1)}-${dois(agora.getDate())}`;
+    const [entradas, romaneios, custo] = await Promise.all([
+        window.FS.getCollection('entradas').catch(() => null),
+        carregarRomaneiosPatioCache(true).catch(() => null),
+        window.FS.getDoc('configuracoes_sistema', 'custo_madeira').catch(() => null)
+    ]);
+    const base = { cargas: [], porDia: new Map(), semInicio: new Set(), contagem: null, hoje };
+    if (!entradas) return { ...base, erro: 'Seu usuário não tem acesso às cargas de tora, ou a internet falhou.' };
+    if (!romaneios) return { ...base, erro: 'Não foi possível ler os romaneios para calcular o que foi serrado.' };
+    const { porDia, semInicio } = serradoPorDia(relatorios, romaneios);
+    const contagem = relatorios.map(r => r?.contagemToras).filter(c => c?.salvoEm).sort((a, b) => String(b.salvoEm).localeCompare(String(a.salvoEm)))[0] || null;
+    return {
+        ...base, cargas: cargasDeTora(entradas), porDia, semInicio, contagem,
+        rendimentoSugerido: numeroToras(custo?.valores?.rendSerrada),
+        aoMedir: atual?.id ? async medida => {
+            const quando = new Date();
+            const data = `${quando.getFullYear()}-${dois(quando.getMonth() + 1)}-${dois(quando.getDate())}`;
+            const contagemToras = {
+                ...medida, data, hora: `${dois(quando.getHours())}:${dois(quando.getMinutes())}`, serradoNoDia: porDia.get(data) || 0,
+                salvoEm: quando.toISOString(), por: auth?.currentUser?.email || ''
+            };
+            await window.FS.updateDoc('patio_relatorios', atual.id, { contagemToras });
+            atual.contagemToras = contagemToras;
+            return contagemToras;
+        } : null
+    };
+}
+const numeroToras = v => Number(String(v ?? '').replace(/[^\d,.]/g, '').replace(',', '.')) || 0;
+
 // Patio em 3D: galpao com os pacotes do patio nas fileiras (1a, 2a e 3a). Base do Laboratorio. So mostra.
 window.verPatio3D = async function() {
     try {
@@ -4028,11 +4062,11 @@ window.verPatio3D = async function() {
         const relatorios = await carregarRelatoriosPatioCache(true);
         const atual = await carregarRelatorioPatioAtual();
         const itens = itensPatioPara3D(atual?.itens || []);
-        if (!itens.length) { alert('Não há pacotes lançados no Fluxo do Pátio.'); return; }
         // arrumacao salva: a mais recente entre os relatorios (passa de um dia para o outro)
         const comLayout = relatorios.filter(r => r?.layout3d?.salvoEm).sort((a, b) => String(b.layout3d.salvoEm).localeCompare(String(a.layout3d.salvoEm)))[0];
         window.abrirPatio3D?.(itens, {
             titulo: 'Pátio em 3D',
+            toras: await torasDoPatio(relatorios, atual),
             layout: comLayout?.layout3d || null,
             aoSalvar: atual?.id ? async layout3d => {
                 await window.FS.updateDoc('patio_relatorios', atual.id, { layout3d });

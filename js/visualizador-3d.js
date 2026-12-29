@@ -2,6 +2,8 @@
 // Somente visualizacao. Usa as regras de pacote de js/montagem-carga.js (window.MontagemCargaCalc).
 // Three.js e carregado sob demanda, so quando o visualizador abre.
 
+import { historicoToras, lugaresDaPilha } from './patio-toras-core.mjs?v=1';
+
 const THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
 const ORBIT_URL = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js';
 
@@ -2342,14 +2344,231 @@ function desenharMunk(x, z) {
         r.position.set(x + l * 1.15, 0.62, z + dz); r.castShadow = true; cena.conteudo.add(r);
     }));
     bloco(x, 2.0, z + 1.0, 0.5, 1.2, 0.5, amarelo);            // coluna do guindaste
-    const lanca = new T.Mesh(new T.BoxGeometry(0.32, 0.32, 4.2), amarelo);
-    lanca.position.set(x, 3.4, z + 2.4); lanca.rotation.x = -0.55; lanca.castShadow = true; cena.conteudo.add(lanca);
-    const braco = new T.Mesh(new T.BoxGeometry(0.26, 0.26, 2.6), amarelo);
-    braco.position.set(x, 3.6, z + 4.8); braco.rotation.x = 0.5; cena.conteudo.add(braco);
-    bloco(x, 2.4, z + 5.6, 0.7, 0.6, 0.5, preto);              // garra
-    rotuloTexto('MUNK FLORESTAL', x, 4.8, z, 0.6);
+    // lanca num grupo que gira na coluna: 0 = para o fundo, -90 graus = pilha de tora, -180 = caminhao
+    const gira = new T.Group();
+    gira.position.set(x, 0, z + 1.0);
+    const peca = (sx, sy, sz, material, y, pz, rx = 0) => { const o = new T.Mesh(new T.BoxGeometry(sx, sy, sz), material); o.position.set(0, y, pz); o.rotation.x = rx; o.castShadow = true; gira.add(o); return o; };
+    peca(0.32, 0.32, 4.2, amarelo, 3.7, 1.4, -0.55);
+    peca(0.26, 0.26, 2.6, amarelo, 4.1, 3.9, 0.5);
+    peca(0.08, 0.9, 0.08, preto, 3.2, 4.9);
+    peca(0.7, 0.5, 0.5, preto, 2.7, 4.9);                       // garra
+    const feixe = new T.Group();                                // toras na garra
+    [[-0.27, 0], [0, 0], [0.27, 0], [-0.13, -0.23], [0.13, -0.23]].forEach(([a, b]) => {
+        const o = new T.Mesh(new T.CylinderGeometry(0.13, 0.13, 2.4, 10), new T.MeshLambertMaterial({ map: texturaTora().casca }));
+        o.rotation.x = Math.PI / 2; o.position.set(a, 2.3 + b, 4.9); feixe.add(o);
+    });
+    feixe.visible = false; gira.add(feixe);
+    gira.rotation.y = -Math.PI / 2;
+    cena.conteudo.add(gira);
+    rotuloTexto('MUNK FLORESTAL', x, 5.6, z, 0.6);
+    return { gira, feixe };
+}
+// ---- pilha de tora do patio: cresce com as cargas da Conferencia de Carga e diminui com a producao ----
+const PILHA_TORA = { altura: 3, largura: 2.4 };
+const escTxt = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const lerBR = t => { const x = String(t ?? '').trim(); return x ? Number(x.includes(',') ? x.replace(/\./g, '').replace(',', '.') : x) : NaN; };
+const dataBR = d => String(d || '').split('-').reverse().slice(0, 2).join('/');
+const diaTora = () => patio.toras?.hist?.dias[patio.toras.dia];
+const saldoTora = () => diaTora()?.saldo ?? 0;
+
+function malhaToras(qtd, raio) {
+    const T = window.THREE, tx = texturaTora();
+    const ponta = () => new T.MeshLambertMaterial({ color: 0xffffff, map: tx.topo });
+    // eixo da tora atravessado (x), ponta virada para o lado
+    const geo = new T.CylinderGeometry(raio, raio, PILHA_TORA.largura, qtd > 3000 ? 7 : 10); geo.rotateZ(Math.PI / 2);
+    return new T.InstancedMesh(geo, [new T.MeshLambertMaterial({ color: 0xffffff, map: tx.casca }), ponta(), ponta()], Math.max(1, qtd));
+}
+function desenharToras(G, munk) {
+    const T = window.THREE, t = patio.toras;
+    if (!t) return;
+    const zMunk = G.b2.z0 + 2, maiorCarga = Math.max(0, ...t.cargas.map(c => c.volume));
+    const maximo = Math.max(0, ...(t.hist?.dias || []).map(d => Math.max(d.saldo, d.antes + d.chegou)), maiorCarga);
+    if (!t.lugares || t.lugares.maximo !== maximo) t.lugares = { ...lugaresDaPilha(maximo, { ...PILHA_TORA, minFileira: Math.max(14, G.W) }), maximo };
+    const P = t.lugares, x0 = G.munkX - 5.3, zIni = zMunk - 1, m4 = new T.Matrix4(), gira = new T.Matrix4();
+    const pilha = malhaToras(P.lugares.length, P.d * 0.485);
+    const maisLonga = P.lugares.reduce((a, l) => Math.max(a, l.fila), 0);
+    P.lugares.forEach((l, i) => {
+        gira.makeRotationX((i * 2.399) % 6.28);
+        pilha.setMatrixAt(i, m4.makeTranslation(x0 - l.fila * (PILHA_TORA.largura + 0.7) + ((i * 7) % 5 - 2) * 0.035, l.y, zIni + l.z).multiply(gira));
+    });
+    pilha.castShadow = pilha.receiveShadow = true; pilha.frustumCulled = false;
+    cena.conteudo.add(pilha);
+    // area marcada no chao, para a pilha vazia tambem ter lugar
+    const xFim = x0 - maisLonga * (PILHA_TORA.largura + 0.7);
+    faixaChao(xFim - 1.5, zIni - 0.2, x0 + 1.5, zIni + P.comprimento + 0.4, 0xb08d62, 0.004);
+
+    // caminhao de tora, de re para o munk; as toras dele somem conforme descarrega
+    const n0 = cena.conteudo.children.length, bau = 7.2;
+    desenharVeiculo([bau], 2.4, { fueiro: 2.4, florestal: true });
+    const cam = new T.Group();
+    cena.conteudo.children.slice(n0).forEach(o => { cena.conteudo.remove(o); if (o.type !== 'GridHelper' && !o.material?.isShadowMaterial) cam.add(o); });
+    const naCarga = Math.ceil(maiorCarga / P.m3PorTora), col = Math.max(1, Math.floor((bau - 0.3) / P.d));
+    const carga = malhaToras(naCarga, P.d * 0.485);
+    for (let i = 0; i < naCarga; i++) {
+        const c = Math.floor(i / col);
+        carga.setMatrixAt(i, m4.makeRotationY(Math.PI / 2).setPosition(-bau / 2 - CAB / 2 + 0.15 + P.d / 2 + (i % col) * P.d + (c % 2 ? P.d / 2 : 0), PISO + P.d / 2 + c * P.d * 0.87, 0));
+    }
+    carga.castShadow = true; carga.frustumCulled = false; carga.count = 0; cam.add(carga);
+    cam.rotation.y = Math.PI / 2;
+    cam.visible = false;
+    cena.conteudo.add(cam);
+    t.v = { pilha, cam, carga, munk, zPara: zMunk - 2.6 - bau / 2 - CAB / 2, xCam: G.munkX, xRot: (x0 + xFim) / 2, zRot: zIni + Math.min(P.comprimento / 2, 7), rot: null };
+    mostrarTora(saldoTora());
+}
+function mostrarTora(m3, aviso) {
+    const t = patio.toras, v = t?.v;
+    if (!v) return;
+    v.pilha.count = Math.min(t.lugares.lugares.length, Math.round(m3 / t.lugares.m3PorTora));
+    const texto = aviso || (t.erro ? 'TORA: sem acesso às cargas' : t.hist ? `TORA · ${fmt(m3, 1)} m³` : 'TORA: falta medir a pilha');
+    if (v.texto !== texto) {
+        if (v.rot) { cena.conteudo.remove(v.rot); v.rot.material.map.dispose(); v.rot.material.dispose(); }
+        v.rot = rotuloTexto(texto, v.xRot, 4.3, v.zRot, 0.8); v.texto = texto;
+    }
+    cena.renderer.shadowMap.needsUpdate = true; cena.sujo = true;
+}
+// leva a camera para a pilha, vendo tambem o munk e o caminhao (de fora do galpao)
+function focarToras() {
+    const v = patio.toras?.v;
+    if (!v || v.focado) return;
+    v.focado = true;
+    enquadrar((v.xRot + v.xCam) / 2, 1, v.zPara + 6, 11, [-0.75, 0.62, -0.75]);
+}
+// no celular o desenho fica abaixo da lista: rola ate ele para a pessoa ver a animacao
+function mostrarPalco() {
+    if (window.matchMedia('(max-width: 760px)').matches) document.getElementById('v3dPalco')?.scrollIntoView({ block: 'start', behavior: semMovimento() ? 'auto' : 'smooth' });
+}
+function pararToras() { if (patio?.toras) patio.toras.vez = (patio.toras.vez || 0) + 1; }
+// anima de 0 a 1; devolve false se foi interrompida (outra acao, janela fechada)
+function animar(ms, passo) {
+    const t = patio.toras, minha = t.vez;
+    return new Promise(ok => {
+        const ini = performance.now();
+        const quadro = agora => {
+            if (atual.modo !== 'patio' || patio.toras !== t || t.vez !== minha || cena.container.offsetParent === null) { ok(false); return; }
+            const k = Math.min(1, Math.max(0, (agora - ini) / ms));
+            passo(k); cena.renderer.shadowMap.needsUpdate = true; cena.sujo = true;
+            if (k < 1) requestAnimationFrame(quadro); else ok(true);
+        };
+        requestAnimationFrame(quadro);
+    });
+}
+const semMovimento = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// caminhao entra de re, o munk passa as toras para a pilha, caminhao sai
+async function descarregar(volume, antes, ms, placa) {
+    const t = patio.toras, v = t.v;
+    if (semMovimento()) { mostrarTora(antes + volume, placa); return true; }
+    const toras = Math.min(v.carga.instanceMatrix.count, Math.round(volume / t.lugares.m3PorTora));
+    const viagens = Math.max(2, Math.min(7, Math.round(ms / 750)));
+    const suave = k => k * k * (3 - 2 * k);
+    v.carga.count = toras; v.cam.visible = true; mostrarTora(antes, placa);
+    v.cam.position.set(v.xCam, 0, v.zPara - 14);
+    let ok = await animar(ms * 0.18, k => { v.cam.position.z = v.zPara - 14 * (1 - suave(k)); });
+    ok = ok && await animar(ms * 0.64, k => {
+        const c = Math.min(viagens - 1e-6, k * viagens), feito = Math.floor(c), f = c - feito;  // f: 0 no caminhao, 0,5 na pilha, 1 no caminhao
+        v.munk.gira.rotation.y = -Math.PI + (Math.PI / 2) * suave(f < 0.5 ? f * 2 : 2 - f * 2);
+        v.munk.feixe.visible = f < 0.5;
+        const saiu = k === 1 ? 1 : Math.min(1, (feito + 1) / viagens), caiu = k === 1 ? 1 : (feito + (f >= 0.5 ? 1 : 0)) / viagens;
+        v.carga.count = Math.round(toras * (1 - saiu));
+        v.pilha.count = Math.min(t.lugares.lugares.length, Math.round((antes + volume * caiu) / t.lugares.m3PorTora));
+    });
+    v.munk.feixe.visible = false;
+    ok = ok && await animar(ms * 0.18, k => { v.cam.position.z = v.zPara - 14 * suave(k); v.munk.gira.rotation.y = -Math.PI + Math.PI / 2 * suave(k); });
+    if (patio.toras === t && t.v === v) { v.cam.visible = false; v.munk.gira.rotation.y = -Math.PI / 2; cena.sujo = true; }
+    return ok;
+}
+async function verUltimaDescarga() {
+    const t = patio.toras, c = t.cargas[t.cargas.length - 1];
+    if (!c || !t.v) return;
+    pararToras(); focarToras(); mostrarPalco();
+    const minha = t.vez, fim = t.hist ? t.hist.saldo : 0;
+    if (t.hist) { t.dia = t.hist.dias.length - 1; textoToras(); }
+    await descarregar(c.volume, t.hist ? Math.max(0, fim - c.volume) : 0, 9000, `${c.placa || c.caminhao || 'CARGA'} · ${fmt(c.volume, 1)} m³`);
+    if (t.vez === minha) mostrarTora(saldoTora());
+}
+// passa os dias (ate os ultimos 30) mostrando as cargas chegando e a serraria consumindo
+async function verDiaADia() {
+    const t = patio.toras;
+    if (!t.hist || !t.v) return;
+    pararToras(); focarToras(); mostrarPalco();
+    const minha = t.vez, ult = t.hist.dias.length - 1;
+    t.tocando = true; textoToras();
+    for (let i = Math.max(0, ult - 29); i <= ult && t.vez === minha; i++) {
+        const d = t.hist.dias[i];
+        t.dia = i; textoToras();
+        if (d.chegou > 0 && !await descarregar(d.chegou, d.antes, 2600, `${dataBR(d.data)} · chegou ${fmt(d.chegou, 1)} m³`)) break;
+        const topo = d.antes + d.chegou;
+        mostrarTora(topo, `${dataBR(d.data)} · ${fmt(d.saldo, 1)} m³`);
+        if (!await animar(semMovimento() ? 350 : d.serrou > 0 ? 700 : 250, k => { t.v.pilha.count = Math.min(t.lugares.lugares.length, Math.round((topo + (d.saldo - topo) * k) / t.lugares.m3PorTora)); })) break;
+    }
+    if (t.vez === minha) { t.tocando = false; textoToras(); mostrarTora(saldoTora()); }
+}
+function calcularToras() {
+    const t = patio.toras;
+    t.hist = t.erro ? null : historicoToras(t);
+    t.dia = t.hist ? t.hist.dias.length - 1 : 0;
+}
+// so troca os textos (nao recria os campos que a pessoa esta usando)
+function textoToras() {
+    const t = patio.toras, el = document.getElementById('v3dTorasDia');
+    if (!t || !el) return;
+    const d = diaTora();
+    if (d) {
+        el.innerHTML = `<b>${dataBR(d.data)}: ${fmt(d.saldo, 1)} m³ no pátio</b><span>Chegou ${fmt(d.chegou, 1)} m³${d.cargas.length ? ` (${d.cargas.length} carga${d.cargas.length > 1 ? 's' : ''})` : ''} · ${t.hist.temRend ? `serrou ${fmt(d.serrou, 1)} m³` : 'serrado não descontado'}</span>`;
+        const s = document.getElementById('v3dTorasLinha');
+        if (s) { s.value = t.dia; s.setAttribute('aria-valuetext', `${dataBR(d.data)}, ${fmt(d.saldo, 1)} metros cúbicos`); }
+    }
+    const b = document.getElementById('v3dTorasTocar');
+    if (b) b.textContent = t.tocando ? 'Parar' : 'Ver dia a dia';
+}
+function blocoToras() {
+    const t = patio.toras;
+    if (!t) return '';
+    if (t.erro) return `<div class="v3d-toras"><b>Pilha de tora</b><p class="v3d-dica-lista">${escTxt(t.erro)}</p></div>`;
+    const h = t.hist, c = t.contagem, u = t.cargas[t.cargas.length - 1];
+    const avisos = !h ? [] : [
+        !h.temRend && 'Falta o rendimento: sem ele a tora serrada não sai da pilha.',
+        h.faltou > 0 && `A conta passou de zero (faltaram ${fmt(h.faltou, 1)} m³). Meça a pilha de novo.`,
+        h.temRend && h.semProducao > 0 && `${h.semProducao} dia(s) sem estoque inicial no Controle de Produção: o serrado deles não foi descontado.`
+    ].filter(Boolean);
+    const v = x => (x > 0 ? fmt(x, 2) : '');
+    return `<div class="v3d-toras"><b>Pilha de tora</b>
+        ${h ? `<p class="v3d-toras-dia" id="v3dTorasDia" aria-live="polite"></p>
+        ${h.dias.length > 1 ? `<input type="range" id="v3dTorasLinha" min="0" max="${h.dias.length - 1}" value="${t.dia}" aria-label="Dia da pilha de tora">` : ''}
+        <p class="v3d-dica-lista">Medida em ${dataBR(c.data)}: ${fmt(c.m3, 1)} m³. Depois soma as cargas e desconta o que foi serrado.</p>`
+        : '<p class="v3d-dica-lista">Meça a pilha uma vez. Depois ela cresce com as cargas da Conferência e diminui com a produção.</p>'}
+        ${avisos.map(a => `<p class="v3d-toras-aviso">${a}</p>`).join('')}
+        <div class="v3d-lista-acoes">
+          ${h && h.dias.length > 1 ? '<button type="button" id="v3dTorasTocar">Ver dia a dia</button>' : ''}
+          ${u ? '<button type="button" id="v3dTorasUltima">Ver última descarga</button>' : ''}
+        </div>
+        ${u ? `<p class="v3d-dica-lista">Última carga: ${dataBR(u.data)} · ${escTxt([u.placa || u.caminhao, u.mato].filter(Boolean).join(' · '))} · ${fmt(u.volume, 2)} m³</p>` : '<p class="v3d-dica-lista">Nenhuma carga de tora lançada.</p>'}
+        ${t.aoMedir ? `<details class="v3d-patio-cfg"${h ? '' : ' open'}><summary>Medir a pilha agora</summary>
+          <label class="v3d-patio-medida">Comprimento (m) <input id="v3dToraComp" inputmode="decimal"></label>
+          <label class="v3d-patio-medida">Altura (m) <input id="v3dToraAlt" inputmode="decimal" value="3,00"></label>
+          <label class="v3d-patio-medida">Largura (m) <input id="v3dToraLarg" inputmode="decimal" value="2,40"></label>
+          <label class="v3d-patio-medida">Rendimento (%) <input id="v3dToraRend" inputmode="decimal" value="${v(Number(c?.rendimento) || t.rendimentoSugerido)}"></label>
+          <p class="v3d-dica-lista">Várias pilhas: some os comprimentos. Rendimento é quanto da tora vira madeira serrada.</p>
+          <button type="button" id="v3dTorasSalvar" class="v3d-salvar-arranjo">Salvar medida</button>
+        </details>` : ''}
+        <p class="v3d-dica-lista" id="v3dTorasMsg" role="status">${escTxt(t.msg || '')}</p></div>`;
+}
+async function salvarMedidaTora(botao) {
+    const t = patio.toras, msg = m => { t.msg = m; const e = document.getElementById('v3dTorasMsg'); if (e) e.textContent = m; };
+    const [comp, alt, larg, rend] = ['Comp', 'Alt', 'Larg', 'Rend'].map(k => lerBR(document.getElementById(`v3dTora${k}`).value));
+    if (!(comp >= 0 && comp <= 1000 && alt > 0 && alt <= 10 && larg > 0 && larg <= 15)) { msg('Confira as medidas: comprimento até 1.000 m, altura até 10 m e largura até 15 m.'); return; }
+    if (!Number.isNaN(rend) && !(rend > 0 && rend <= 100)) { msg('O rendimento vai de 1 a 100%.'); return; }
+    if (document.getElementById('v3dToraRend').value.trim() && Number.isNaN(rend)) { msg('Rendimento inválido.'); return; }
+    botao.disabled = true; msg('Salvando...');
+    try {
+        const nova = await t.aoMedir({ m3: Math.round(comp * alt * larg * 100) / 100, comprimento: comp, altura: alt, largura: larg, rendimento: Number.isNaN(rend) ? null : rend });
+        if (patio.toras !== t) return;
+        t.contagem = nova; t.hoje = nova.data; t.msg = 'Medida salva.';
+        calcularToras(); desenharPatio(); focarToras();
+    } catch (_) { botao.disabled = false; msg('Não foi possível salvar. Verifique a internet e a sua permissão.'); }
 }
 function desenharPatio() {
+    pararToras();
+    if (patio.toras) patio.toras.tocando = false;
     limparConteudo();
     const T = window.THREE;
     const G = layoutPatio(patio.cfg);
@@ -2357,7 +2576,7 @@ function desenharPatio() {
     patio.comp = L; patio.larg = W;
     patio.G = G;
     ajustarSombra(Math.max(L, W) * 0.8);
-    const terra = new T.Mesh(new T.PlaneGeometry(L + 40, W + 30), new T.MeshLambertMaterial({ color: 0xc8a27a }));
+    const terra = new T.Mesh(new T.PlaneGeometry(L + 70, W + 60), new T.MeshLambertMaterial({ color: 0xc8a27a }));
     terra.rotation.x = -Math.PI / 2; terra.position.set(0, -0.01, 0); terra.receiveShadow = true;
     cena.conteudo.add(terra);
     const piso = new T.Mesh(new T.PlaneGeometry(L, W), new T.MeshLambertMaterial({ color: 0xa8a29e }));
@@ -2395,21 +2614,7 @@ function desenharPatio() {
     bloco(ex, 0.45, ez, 0.8, 0.9, E.z1 - E.z0 - 0.2, mat(0x2563eb, 0.5, 0.3));
     rotuloTexto('MONTAGEM DE PACOTES', ex, 2.4, ez, 0.55);
     // munk florestal entre o patio de 2a e as toras; toras mais para fora
-    desenharMunk(G.munkX, G.b2.z0 + 2);
-    const toraX = G.munkX - 4.2;
-    const geoTora = new T.CylinderGeometry(0.16, 0.16, 3, 10);
-    const nTora = 3 * 30;
-    const toras = new T.InstancedMesh(geoTora, new T.MeshLambertMaterial({ color: 0x9a6b3f }), nTora);
-    const m4 = new T.Matrix4(), q = new T.Quaternion().setFromEuler(new T.Euler(0, 0, Math.PI / 2));
-    let it = 0;
-    for (let pilha = 0; pilha < 3; pilha++) for (let cam2 = 0; cam2 < 5; cam2++) for (let k = 0; k < 8 - cam2 && it < nTora; k++) {
-        const zc = -W / 3 + pilha * (W / 3);
-        m4.compose(new T.Vector3(toraX, 0.16 + cam2 * 0.29, zc - 1.2 + k * 0.34 + cam2 * 0.17), q, new T.Vector3(1, 1, 1));
-        toras.setMatrixAt(it++, m4);
-    }
-    toras.count = it; toras.castShadow = true;
-    cena.conteudo.add(toras);
-    rotuloTexto('TORA', toraX, 2.6, 0, 0.8);
+    desenharToras(G, desenharMunk(G.munkX, G.b2.z0 + 2));
     // esteira de po e cavaco ate os montes
     bloco(L * 0.1, 0.6, W / 2 + 1.5, L * 0.85, 0.3, 0.6, mat(0x64748b, 0.6, 0.3));
     const monte = (x, z, cor, nome) => {
@@ -2481,7 +2686,7 @@ function desenharPatio() {
     const total = patio.grupos.reduce((s, g) => s + g.qtd, 0);
     const fora = patio.grupos.reduce((s, g) => s + (g.fora || 0), 0);
     const vol = patio.grupos.reduce((s, g) => s + g.qtd * (g.p.esp / 100) * (g.p.larg / 100) * g.p.comp * (g.p.alt * g.p.cam + (g.p.am || 0)), 0);
-    document.getElementById('v3dInfo').textContent = `${total} pacote(s) no pátio · ${fmt(vol, 3)} m³ · 1ª: ${d1.fileiras.length} de ${d1.total} fileiras · 2ª: ${d2.fileiras.length} de ${d2.total} fileiras · até ${MAX_PILHA} por pilha${fora ? ` · ${fora} não cabem` : ''}`;
+    document.getElementById('v3dInfo').textContent = `${total} pacote(s) no pátio · ${fmt(vol, 3)} m³ · 1ª: ${d1.fileiras.length} de ${d1.total} fileiras · 2ª: ${d2.fileiras.length} de ${d2.total} fileiras · até ${MAX_PILHA} por pilha${fora ? ` · ${fora} não cabem` : ''}${patio.toras?.hist ? ` · Tora: ${fmt(patio.toras.hist.saldo, 1)} m³` : ''}`;
     renderListaPatio();
 }
 function renderListaPatio() {
@@ -2509,7 +2714,8 @@ function renderListaPatio() {
           <div><dt>Pacotes nesta pilha</dt><dd>${sel.n}</dd></div>
         </dl></div>`;
     }
-    el.innerHTML = `<div class="v3d-lista-topo"><b>Pátio de pacotes</b>
+    const medidaAberta = el.querySelector('.v3d-toras details')?.open;
+    el.innerHTML = `${blocoToras()}<div class="v3d-lista-topo"><b>Pátio de pacotes</b>
         <p class="v3d-dica-lista">Visto da entrada: 1ª à esquerda (encostada no muro), caminhão no meio, 2ª e tora à direita.</p>
         <p class="v3d-dica-lista">Arraste uma pilha (segure e solte noutra vaga) para mudar de lugar. Toque para ver o pacote.</p>
         <div class="v3d-lista-acoes">
@@ -2527,6 +2733,8 @@ function renderListaPatio() {
         <b class="v3d-lado-tit">Pátio 2ª</b>${patio.d2.fileiras.map(f => linhaFil(f, 2)).join('') || '<p class="v3d-dica-lista">Sem pacotes de 2ª.</p>'}
         <b class="v3d-lado-tit">Pátio 3ª (fora do galpão)</b>${patio.d3.fileiras.map(f => linhaFil(f, 3)).join('') || '<p class="v3d-dica-lista">Sem pacotes de 3ª.</p>'}
       </div>`;
+    if (medidaAberta && patio.toras?.msg !== 'Medida salva.') el.querySelector('.v3d-toras details')?.setAttribute('open', '');
+    textoToras();
 }
 function selecionarFileira(lado, n) {
     const d = lado === 1 ? patio.d1 : lado === 3 ? patio.d3 : patio.d2;
@@ -2570,6 +2778,13 @@ function instalarPatioEventos() {
             if (atual.modo !== 'patio' || !patio) return;
             const b = e.target.closest('[data-pfil]');
             if (b) { const [lado, n] = b.dataset.pfil.split('|').map(Number); selecionarFileira(lado, n); return; }
+            if (e.target.closest('#v3dTorasUltima')) { verUltimaDescarga(); return; }
+            if (e.target.closest('#v3dTorasTocar')) {
+                if (patio.toras.tocando) { patio.toras.tocando = false; pararToras(); mostrarTora(saldoTora()); textoToras(); } else verDiaADia();
+                return;
+            }
+            const med = e.target.closest('#v3dTorasSalvar');
+            if (med) { await salvarMedidaTora(med); return; }
             if (e.target.closest('#v3dPatioAuto')) {
                 patio.pos = {}; patio.alterado = true; patio.sel = null; patio.msg = 'Arrumado automático. Salve para guardar.';
                 desenharPatio(); return;
@@ -2583,6 +2798,11 @@ function instalarPatioEventos() {
                 } catch (_) { patio.msg = 'Não foi possível salvar. Tente de novo.'; }
                 renderListaPatio();
             }
+        });
+        el.addEventListener('input', e => {
+            if (atual.modo !== 'patio' || e.target.id !== 'v3dTorasLinha') return;
+            pararToras(); focarToras(); patio.toras.tocando = false;
+            patio.toras.dia = Number(e.target.value); mostrarTora(saldoTora()); textoToras();
         });
         el.addEventListener('change', e => {
             if (atual.modo !== 'patio' || !patio) return;
@@ -2692,6 +2912,8 @@ window.abrirPatio3D = async function(itens, opcoes = {}) {
     ['b1', 'b2', 'b3'].forEach(k => ['fundo', 'lado'].forEach(c => { const v = Number(salvo.cfg?.[k]?.[c]); if (v >= 1 && v <= 12) cfg[k][c] = v; }));
     // mais pacotes primeiro: fica mais perto do carregamento
     patio = { grupos: [...mapa.values()].filter(g => g.qtd > 0).sort((a, b) => b.qtd - a.qtd), comp: med.comp, larg: med.larg, sel: null, alvos: [], d1: { fileiras: [], pilhas: [] }, d2: { fileiras: [], pilhas: [] }, d3: { fileiras: [], pilhas: [] }, cfg, pos: salvo.pos || {}, aoSalvar: opcoes.aoSalvar || null, alterado: false, msg: salvo.pos ? 'Arrumação salva carregada.' : '' };
+    patio.toras = opcoes.toras || null;
+    if (patio.toras) calcularToras();
     const modal = garantirModal();
     modal.style.display = 'flex';
     document.getElementById('v3dTitulo').textContent = opcoes.titulo || 'Pátio em 3D';
@@ -2703,5 +2925,6 @@ window.abrirPatio3D = async function(itens, opcoes = {}) {
     instalarPatioEventos();
     desenhar();
     // visto de quem chega pela entrada (como na foto): 1a a esquerda, 2a e tora a direita
-    enquadrar(-patio.comp * 0.06, 0, 0, Math.max(patio.comp, patio.larg) * 0.62, [-0.3, 1, -0.95]);
+    if (patio.toras) enquadrar(-patio.comp * 0.24, 0, 0, Math.max(patio.comp, patio.larg) * 0.74, [-0.3, 1, -0.95]);
+    else enquadrar(-patio.comp * 0.06, 0, 0, Math.max(patio.comp, patio.larg) * 0.62, [-0.3, 1, -0.95]);
 };
