@@ -1140,6 +1140,8 @@ body.modulo-paletes-desligado .aba-modulo-paletes, body.modulo-paletes-desligado
 }
 
 /* Patio em 3D */
+/* o botao fica no topo do Inicio; quem so ve o Fluxo do Patio nao tem esse topo e usa o de dentro */
+body:not(.dashboard-fluxo-patio-exclusivo) .btn-patio3d-operador { display: none !important; }
 .v3d-toras { display: grid; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid #cbd5e1; }
 .v3d-toras-dia { margin: 0; display: grid; font-size: .82rem; color: #475569; font-variant-numeric: tabular-nums; }
 .v3d-toras-dia b { font-size: 1rem; color: #1f1c18; }
