@@ -8,10 +8,10 @@
                     </div>
                     <div class="hide-on-print dashboard-actions" style="margin: 0; display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end;">
                         <button type="button" class="btn-action-card" id="btnAbrirControleProducao" data-dashboard-permission="controle-producao" onclick="window.abrirModalPatio()" style="padding: 12px 24px; gap: 10px;">
-                            <i class="fa-solid fa-industry" style="font-size: 1.15rem;"></i> Controle de Producao Geral
+                            <i class="fa-solid fa-industry" style="font-size: 1.15rem;"></i> Controle de produção
                         </button>
                         <button type="button" class="btn-action-card" id="btnAbrirProducaoPatio" data-dashboard-permission="fluxo-patio" onclick="window.abrirProducaoPatio()" style="padding: 12px 24px; gap: 10px; background: rgba(37,99,235,0.12); border-color: rgba(96,165,250,0.35);">
-                            <i class="fa-solid fa-truck-ramp-box" style="font-size: 1.15rem;"></i> Fluxo do Patio
+                            <i class="fa-solid fa-truck-ramp-box" style="font-size: 1.15rem;"></i> Fluxo do pátio
                         </button>
                         <button type="button" class="btn-action-card" id="btnAbrirPatio3D" data-dashboard-permission="fluxo-patio" onclick="window.verPatio3D()" style="padding: 12px 24px; gap: 10px; background: rgba(15,118,110,0.12); border-color: rgba(15,118,110,0.4);">
                             <i class="fa-solid fa-warehouse" style="font-size: 1.15rem;"></i> Pátio em 3D
@@ -22,7 +22,7 @@
                 <div class="glass-panel hide-on-print" style="margin: -8px 0 18px 0; padding: 14px; border-radius: 8px;">
                     <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap:10px; align-items:end;">
                         <div class="input-group" style="margin:0;">
-                            <label>Mes dos KPIs</label>
+                            <label>Mês</label>
                             <input type="month" id="dashFiltroMes">
                         </div>
                         <div class="input-group" style="margin:0;">
@@ -34,7 +34,7 @@
                             <input type="date" id="dashFiltroFim">
                         </div>
                         <button type="button" class="btn-primary" onclick="window.aplicarFiltroDashboard && window.aplicarFiltroDashboard()" style="height:42px; padding: 0 16px;"><i class="fa-solid fa-filter"></i> Aplicar</button>
-                        <button type="button" class="btn-secondary" onclick="window.voltarMesAtualDashboard && window.voltarMesAtualDashboard()" style="height:42px; padding: 0 16px;"><i class="fa-solid fa-calendar-day"></i> Mes atual</button>
+                        <button type="button" class="btn-secondary" onclick="window.voltarMesAtualDashboard && window.voltarMesAtualDashboard()" style="height:42px; padding: 0 16px;"><i class="fa-solid fa-calendar-day"></i> Mês atual</button>
                     </div>
                     <small id="dashPeriodoInfo" style="display:block; margin-top:8px; color: var(--text-muted);">Indicadores baseados no periodo selecionado.</small>
                 </div>
@@ -45,7 +45,7 @@
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 14px; margin-bottom: 16px;">
                         <div>
                             <h2 style="margin: 0; font-size: 1.25rem;"><i class="fa-solid fa-truck-ramp-box" style="color: #60a5fa;"></i> Fluxo do Pátio</h2>
-                            <p id="producaoPatioInfo" style="margin: 4px 0 0 0; color: var(--text-muted); font-size: 0.9rem;">Atualizacao operacional do fluxo do patio.</p>
+                            <p id="producaoPatioInfo" style="margin: 4px 0 0 0; color: var(--text-muted); font-size: 0.9rem;">Atualização do fluxo do pátio.</p>
                             <div id="producaoPatioUltimaAlteracao" class="fluxo-patio-status" style="display:none;"></div>
                         </div>
                         <button type="button" class="btn-secondary" onclick="window.fecharProducaoPatio()" style="padding: 8px 14px; border-radius: 8px;"><i class="fa-solid fa-xmark"></i> Fechar</button>
@@ -94,7 +94,7 @@
                     </div>
                     <div class="table-container">
                         <table>
-                            <thead class="fluxo-patio-head"><tr><th class="hide-on-print">Sel.</th><th>Classe</th><th>Cubagem</th><th>Pacotes</th><th>Volume</th><th>Acoes</th></tr></thead>
+                            <thead class="fluxo-patio-head"><tr><th class="hide-on-print">Sel.</th><th>Classe</th><th>Cubagem</th><th>Pacotes</th><th>Volume</th><th>Ações</th></tr></thead>
                             <tbody id="producaoPatioLista"><tr><td colspan="6" style="text-align:center; padding: 18px; color: var(--text-muted);">Abra a producao para carregar os dados.</td></tr></tbody>
                         </table>
                     </div>
@@ -121,7 +121,7 @@
                         <div class="kpi-icon"><i class="fa-solid fa-tree"></i></div>
                         <div class="kpi-data">
                             <h3 id="dash-entrada-toras">0 m³</h3>
-                            <p>Conferência de Carga de Tora</p>
+                            <p>Tora recebida</p>
                         </div>
                     </div>
                     <div class="kpi-card glass-panel" data-dashboard-view="financeiro" title="Madeira serrada + cavaco/pó de serra no período">
@@ -184,7 +184,7 @@
                         <div class="kpi-icon" style="color:#16a34a;"><i class="fa-solid fa-scale-balanced"></i></div>
                         <div class="kpi-data">
                             <h3 id="dash-comparativo-financeiro">R\$ 0,00</h3>
-                            <p>Comparativo Financeiro</p>
+                            <p>Resultado</p>
                         </div>
                     </div>
                 </div>

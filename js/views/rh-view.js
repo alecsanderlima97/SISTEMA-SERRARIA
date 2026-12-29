@@ -213,22 +213,22 @@
                         <span id="rhRelatoriosStatus" role="status" aria-live="polite" style="min-width:220px; color:var(--text-muted); font-size:.82rem;">Carregando dados...</span>
                     </div>
                     <div class="rh-relatorios-kpis" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:12px; margin-bottom:18px;">
-                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #38bdf8;"><small>FUNCIONÁRIOS</small><strong id="rhRelatorioTotalFuncionarios">0</strong></div>
-                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #64748b;"><small>TOTAL SALÁRIO-BASE</small><strong id="rhRelatorioTotalSalarioBase">R$ 0,00</strong></div>
-                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #22c55e;"><small>TOTAL BRUTO</small><strong id="rhRelatorioTotalBruto">R$ 0,00</strong></div>
-                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #fb7185;"><small>TOTAL DESCONTOS DO HOLERITE</small><strong id="rhRelatorioTotalDescontos">R$ 0,00</strong></div>
-                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #34d399;"><small>TOTAL LÍQUIDO</small><strong id="rhRelatorioTotalLiquidoMensal">R$ 0,00</strong></div>
-                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #fbbf24;"><small>TOTAL VALES</small><strong id="rhRelatorioTotalValeMensal">R$ 0,00</strong></div>
-                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #a78bfa;"><small>HORAS EXTRAS</small><strong id="rhRelatorioTotalHoras">0h</strong></div>
-                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #f97316;"><small>VALOR H. EXTRAS</small><strong id="rhRelatorioTotalValorHoras">R$ 0,00</strong></div>
-                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #0ea5e9;"><small>BASE INSS</small><strong id="rhRelatorioTotalBaseInss">R$ 0,00</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #38bdf8;"><small>Funcionários</small><strong id="rhRelatorioTotalFuncionarios">0</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #64748b;"><small>Total salário-base</small><strong id="rhRelatorioTotalSalarioBase">R$ 0,00</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #22c55e;"><small>Total bruto</small><strong id="rhRelatorioTotalBruto">R$ 0,00</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #fb7185;"><small>Total descontos do holerite</small><strong id="rhRelatorioTotalDescontos">R$ 0,00</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #34d399;"><small>Total líquido</small><strong id="rhRelatorioTotalLiquidoMensal">R$ 0,00</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #fbbf24;"><small>Total vales</small><strong id="rhRelatorioTotalValeMensal">R$ 0,00</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #a78bfa;"><small>Horas extras</small><strong id="rhRelatorioTotalHoras">0h</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #f97316;"><small>Valor h. extras</small><strong id="rhRelatorioTotalValorHoras">R$ 0,00</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #0ea5e9;"><small>Base INSS</small><strong id="rhRelatorioTotalBaseInss">R$ 0,00</strong></div>
                         <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #0ea5e9;"><small>INSS</small><strong id="rhRelatorioTotalInss">R$ 0,00</strong></div>
                         <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #8b5cf6;"><small>FGTS</small><strong id="rhRelatorioTotalFgts">R$ 0,00</strong></div>
-                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #06b6d4;"><small>TOTAL EFETIVAMENTE PAGO</small><strong id="rhRelatorioTotalPago">R$ 0,00</strong><small style="display:block; margin-top:4px;">Líquido + vale</small></div>
-                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #fb7185;"><small>FALTAS</small><strong id="rhRelatorioTotalFaltas">0</strong></div>
-                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #ef4444;"><small>DESCONTOS POR FALTAS</small><strong id="rhRelatorioTotalValorFaltas">R$ 0,00</strong></div>
-                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #f59e0b;"><small>EM FÉRIAS AGORA</small><strong id="rhRelatorioTotalFeriasAgora">0</strong></div>
-                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #f59e0b;"><small>DIAS DE FÉRIAS CADASTRADOS</small><strong id="rhRelatorioTotalDiasFerias">0</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #06b6d4;"><small>Total efetivamente pago</small><strong id="rhRelatorioTotalPago">R$ 0,00</strong><small style="display:block; margin-top:4px;">Líquido + vale</small></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #fb7185;"><small>Faltas</small><strong id="rhRelatorioTotalFaltas">0</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #ef4444;"><small>Descontos por faltas</small><strong id="rhRelatorioTotalValorFaltas">R$ 0,00</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #f59e0b;"><small>Em férias agora</small><strong id="rhRelatorioTotalFeriasAgora">0</strong></div>
+                        <div class="glass-panel rh-relatorio-kpi" style="padding:14px; border-left:3px solid #f59e0b;"><small>Dias de férias cadastrados</small><strong id="rhRelatorioTotalDiasFerias">0</strong></div>
                     </div>
                     <div class="rh-relatorios-graficos" style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; margin-bottom:18px;">
                         <div class="glass-panel" style="padding:14px; min-height:290px;"><h3 style="margin:0 0 10px;">Resumo financeiro</h3><div style="height:245px;"><canvas id="rhChartRelatorioFinanceiro" aria-label="Comparativo financeiro da competência"></canvas></div></div>
@@ -274,31 +274,31 @@
                     </div>
                     <div class="rh-kpi-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; margin-bottom:22px;">
                         <div class="glass-panel" style="padding:14px; border-radius:12px; background:rgba(255,255,255,0.035);">
-                            <small style="color:var(--text-muted); font-weight:700;">FUNCIONÁRIOS</small>
+                            <small style="color:var(--text-muted); font-weight:700;">Funcionários</small>
                             <div id="rhKpiFuncionarios" style="font-size:1.7rem; font-weight:900; color:white; margin-top:6px;">0</div>
                         </div>
                         <div class="glass-panel" style="padding:14px; border-radius:12px; background:rgba(255,255,255,0.035);">
-                            <small style="color:var(--text-muted); font-weight:700;">EM FÉRIAS</small>
+                            <small style="color:var(--text-muted); font-weight:700;">Em férias</small>
                             <div id="rhKpiFerias" style="font-size:1.7rem; font-weight:900; color:#fbbf24; margin-top:6px;">0</div>
                         </div>
                         <div class="glass-panel" style="padding:14px; border-radius:12px; background:rgba(255,255,255,0.035);">
-                            <small style="color:var(--text-muted); font-weight:700;">TOTAL BRUTO (HOLERITES)</small>
+                            <small style="color:var(--text-muted); font-weight:700;">Total bruto (holerites)</small>
                             <div id="rhKpiSalarios" class="rh-kpi-valor" style="font-size:1.35rem; font-weight:900; color:#22c55e; margin-top:8px;">R$ 0,00</div>
                         </div>
                         <div class="glass-panel" style="padding:14px; border-radius:12px; background:rgba(255,255,255,0.035);">
-                            <small style="color:var(--text-muted); font-weight:700;">TOTAL PAGO LÍQUIDO</small>
+                            <small style="color:var(--text-muted); font-weight:700;">Total pago líquido</small>
                             <div id="rhKpiLiquido" class="rh-kpi-valor" style="font-size:1.35rem; font-weight:900; color:#34d399; margin-top:8px;">R$ 0,00</div>
                         </div>
                         <div class="glass-panel" style="padding:14px; border-radius:12px; background:rgba(255,255,255,0.035);">
-                            <small style="color:var(--text-muted); font-weight:700;">TOTAL VALES</small>
+                            <small style="color:var(--text-muted); font-weight:700;">Total vales</small>
                             <div id="rhKpiVales" class="rh-kpi-valor" style="font-size:1.35rem; font-weight:900; color:#f87171; margin-top:8px;">R$ 0,00</div>
                         </div>
                         <div class="glass-panel" style="padding:14px; border-radius:12px; background:rgba(255,255,255,0.035);">
-                            <small style="color:var(--text-muted); font-weight:700;">TOTAL PAGO LÍQUIDO + VALE</small>
+                            <small style="color:var(--text-muted); font-weight:700;">Total pago líquido + vale</small>
                             <div id="rhKpiPagoLiquidoVale" class="rh-kpi-valor" style="font-size:1.35rem; font-weight:900; color:#06b6d4; margin-top:8px;">R$ 0,00</div>
                         </div>
                         <div class="glass-panel" style="padding:14px; border-radius:12px; background:rgba(255,255,255,0.035);">
-                            <small style="color:var(--text-muted); font-weight:700;">VALOR TOTAL H. EXTRAS</small>
+                            <small style="color:var(--text-muted); font-weight:700;">Valor total h. extras</small>
                             <div id="rhKpiHorasExtras" class="rh-kpi-valor" style="font-size:1.35rem; font-weight:900; color:#38bdf8; margin-top:8px;">R$ 0,00</div>
                             <small id="rhKpiHorasExtrasDetalhe" style="display:block; color:var(--text-muted); margin-top:4px;">0h no período</small>
                         </div>

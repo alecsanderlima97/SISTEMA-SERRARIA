@@ -137,7 +137,7 @@
                             </h3>
                             <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                                 <!-- Busca -->
-                                <input type="text" id="buscaEstoque" placeholder="🔍 Buscar item..." oninput="window.filtrarEstoque()" style="border-radius: 8px; border: 1px solid var(--panel-border); background: rgba(255,255,255,0.05); color: white; padding: 8px 12px; font-size: 0.85rem; width: 180px;">
+                                <input type="text" id="buscaEstoque" placeholder="Buscar item..." oninput="window.filtrarEstoque()" style="border-radius: 8px; border: 1px solid var(--panel-border); background: rgba(255,255,255,0.05); color: white; padding: 8px 12px; font-size: 0.85rem; width: 180px;">
                                 <select id="ordenarEstoque" onchange="window.filtrarEstoque()" style="height: 36px; border-radius: 8px; background: rgba(255,255,255,0.05); color: white; border: 1px solid var(--panel-border); padding: 0 10px;">
                                     <option value="nome">Nome A-Z</option>
                                     <option value="data-desc">Mais novo</option>
@@ -147,7 +147,7 @@
                                 <!-- Toggle de Acabando -->
                                 <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.2); padding: 8px 12px; border-radius: 8px; font-size: 0.82rem; color: #f87171;">
                                     <input type="checkbox" id="chkEstoqueAcabando" onchange="window.filtrarEstoque()" style="accent-color: #ef4444;">
-                                    <span>⚠️ Somente Estoque Baixo</span>
+                                    <span>Só estoque baixo</span>
                                 </label>
                                 <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); padding: 8px 12px; border-radius: 8px; font-size: 0.82rem; color: #b45309;">
                                     <input type="checkbox" id="chkEstoqueSemPreco" onchange="window.filtrarEstoque()" style="accent-color: #f59e0b;">
@@ -293,7 +293,7 @@
                                 <i class="fa-solid fa-right-left" style="color: var(--accent-color);"></i> Log de Entradas & Saídas
                             </h3>
                             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                                <input type="text" id="buscaMovimentacao" placeholder="🔍 Filtrar item ou frota..." style="border-radius: 8px; border: 1px solid var(--panel-border); background: rgba(255,255,255,0.05); color: white; padding: 8px 12px; font-size: 0.85rem; width: 180px;">
+                                <input type="text" id="buscaMovimentacao" placeholder="Filtrar item ou frota..." style="border-radius: 8px; border: 1px solid var(--panel-border); background: rgba(255,255,255,0.05); color: white; padding: 8px 12px; font-size: 0.85rem; width: 180px;">
                                 <select id="filtroMovTipo" style="border-radius: 8px; border: 1px solid var(--panel-border); background: #1e293b; color: white; padding: 8px 12px; font-size: 0.85rem;">
                                     <option value="TODOS">TODOS LANÇAMENTOS</option>
                                     <option value="ENTRADA">📈 ENTRADAS</option>
@@ -354,7 +354,7 @@
                             <input type="date" id="tanqueReabData" required>
                         </div>
                         <div class="input-group" style="grid-column: span 2;">
-                            <label for="tanqueReabDescricao">Descricao do diesel</label>
+                            <label for="tanqueReabDescricao">Descrição do diesel</label>
                             <input type="text" id="tanqueReabDescricao" class="text-uppercase-input" placeholder="DIESEL COMUM" required>
                         </div>
                         <div class="input-group" style="grid-column: span 2;">
@@ -370,7 +370,7 @@
                             <strong id="tanqueReabTotal" style="color:#22c55e; font-size:1.2rem;">R$ 0,00</strong>
                         </div>
                         <div class="input-group" style="grid-column: span 4;">
-                            <label for="tanqueReabObs">Observacao</label>
+                            <label for="tanqueReabObs">Observação</label>
                             <textarea id="tanqueReabObs" rows="3" placeholder="Fornecedor, nota, motorista ou detalhe da entrada"></textarea>
                         </div>
                         <div style="grid-column: span 4; display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap;">

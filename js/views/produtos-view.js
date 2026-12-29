@@ -48,7 +48,7 @@
                     </div>
                     <form id="formProduto" class="produto-config-form">
                         <section class="produto-config-section produto-config-identificacao">
-                            <div class="produto-config-section-head"><span>1</span><div><strong>Identificacao da madeira</strong><small>Defina o material, a classe e a especie.</small></div></div>
+                            <div class="produto-config-section-head"><span>1</span><div><strong>Identificação da madeira</strong><small>Defina o material, a classe e a espécie.</small></div></div>
                             <div class="produto-config-fields produto-config-identificacao-fields">
                         <div class="input-group">
                             <label for="prodTipo">Madeira cadastrada</label>
@@ -68,7 +68,7 @@
                             <input type="text" id="prodClasseOutro" class="text-uppercase-input" placeholder="Ex: EXTRA">
                         </div>
                         <div class="input-group">
-                            <label for="prodNatureza">Especie</label>
+                            <label for="prodNatureza">Espécie</label>
                             <select id="prodNatureza" required>
                                 <option value="EUCALIPTO">Eucalipto</option>
                                 <option value="PINOS">Pinos</option>
@@ -78,7 +78,7 @@
                             </div>
                         </section>
                         <section class="produto-config-section produto-config-cubagem">
-                            <div class="produto-config-section-head"><span>2</span><div><strong>Cubagem de venda</strong><small>Essas medidas sao usadas para localizar o padrao no patio.</small></div></div>
+                            <div class="produto-config-section-head"><span>2</span><div><strong>Cubagem de venda</strong><small>Essas medidas são usadas para localizar o padrão no pátio.</small></div></div>
                             <div class="produto-config-fields produto-config-cubagem-fields">
                         <div class="input-group">
                             <label for="prodEspessura">Espessura (cm)</label>
@@ -99,7 +99,7 @@
                             </div>
                         </section>
                         <section class="produto-config-section produto-config-pacote">
-                            <div class="produto-config-section-head"><span>3</span><div><strong>Configuracao do pacote</strong><small>Informe a montagem padrao que sera sugerida no Fluxo do Patio.</small></div></div>
+                            <div class="produto-config-section-head"><span>3</span><div><strong>Configuração do pacote</strong><small>Informe a montagem padrão que será sugerida no Fluxo do Pátio.</small></div></div>
                             <div class="produto-config-fields produto-config-pacote-fields">
                         <div class="input-group">
                             <label>Alt x Larg + Am.</label>

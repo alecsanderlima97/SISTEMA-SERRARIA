@@ -91,17 +91,17 @@
                                 </select>
                             </div>
                             <div class="input-group-v2">
-                                <label>Puxar do Patio</label>
+                                <label>Puxar do Pátio</label>
                                 <select id="v2-select-patio" class="input-v2" style="display:none;">
                                     <option value="">Usar madeira cadastrada/manual...</option>
                                 </select>
                                 <button type="button" id="btn-v2-abrir-patio" class="btn-v2 btn-secondary-v2" style="margin-top:8px; width:100%; padding:8px 10px;">
-                                    <i class="fa-solid fa-boxes-stacked"></i> Abrir lista do patio
+                                    <i class="fa-solid fa-boxes-stacked"></i> Abrir lista do pátio
                                 </button>
                             </div>
                             <div id="v2-patio-lista-panel" class="package-entry-wide" style="display:none; grid-column:1 / -1; width:100%; border:1px solid rgba(16,185,129,.28); border-radius:10px; padding:12px; background:#172033;">
                                 <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:10px;">
-                                    <strong style="color:var(--accent); text-transform:uppercase; letter-spacing:.04em;">Pacotes disponiveis no patio</strong>
+                                    <strong style="color:var(--accent); text-transform:uppercase; letter-spacing:.04em;">Pacotes disponiveis no pátio</strong>
                                     <button type="button" id="btn-v2-fechar-patio" class="btn-v2" style="padding:6px 10px; background:rgba(255,255,255,.08); color:#fff;">Fechar</button>
                                 </div>
                                 <div id="v2-patio-lista" style="display:grid; gap:8px; max-height:430px; overflow:auto; padding-right:4px;"></div>
@@ -125,7 +125,7 @@
                                 <input type="text" id="v2-classe-outro" class="input-v2 text-uppercase-input" placeholder="Ex: EXTRA">
                             </div>
                             <div class="input-group-v2">
-                                <label>Especie</label>
+                                <label>Espécie</label>
                                 <select id="v2-especie" class="input-v2">
                                     <option value="EUCALIPTO">Eucalipto</option>
                                     <option value="PINOS">Pinos</option>

@@ -18,7 +18,7 @@
                         <i class="fa-solid fa-users-gear"></i> Gerenciar Clientes
                     </button>
                     <button type="button" id="btnTabSubLancamentos" onclick="window.switchTabSubprodutos('lancamentos')" style="background: none; border: none; color: var(--text-muted); padding: 10px 20px; font-weight: bold; cursor: pointer; font-family: 'Inter', sans-serif; display: flex; align-items: center; gap: 8px; transition: all 0.2s; font-size: 0.95rem;">
-                        <i class="fa-solid fa-clock-rotate-left"></i> Ultimos Lancamentos
+                        <i class="fa-solid fa-clock-rotate-left"></i> Últimos Lançamentos
                     </button>
                 </div>
 
@@ -197,8 +197,8 @@
                                         data-cnpj-ie="calcCavIE"
                                         data-cnpj-full-address="calcCavLogradouro"
                                         data-cnpj-city="calcCavCidadeEstado"></div>
-                                    <div class="input-group"><label>Inscricao Estadual (IE)</label><input type="text" id="calcCavIE" class="text-uppercase-input" placeholder="IE do Comprador"></div>
-                                    <div class="input-group"><label>Logradouro / Endereco</label><input type="text" id="calcCavLogradouro" class="text-uppercase-input" placeholder="Logradouro"></div>
+                                    <div class="input-group"><label>Inscrição Estadual (IE)</label><input type="text" id="calcCavIE" class="text-uppercase-input" placeholder="IE do Comprador"></div>
+                                    <div class="input-group"><label>Logradouro / Endereço</label><input type="text" id="calcCavLogradouro" class="text-uppercase-input" placeholder="Logradouro"></div>
                                     <div class="input-group"><label>Cidade / Estado</label><input type="text" id="calcCavCidadeEstado" class="text-uppercase-input" placeholder="Cidade / UF"></div>
                                 </div>
                             </div>
@@ -207,15 +207,15 @@
                                 <div class="sub-recibo-grid">
                                     <div class="input-group"><label>Nosso Romaneio *</label><input type="text" id="calcCavRomaneio" class="text-uppercase-input" required placeholder="Ex: 00123"></div>
                                     <div class="input-group"><label>Romaneio do Cliente</label><input type="text" id="calcCavRomaneioCliente" class="text-uppercase-input" placeholder="Ex: ROM-987"></div>
-                                    <div class="input-group"><label>Motorista do Caminhao</label><input type="text" id="calcCavMotorista" class="text-uppercase-input" placeholder="Nome do motorista"></div>
-                                    <div class="input-group"><label>Caminhao do cliente</label><select id="calcCavCaminhaoSelecionado" style="width: 100%;"><option value="">Selecionar caminhão cadastrado no cliente</option></select><small>O cadastro é exclusivo do cliente selecionado e preenche motorista, placas e medidas.</small></div>
+                                    <div class="input-group"><label>Motorista do Caminhão</label><input type="text" id="calcCavMotorista" class="text-uppercase-input" placeholder="Nome do motorista"></div>
+                                    <div class="input-group"><label>Caminhão do cliente</label><select id="calcCavCaminhaoSelecionado" style="width: 100%;"><option value="">Selecionar caminhão cadastrado no cliente</option></select><small>O cadastro é exclusivo do cliente selecionado e preenche motorista, placas e medidas.</small></div>
                                     <div class="input-group span-2" style="background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.45); border-radius:10px; padding:12px;">
                                         <label style="display:flex; align-items:center; gap:12px; color:#fbbf24; font-weight:900; font-size:1rem;">
                                             <input type="checkbox" id="calcCavCarregamentoParticular" style="width:22px; height:22px; margin:0; accent-color:#f59e0b;"> Carregamento particular
                                         </label>
                                     </div>
-                                    <div class="input-group"><label>Modelo Caminhao</label><input type="text" id="calcCavCaminhao" class="text-uppercase-input" placeholder="Modelo do caminhao"></div>
-                                    <div class="input-group"><label>Placa Caminhao</label><input type="text" id="calcCavPlacaCaminhao" class="text-uppercase-input" placeholder="ABC-1234"></div>
+                                    <div class="input-group"><label>Modelo Caminhão</label><input type="text" id="calcCavCaminhao" class="text-uppercase-input" placeholder="Modelo do caminhao"></div>
+                                    <div class="input-group"><label>Placa Caminhão</label><input type="text" id="calcCavPlacaCaminhao" class="text-uppercase-input" placeholder="ABC-1234"></div>
                                     <div class="input-group span-2"><label>Placa Carreta / Reboque</label><input type="text" id="calcCavPlacaCarreta" class="text-uppercase-input" placeholder="XYZ-9876"></div>
                                 </div>
                             </div>
@@ -253,7 +253,7 @@
 
                     <div class="glass-panel" id="panelLancamentosSub" style="display: none;">
                         <div class="section-title">
-                            <h2><i class="fa-solid fa-clock-rotate-left"></i> Ultimos Lancamentos</h2>
+                            <h2><i class="fa-solid fa-clock-rotate-left"></i> Últimos Lançamentos</h2>
                         </div>
                         <div id="resumoCarregamentosHoje" role="status" style="display:grid; grid-template-columns:auto 1fr 1fr; align-items:center; gap:16px; margin-bottom:12px; padding:13px 16px; border:1px solid rgba(245,158,11,.55); border-left:5px solid #f59e0b; border-radius:8px; background:rgba(245,158,11,.11);">
                             <div style="color:#fbbf24; font-size:22px;"><i class="fa-solid fa-triangle-exclamation"></i></div>
@@ -286,7 +286,7 @@
                                         <th style="padding: 10px; text-align: left;">Placa</th>
                                         <th style="padding: 10px; text-align: center;">Status</th>
                                         <th style="padding: 10px; text-align: right;">Total</th>
-                                        <th style="padding: 10px; text-align: right;">Acoes</th>
+                                        <th style="padding: 10px; text-align: right;">Ações</th>
                                     </tr>
                                 </thead>
                                 <tbody id="listaLancamentosSubprodutos"></tbody>

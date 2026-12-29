@@ -1236,7 +1236,7 @@ function atualizarTituloModalAbastecimento(tipo) {
     if (!titulo) return;
     titulo.innerHTML = tipo === 'LUBRIFICANTE'
         ? '<i class="fa-solid fa-oil-can" style="color:#60a5fa;"></i> Lancar Lubrificante'
-        : '<i class="fa-solid fa-gas-pump" style="color: var(--danger-color);"></i> Lancar Abastecimento';
+        : '<i class="fa-solid fa-gas-pump" style="color: var(--danger-color);"></i> Lançar abastecimento';
 }
 
 function ehItemLubrificante(item = {}) {

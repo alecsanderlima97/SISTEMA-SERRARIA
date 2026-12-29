@@ -54,5 +54,13 @@
         return api;
     }
 
-    window.SectionLoader = { register };
+    // F5: busca de novo os dados da tela, sem recarregar o sistema.
+    async function reload(sectionId) {
+        const api = registros.get(sectionId);
+        if (!api) return false;
+        await api.load(true);
+        return true;
+    }
+
+    window.SectionLoader = { register, reload };
 })();
