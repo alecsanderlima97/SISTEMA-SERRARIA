@@ -99,6 +99,11 @@
                                     <button type="button" class="fin-btn" id="mapaAcharEndereco">Achar no mapa</button>
                                 </div>
                                 <p id="mapaLocalStatus" class="mato-apoio" role="status">Clique no mapa para marcar o mato.</p>
+                                <div class="mato-contorno" id="mapaDesenhoAcoes" hidden>
+                                    <button type="button" class="fin-btn fin-btn-principal" id="mapaDesenhoConcluir">Concluir contorno</button>
+                                    <button type="button" class="fin-btn" id="mapaDesenhoDesfazer">Desfazer ponto</button>
+                                    <button type="button" class="fin-btn" id="mapaDesenhoCancelar">Cancelar desenho</button>
+                                </div>
                                 <div id="mapaLeaflet" class="mato-mapa mato-mapa-form" role="region" aria-label="Mapa para marcar o local do mato"></div>
                                 <div class="input-group"><label for="mapaColarLocal">Ou cole as coordenadas ou o link do Google Maps</label><input type="text" id="mapaColarLocal" placeholder="24°13'15.0&quot;S 48°45'57.0&quot;W"></div>
                                 <div class="mato-campos">
@@ -106,9 +111,10 @@
                                     <div class="input-group"><label for="mapaLongitude">Longitude</label><input type="number" id="mapaLongitude" inputmode="decimal" step="any" min="-180" max="180"></div>
                                 </div>
                                 <div class="mato-contorno">
+                                    <button type="button" class="fin-btn" id="mapaDesenhar">Desenhar contorno</button>
                                     <label class="fin-btn mato-arquivo" title="No Google Earth: desenhe o polígono e use Exportar como arquivo KML">Importar contorno (KML/KMZ)<input type="file" id="mapaKml" accept=".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz"></label>
                                     <button type="button" class="fin-btn" id="mapaKmlRemover" hidden>Remover contorno</button>
-                                    <small id="mapaKmlStatus" class="mato-apoio" role="status">Nenhum contorno importado</small>
+                                    <small id="mapaKmlStatus" class="mato-apoio" role="status">Nenhum contorno</small>
                                 </div>
                             </fieldset>
                         </div>

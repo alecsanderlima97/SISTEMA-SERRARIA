@@ -48,3 +48,40 @@ export function lerCoordenadas(texto = '') {
     const longitude = Number(achado[2].replace(',', '.'));
     return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
 }
+
+// Viagens de um mato: cada carga conferida é uma viagem de ida e volta. Agrupa por caminhão.
+export function resumoViagens(entradas = [], distanciaKm = 0) {
+    const grupos = new Map();
+    entradas.forEach(e => {
+        const placa = String(e.placa || '').toUpperCase().trim();
+        const caminhao = String(e.caminhao || '').toUpperCase().trim();
+        const chave = placa.replace(/[^A-Z0-9]/g, '') || caminhao || 'SEM CAMINHÃO';
+        const g = grupos.get(chave) || { caminhao: '', placa, motoristas: [], viagens: 0, volume: 0, ultima: '' };
+        g.caminhao = g.caminhao || caminhao;
+        const motorista = String(e.motorista || '').toUpperCase().trim();
+        if (motorista && !g.motoristas.includes(motorista)) g.motoristas.push(motorista);
+        g.viagens += 1;
+        g.volume += Number(e.volume) || 0;
+        const data = String(e.data || '').slice(0, 10);
+        if (data > g.ultima) g.ultima = data;
+        grupos.set(chave, g);
+    });
+    return {
+        viagens: entradas.length,
+        kmRodados: entradas.length * 2 * (Number(distanciaKm) || 0),
+        caminhoes: [...grupos.values()].sort((a, b) => b.viagens - a.viagens)
+    };
+}
+
+// Contorno com linhas cruzadas dá área errada.
+export function contornoCruzado(p = []) {
+    const lado = (a, b, c) => Math.sign((b.lng - a.lng) * (c.lat - a.lat) - (b.lat - a.lat) * (c.lng - a.lng));
+    for (let i = 0; i < p.length; i++) {
+        for (let j = i + 2; j < p.length; j++) {
+            if (i === 0 && j === p.length - 1) continue; // lados vizinhos
+            const [a, b, c, d] = [p[i], p[i + 1], p[j], p[(j + 1) % p.length]];
+            if (lado(a, b, c) * lado(a, b, d) < 0 && lado(c, d, a) * lado(c, d, b) < 0) return true;
+        }
+    }
+    return false;
+}

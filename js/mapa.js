@@ -1,7 +1,7 @@
 import { db, collection, getDocs, addDoc, doc, updateDoc, deleteDoc } from './firebase-init.js';
 import { parcelasContrato, situacaoPrazoCorte } from './mato-geo-core.mjs?v=1';
 import { custoRealMato, parcelasPagasMato } from './mato-custo-core.mjs?v=3';
-import { mesclarMatos, lerReferencia } from './mapa-core.mjs?v=2';
+import { mesclarMatos, lerReferencia, resumoViagens } from './mapa-core.mjs?v=3';
 
 const MAPA_KEY = 'orquestra_mapa_matos';
 const MAPA_COLLECTION = 'mapa_matos';
@@ -266,7 +266,7 @@ function preencherContratoForm(item = {}) {
     const pol = document.getElementById('mapaPoligono');
     if (pol) { pol.value = JSON.stringify(item.poligono || []); pol.dataset.arquivo = item.poligonoArquivo || ''; }
     const contorno = document.getElementById('mapaKmlStatus');
-    if (contorno) contorno.textContent = 'Nenhum contorno importado';
+    if (contorno) contorno.textContent = 'Nenhum contorno';
     window.atualizarContratoMato?.();
 }
 
@@ -549,7 +549,7 @@ function resumoContratoCard(item) {
     if (item.precoMato) partes.push(`<span><i class="fa-solid fa-file-signature"></i> ${escapeHtml(formatarMoeda(item.precoMato))}${item.formaPagamento ? ` · ${escapeHtml(item.formaPagamento)}` : ''}${item.parcelas > 1 ? ` · ${item.parcelas}x` : ''}</span>`);
     if (proxima) partes.push(`<span><i class="fa-solid fa-calendar-day"></i> Próx. parcela ${escapeHtml(new Date(proxima.vencimento + 'T12:00:00').toLocaleDateString('pt-BR'))} · ${escapeHtml(formatarMoeda(proxima.valor))}</span>`);
     if (item.valorEmpreiteiroM3) partes.push(`<span><i class="fa-solid fa-helmet-safety"></i> Empreiteiro ${escapeHtml(formatarMoeda(item.valorEmpreiteiroM3))}/m³</span>`);
-    if (Array.isArray(item.poligono) && item.poligono.length >= 3) partes.push('<span><i class="fa-solid fa-draw-polygon"></i> Contorno do Google Earth</span>');
+    if (Array.isArray(item.poligono) && item.poligono.length >= 3) partes.push('<span><i class="fa-solid fa-draw-polygon"></i> Área contornada</span>');
     if (!partes.length && prazo.tipo === 'sem') return '';
     return `<div class="mapa-contrato-resumo">${partes.join('')}${prazo.tipo !== 'sem' ? `<span class="mapa-prazo mapa-prazo-${prazo.tipo}"><i class="fa-solid fa-hourglass-half"></i> ${escapeHtml(prazo.texto)}</span>` : ''}</div>`;
 }
@@ -672,6 +672,36 @@ function alertaDoMato(item) {
     return ['alerta', 'vencido'].includes(prazo.tipo) ? prazo.texto : '';
 }
 
+const dataBR = iso => (iso ? iso.split('-').reverse().join('/') : '-');
+const nomeCaminhao = c => [c.caminhao, c.placa].filter(Boolean).join(' · ') || 'Caminhão não informado';
+
+function resumoDoMato(item) {
+    const entradas = mapaEntradas.filter(e => entradaPertenceAoMato(e, item));
+    const custo = custoRealMato({ mato: { ...item, parcelasPagas: parcelasPagasMato(item, mapaLancFin).pagas }, entradas });
+    return { custo, ...resumoViagens(entradas, item.distanciaKm) };
+}
+
+// Balão que abre no mapa ao clicar na área do mato.
+function balaoDoMato(item) {
+    const r = resumoDoMato(item);
+    const linhas = [
+        ['Empreiteiro', item.empreiteiroNome || 'Não informado'],
+        ['Distância', item.distanciaKm ? `${Number(item.distanciaKm).toLocaleString('pt-BR')} km` : 'Não informada'],
+        ['Valor pago', item.precoMato ? `${formatarMoeda(r.custo.pago)} de ${formatarMoeda(item.precoMato)}` : 'Valor do mato não informado'],
+        ['Removido', `${formatarNumero(r.custo.volume)} m³`],
+        ['Ida e volta', `${r.viagens} viagem(ns)`],
+        ['Caminhões', r.caminhoes.length ? r.caminhoes.slice(0, 3).map(c => `${nomeCaminhao(c)} (${c.viagens})`).join(', ') + (r.caminhoes.length > 3 ? ` e mais ${r.caminhoes.length - 3}` : '') : 'Nenhuma carga ainda']
+    ];
+    return `<strong>${escapeHtml(item.nome || '-')}</strong><dl>${linhas.map(([a, b]) => `<div><dt>${a}</dt><dd>${escapeHtml(b)}</dd></div>`).join('')}</dl>`;
+}
+
+function tabelaCaminhoes(caminhoes) {
+    if (!caminhoes.length) return '';
+    return `<div class="mato-caminhoes"><h3>Caminhões que buscaram neste mato</h3><table data-no-auto-sort="true" data-no-column-resize="true">
+        <thead><tr><th>Caminhão</th><th>Motorista</th><th>Viagens</th><th>Volume</th><th>Última carga</th></tr></thead>
+        <tbody>${caminhoes.map(c => `<tr><td>${escapeHtml(nomeCaminhao(c))}</td><td>${escapeHtml(c.motoristas.join(', ') || '-')}</td><td>${c.viagens}</td><td>${formatarNumero(c.volume)} m³</td><td>${escapeHtml(dataBR(c.ultima))}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
 function linhaDoMato(item) {
     const alerta = alertaDoMato(item);
     const situacao = item.status || 'EM_ANALISE';
@@ -697,6 +727,8 @@ function renderDetalheMato() {
     const ind = indicadoresDoMato(item);
     const custoRota = Number(item.distanciaKm || 0) * Number(item.custoKm || 0);
     const perto = distanciaDaLocalizacaoAtual(item);
+    const r = resumoDoMato(item);
+    const temArea = Array.isArray(item.poligono) && item.poligono.length >= 3;
     const dados = [
         ['Dono', item.proprietario],
         ['Telefone', item.telefone],
@@ -708,7 +740,9 @@ function renderDetalheMato() {
         ['Distância', item.distanciaKm ? `${Number(item.distanciaKm).toLocaleString('pt-BR')} km${custoRota > 0 ? ` · ${formatarMoeda(custoRota)} por carga` : ''}` : ''],
         ['De onde você está', perto ? `${perto} em linha reta` : ''],
         ['Volume estimado', item.volumeEstimado ? `${Number(item.volumeEstimado).toLocaleString('pt-BR')} m³` : ''],
-        ['Já extraído', `${formatarNumero(ind.volumeExtraido)} m³ em ${ind.cargas} carga(s)`],
+        ['Valor pago', item.precoMato ? `${formatarMoeda(r.custo.pago)} · falta ${formatarMoeda(r.custo.aPagar)}` : ''],
+        ['Madeira removida', `${formatarNumero(ind.volumeExtraido)} m³`],
+        ['Viagens (ida e volta)', r.viagens ? `${r.viagens}${r.kmRodados ? ` · cerca de ${r.kmRodados.toLocaleString('pt-BR')} km rodados` : ''}` : 'Nenhuma ainda'],
         ['Saldo estimado', ind.saldoEstimado === null ? '' : `${formatarNumero(ind.saldoEstimado)} m³`],
         ['Custo de extração', ind.custoExtracao ? formatarMoeda(ind.custoExtracao) : ''],
         ['Observações', item.observacoes]
@@ -719,6 +753,7 @@ function renderDetalheMato() {
             <div class="mato-detalhe-acoes">
                 <button type="button" class="fin-btn fin-btn-principal" onclick="window.abrirRotaMapaMato('${id}')">Traçar rota</button>
                 <button type="button" class="fin-btn" onclick="window.editarMapaMato('${id}')">Editar</button>
+                ${temArea ? '' : `<button type="button" class="fin-btn" onclick="window.editarMapaMato('${id}'); window.desenharContornoMato && window.desenharContornoMato()">Contornar área</button>`}
                 <button type="button" class="fin-btn" onclick="window.abrirMapaMato('${id}', 'maps')">Google Maps</button>
                 <button type="button" class="fin-btn" onclick="window.abrirMapaMato('${id}', 'earth')">Google Earth</button>
                 <button type="button" class="fin-btn" onclick="window.abrirFechamentoMato && window.abrirFechamentoMato('${id}')">Rendimento e lucro</button>
@@ -727,6 +762,7 @@ function renderDetalheMato() {
             </div>
         </div>
         <dl class="mato-dados">${dados.map(([rotulo, valor]) => `<div><dt>${rotulo}</dt><dd>${escapeHtml(valor)}</dd></div>`).join('')}</dl>
+        ${tabelaCaminhoes(r.caminhoes)}
         ${resumoContratoCard(item)}
         ${blocoCustoReal(item)}`;
 }
@@ -760,7 +796,8 @@ function renderMapaMatos() {
     if (referencia) lista.insertAdjacentHTML('afterbegin', '<div class="mato-vazio"><p>Local buscado marcado em vermelho no mapa.</p><button type="button" class="fin-btn fin-btn-principal" onclick="window.novoMapaMato(true)">Cadastrar mato aqui</button></div>');
 
     renderDetalheMato();
-    document.dispatchEvent(new CustomEvent('mapa:render', { detail: { matos: filtrados, selecionado: matoSelecionado, minhaLocalizacao, referencia } }));
+    const aberto = mapaMatos.find(mato => mato.id === matoSelecionado);
+    document.dispatchEvent(new CustomEvent('mapa:render', { detail: { matos: filtrados, selecionado: matoSelecionado, minhaLocalizacao, referencia, balao: aberto ? balaoDoMato(aberto) : '' } }));
 }
 
 function selecionarMapaMato(id) {

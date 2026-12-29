@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { mesclarMatos, lerCoordenadas, lerReferencia } from '../js/mapa-core.mjs';
+import { mesclarMatos, lerCoordenadas, lerReferencia, resumoViagens, contornoCruzado } from '../js/mapa-core.mjs';
 
 test('mato salvo sem internet não some quando a nuvem carrega', () => {
     const r = mesclarMatos(
@@ -29,6 +29,25 @@ test('lê graus, minutos e segundos como o Google Maps mostra', () => {
 test('endereço comum com números não vira coordenada', () => {
     assert.equal(lerReferencia('Rodovia km 24,5 48,7'), null);
     assert.ok(lerReferencia(`24°19'06.5"S 48°48'31.4"W`));
+});
+
+test('viagens agrupadas por caminhão, com km de ida e volta', () => {
+    const r = resumoViagens([
+        { placa: 'ABC-1D23', caminhao: 'CONST', motorista: 'ZE', volume: 30, data: '2026-12-01' },
+        { placa: 'abc1d23', motorista: 'JOAO', volume: '20.5', data: '2026-12-05' },
+        { volume: 10 }
+    ], 18);
+    assert.equal(r.viagens, 3);
+    assert.equal(r.kmRodados, 108);
+    assert.deepEqual(r.caminhoes[0], { caminhao: 'CONST', placa: 'ABC-1D23', motoristas: ['ZE', 'JOAO'], viagens: 2, volume: 50.5, ultima: '2026-12-05' });
+    assert.equal(r.caminhoes.length, 2);
+});
+
+test('contorno com linhas cruzadas é recusado', () => {
+    const p = (lat, lng) => ({ lat, lng });
+    assert.equal(contornoCruzado([p(0, 0), p(0, 1), p(1, 1), p(1, 0)]), false);
+    assert.equal(contornoCruzado([p(0, 0), p(1, 1), p(0, 1), p(1, 0)]), true);
+    assert.equal(contornoCruzado([p(0, 0), p(0, 1), p(1, 1)]), false);
 });
 
 test('rota funciona com a localização bloqueada', () => {
