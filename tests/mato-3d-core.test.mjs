@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pilhasDeTora, pixelDoMapa, metrosPorPixel, altitudeDaCor, recorteDoMato, dentro, limparAltitudes } from '../js/mato-3d-core.mjs';
+import { pilhasDeTora, pixelDoMapa, metrosPorPixel, altitudeDaCor, recorteDoMato, dentro, limparAltitudes, arvoresNoMato } from '../js/mato-3d-core.mjs';
 
 test('pilha de 3 m por 2,40 m guarda 7,2 m³ por metro', () => {
     const p = pilhasDeTora(104.5);
@@ -50,4 +50,17 @@ test('buraco no relevo público é corrigido sem mexer no morro de verdade', () 
     assert.ok(Math.min(...r.cotas) >= 800);
     assert.equal(r.cotas[30 * lado + 30], 950);
     assert.equal(limparAltitudes(morro, lado).trocadas, 0);
+});
+
+test('árvores ficam dentro do contorno e a parte cortada segue o volume que saiu', () => {
+    const triangulo = [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.1 }, { x: 0.1, y: 0.9 }];
+    const r = arvoresNoMato(triangulo, 1000, 0.25, 5000);
+    assert.ok(Math.abs(r.arvores.length - 5000) < 250);
+    assert.ok(r.arvores.every(a => dentro({ x: a.x / 1000 + 0.5, y: a.z / 1000 + 0.5 }, triangulo)));
+    assert.equal(r.cortadas, Math.round(r.arvores.length * 0.25));
+    assert.equal(arvoresNoMato(triangulo, 1000, 0, 5000).cortadas, 0);
+    assert.equal(arvoresNoMato(triangulo, 1000, 1, 5000).cortadas, r.arvores.length);
+    assert.equal(arvoresNoMato(triangulo, 1000, 0.00001, 5000).cortadas, 1);
+    assert.equal(arvoresNoMato(triangulo, 1000, 0.99999, 5000).cortadas, r.arvores.length - 1);
+    assert.equal(arvoresNoMato(triangulo, 50, 0, 5000).espaco, 3); // área pequena: plantio real, não amontoa
 });

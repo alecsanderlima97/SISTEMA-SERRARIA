@@ -1,6 +1,6 @@
-// Simulador 3D do mato: relevo com satélite e pilhas de tora em escala real.
+// Simulador 3D do mato: relevo com satélite e árvores em pé, e pilhas de tora em escala real.
 // Relevo: Terrain Tiles (Mapzen, dados SRTM/USGS) no AWS. Satélite: Esri. 3D: three.js 0.160 (MIT) no cdnjs.
-import { pilhasDeTora, pixelDoMapa, metrosPorPixel, altitudeDaCor, recorteDoMato, dentro, limparAltitudes } from './mato-3d-core.mjs?v=1';
+import { pilhasDeTora, pixelDoMapa, metrosPorPixel, altitudeDaCor, recorteDoMato, dentro, limparAltitudes, arvoresNoMato } from './mato-3d-core.mjs?v=1';
 
 const TRES = {
     src: 'https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js',
@@ -52,8 +52,9 @@ function criarJanela() {
             <p class="mato-apoio">Arraste para girar, use a roda do mouse ou dois dedos para aproximar e o botão direito para mover. No teclado: setas, + e −.</p>
             <dl class="mato-dados mato-3d-dados" aria-live="polite"></dl>
             <div class="mato-3d-controles" data-de="terreno">
-                <button type="button" class="fin-btn" id="mato3dPerto">Aproximar das pilhas</button>
+                <button type="button" class="fin-btn" id="mato3dPerto">Aproximar das árvores</button>
                 <button type="button" class="fin-btn" id="mato3dToda">Ver a área toda</button>
+                <label class="mato-3d-marcar" id="mato3dArvoresBox"><input type="checkbox" id="mato3dArvores"> Mostrar as árvores</label>
                 <label class="mato-3d-marcar"><input type="checkbox" id="mato3dExagero"> Dobrar a altura dos morros para enxergar melhor</label>
             </div>
             <div class="mato-3d-controles" data-de="pilhas">
@@ -69,7 +70,7 @@ function criarJanela() {
     dlg.addEventListener('close', () => { vez++; visor?.fim(); visor = null; });
     dlg.querySelectorAll('[data-aba]').forEach(b => b.addEventListener('click', () => mostrar(b.dataset.aba)));
     dlg.querySelectorAll('[data-zoom]').forEach(b => b.addEventListener('click', () => visor?.zoom(Number(b.dataset.zoom))));
-    q('#mato3dExagero').addEventListener('change', () => mostrar('terreno', true));
+    ['#mato3dExagero', '#mato3dArvores'].forEach(s => q(s).addEventListener('change', () => mostrar('terreno', true)));
     q('#mato3dPerto').addEventListener('click', () => visor?.olhar(atual.cameras.perto));
     q('#mato3dToda').addEventListener('click', () => visor?.olhar(atual.cameras.toda));
     let espera;
@@ -87,6 +88,7 @@ export async function abrirSimulador3D(mato) {
     q('#mato3dLargura').value = '2,40';
     q('#mato3dComp').value = '10,00';
     q('#mato3dExagero').checked = false;
+    q('#mato3dArvores').checked = true;
     q('#mato3dFalta').checked = false;
     q('#mato3dFaltaBox').hidden = !(mato.volumeEstimado > 0);
     dlg.showModal();
@@ -311,30 +313,32 @@ function montarTerreno(THREE, mato, manterCamera) {
     saia.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); saia.setIndex(idx); saia.computeVertexNormals();
     cena.add(new THREE.Mesh(saia, new THREE.MeshLambertMaterial({ color: 0x8a6a48, side: THREE.DoubleSide })));
 
-    // pilhas em tamanho real no meio da área, com uma placa para achar
-    const medida = { altura: 3, largura: 2.4, comprimento: 10 };
-    const p = pilhasDeTora(volume, medida);
+    const chao = (x, z) => (t.altura(Math.min(1, Math.max(0, 0.5 + x / lado)), Math.min(1, Math.max(0, 0.5 + z / lado))) - base) * fator;
     const limites = [Math.min(25, lado / 10), lado * 3];
     mato.cameras = { toda: { alvo: [0, ((t.min + t.max) / 2 - base) * fator, 0], dist: lado * 1.35, giro: 0.6, subida: 0.62, limites } };
-    q('#mato3dPerto').hidden = !p.comprimentos.length;
-    if (p.comprimentos.length) {
-        const lugares = arrumar(p.comprimentos, medida);
-        // o pátio fica no ponto mais alto do lugar, para nenhuma pilha entrar no barranco
-        const meiaL = lugares.largura / 2 + 3, meioF = lugares.fundo / 2 + 3;
-        let yAlto = 0;
-        for (let a = -1; a <= 1; a += 0.25) for (let b = -1; b <= 1; b += 0.25) yAlto = Math.max(yAlto, (t.altura(0.5 + a * meiaL / lado, 0.5 + b * meioF / lado) - base) * fator + 0.4);
-        const patio = new THREE.Mesh(new THREE.BoxGeometry(meiaL * 2, 12, meioF * 2), new THREE.MeshLambertMaterial({ color: 0xb59b74 }));
-        patio.position.y = yAlto - 6; cena.add(patio);
-        empilhar(THREE, cena, lugares.itens, lugares.itens.length, medida, yAlto);
-        const tamanhoPatio = Math.hypot(lugares.largura, lugares.fundo) + 8;
-        mato.cameras.perto = { alvo: [0, yAlto + 2, 0], dist: Math.max(28, tamanhoPatio * 1.6), giro: 0.5, subida: 0.42, limites };
-        const alto = lado * 0.07;
-        const linha = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, yAlto + 4, 0), new THREE.Vector3(0, yAlto + alto, 0)]);
-        cena.add(new THREE.Line(linha, new THREE.LineBasicMaterial({ color: 0xffffff })));
-        const placa = letreiro(THREE, `${nf(volume)} m³ de tora`, lado * 0.05);
-        placa.position.y = yAlto + alto + lado * 0.025; cena.add(placa);
+    // sem contorno, a área cadastrada vira um círculo em volta do ponto
+    const raio = Math.sqrt(mato.hectares * 10000 / Math.PI) / lado;
+    const area = t.contorno || (raio > 0 && raio <= 0.5 ? Array.from({ length: 40 }, (_, i) => ({ x: 0.5 + raio * Math.cos(i * Math.PI / 20), y: 0.5 + raio * Math.sin(i * Math.PI / 20) })) : null);
+    const estimado = Number(mato.volumeEstimado) || 0;
+    const fracao = mato.status === 'FINALIZADO' ? 1 : estimado > 0 ? Math.min(1, volume / estimado) : 0;
+    q('#mato3dPerto').hidden = q('#mato3dArvoresBox').hidden = !area;
+    if (area) {
+        const mata = arvoresNoMato(area, lado, fracao, window.matchMedia('(max-width: 700px)').matches ? 5000 : 12000);
+        if (q('#mato3dArvores').checked) plantar(THREE, cena, mata, chao);
+        // de perto: olha para a divisa entre o que já foi cortado e o que está em pé
+        const n = mata.arvores.length, i0 = Math.min(n - 1, mata.cortadas), faixa = mata.arvores.slice(i0, i0 + 60);
+        const meio = lista => ['x', 'z'].map(k => lista.reduce((a, p) => a + p[k], 0) / lista.length);
+        const [fx, fz] = meio(faixa.length ? faixa : mata.arvores);
+        mato.cameras.perto = { alvo: [fx, chao(fx, fz) + 8, fz], dist: Math.max(80, mata.espaco * 9), giro: 0.6, subida: 0.3, limites };
+        if (mata.cortadas > 0) {
+            const [cx, cz] = meio(mata.arvores.slice(0, mata.cortadas)), pe = chao(cx, cz), alto = Math.max(45, lado * 0.07);
+            const linha = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(cx, pe, cz), new THREE.Vector3(cx, pe + alto, cz)]);
+            cena.add(new THREE.Line(linha, new THREE.LineBasicMaterial({ color: 0xffffff })));
+            const placa = letreiro(THREE, mato.status === 'FINALIZADO' ? 'Corte finalizado' : `Já saiu ${nf(fracao * 100, 1)}%`, lado * 0.045);
+            placa.position.set(cx, pe + alto + lado * 0.0225, cz); cena.add(placa);
+        }
     }
-    const piso = (x, z) => (t.altura(Math.min(1, Math.max(0, 0.5 + x / lado)), Math.min(1, Math.max(0, 0.5 + z / lado))) - base) * fator + 3;
+    const piso = (x, z) => chao(x, z) + 3;
     visor.mostrar(cena, manterCamera ? null : mato.cameras.toda, piso);
     avisar('');
     q('.mato-3d-fonte').textContent = 'Imagens © Esri · Relevo: Mapzen Terrain Tiles, SRTM/USGS';
@@ -345,8 +349,34 @@ function montarTerreno(THREE, mato, manterCamera) {
         ['Inclinação média', t.inclinacao === null ? '-' : `${nf(t.inclinacao, 0)}%`],
         ...(mato.hectares > 0 ? [['Área', `${nf(mato.hectares)} ha`]] : []),
         ...(mato.hectares > 0 && volume > 0 ? [['Removido por hectare', `${nf(volume / mato.hectares)} m³`]] : []),
+        ...(volume > 0 ? [['Já saiu', `${nf(volume, 2)} m³${estimado > 0 ? ` (${nf(volume / estimado * 100, 1)}%)` : ''}`]] : []),
+        ...(mato.status === 'FINALIZADO' ? [] : [['Ainda em pé', estimado > 0 ? `${nf(Math.max(0, estimado - volume), 2)} m³ (estimado)` : 'Informe o volume estimado do mato']]),
+        ['Árvores', area ? 'Desenho ilustrativo: a proporção cortada segue o volume, o lugar do corte não' : 'Desenhe o contorno do mato para ver as árvores'],
         ['Atenção', `Relevo aproximado, não substitui topografia${t.foto.falhou ? '. Parte da foto não carregou' : ''}${t.contorno ? '' : '. Sem contorno: mostrando 1 km em volta do ponto'}`]
     ]);
+}
+
+// Árvores em pé e tocos onde já foi cortado. Em área grande cada árvore desenhada representa várias.
+function plantar(THREE, cena, { arvores, cortadas, espaco }, chao) {
+    const alt = 20, raio = Math.min(5, Math.max(1.7, espaco * 0.42));
+    const copa = new THREE.LatheGeometry([[0, 0.24], [1, 0.27], [0.42, 0.5], [0.74, 0.52], [0.3, 0.74], [0.48, 0.76], [0, 1]].map(([x, y]) => new THREE.Vector2(x * raio, y * alt)), 7);
+    const tronco = new THREE.CylinderGeometry(0.16, 0.3, alt * 0.5, 5, 1, true).translate(0, alt * 0.25, 0);
+    const rToco = Math.max(0.35, espaco * 0.07), toco = new THREE.CylinderGeometry(rToco, rToco * 1.15, 1.1, 7).translate(0, 0.35, 0);
+    const m = new THREE.Matrix4(), giro = new THREE.Quaternion(), eixo = new THREE.Vector3(0, 1, 0), cor = new THREE.Color();
+    const por = (lista, geo, material, tinge) => {
+        if (!lista.length) { geo.dispose(); material.dispose(); return; }
+        const malha = new THREE.InstancedMesh(geo, material, lista.length);
+        lista.forEach((a, i) => {
+            giro.setFromAxisAngle(eixo, a.tamanho * 40);
+            malha.setMatrixAt(i, m.compose(new THREE.Vector3(a.x, chao(a.x, a.z) - 0.2, a.z), giro, new THREE.Vector3(1, 1, 1).multiplyScalar(a.tamanho)));
+            if (tinge) malha.setColorAt(i, cor.setHSL(0.29 + (a.tamanho - 1) * 0.12, 0.36, 0.2 + (a.tamanho * 37 % 1) * 0.12));
+        });
+        malha.frustumCulled = false; cena.add(malha);
+    };
+    const emPe = arvores.slice(cortadas);
+    por(emPe, copa, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), true);
+    por(emPe, tronco, new THREE.MeshLambertMaterial({ color: 0x6f4e33 }), false);
+    por(arvores.slice(0, cortadas), toco, new THREE.MeshLambertMaterial({ color: 0xd8ab72 }), false);
 }
 
 // ---------- pilhas ----------

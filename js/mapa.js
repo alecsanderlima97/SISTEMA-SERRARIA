@@ -710,7 +710,7 @@ async function abrirMato3D(id) {
         const { abrirSimulador3D } = await import('./mato-3d.js?v=1');
         await abrirSimulador3D({
             nome: item.nome, poligono: item.poligono, latitude: item.latitude, longitude: item.longitude,
-            hectares: areaEmHectares(item), volume: resumoDoMato(item).custo.volume, volumeEstimado: Number(item.volumeEstimado) || 0
+            hectares: areaEmHectares(item), volume: resumoDoMato(item).custo.volume, status: item.status, volumeEstimado: Number(item.volumeEstimado) || 0
         });
     } catch (erro) {
         console.error('Simulador 3D', erro);

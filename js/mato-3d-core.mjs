@@ -62,3 +62,25 @@ export function limparAltitudes(cotas, lado, limite = 100) {
     }
     return { cotas: limpas, trocadas };
 }
+
+/**
+ * Espalha árvores dentro do contorno (pontos de 0 a 1 do recorte) e marca como cortada a fração que já saiu.
+ * O corte avança a partir do canto da frente: o lugar é ilustrativo, a proporção é a real.
+ */
+export function arvoresNoMato(contorno, lado, fracao = 0, maximo = 12000) {
+    const xs = contorno.map(p => p.x), ys = contorno.map(p => p.y);
+    const area = Math.abs(contorno.reduce((s, a, i) => { const b = contorno[(i + 1) % contorno.length]; return s + a.x * b.y - b.x * a.y; }, 0)) / 2 * lado * lado;
+    const espaco = Math.max(3, Math.sqrt(area / maximo));
+    const passo = espaco / lado, arvores = [];
+    let semente = 11;
+    const acaso = () => (semente = (semente * 16807) % 2147483647) / 2147483647;
+    for (let y = Math.min(...ys) + passo / 2; y < Math.max(...ys); y += passo) for (let x = Math.min(...xs) + passo / 2; x < Math.max(...xs); x += passo) {
+        const p = { x: x + (acaso() - 0.5) * passo * 0.6, y: y + (acaso() - 0.5) * passo * 0.6 }, tamanho = 0.8 + acaso() * 0.4;
+        if (dentro(p, contorno)) arvores.push({ x: (p.x - 0.5) * lado, z: (p.y - 0.5) * lado, tamanho });
+    }
+    arvores.sort((a, b) => (b.x * 0.56 + b.z * 0.83) - (a.x * 0.56 + a.z * 0.83));
+    const f = Math.min(1, Math.max(0, Number(fracao) || 0));
+    // se já saiu alguma coisa mostra ao menos um toco; se ainda falta, ao menos uma árvore
+    const cortadas = f === 0 || f === 1 ? f * arvores.length : Math.min(arvores.length - 1, Math.max(1, Math.round(arvores.length * f)));
+    return { espaco, arvores, cortadas };
+}
