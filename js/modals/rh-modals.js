@@ -24,11 +24,11 @@
                     </div>
                     <div id="he-preview-calculo" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:10px; margin-bottom:12px;">
                         <div style="padding:10px; border-radius:8px; background:rgba(34,197,94,.08); border:1px solid rgba(34,197,94,.22);">
-                            <small style="display:block; color:var(--text-muted); font-weight:800;">VALOR POR HORA</small>
+                            <small style="display:block; color:var(--text-muted); font-weight:800;">Valor por hora</small>
                             <strong id="he-valor-hora-preview" style="display:block; margin-top:4px; color:#4ade80;">R$ 0,00/h</strong>
                         </div>
                         <div style="padding:10px; border-radius:8px; background:rgba(59,130,246,.08); border:1px solid rgba(59,130,246,.22);">
-                            <small style="display:block; color:var(--text-muted); font-weight:800;">TOTAL DO LANCAMENTO</small>
+                            <small style="display:block; color:var(--text-muted); font-weight:800;">Total do lançamento</small>
                             <strong id="he-total-preview" style="display:block; margin-top:4px; color:#60a5fa;">R$ 0,00</strong>
                         </div>
                     </div>
@@ -92,10 +92,10 @@
                     </table>
                 </div>
                 <div style="margin-top:16px; border-top:1px solid rgba(255,255,255,0.08); padding-top:14px;">
-                    <h3 style="font-size:0.95rem; margin:0 0 10px 0; color:white;"><i class="fa-solid fa-clock-rotate-left"></i> Historico mensal</h3>
+                    <h3 style="font-size:0.95rem; margin:0 0 10px 0; color:white;"><i class="fa-solid fa-clock-rotate-left"></i> Histórico mensal</h3>
                     <div style="max-height:180px; overflow-y:auto;">
                         <table class="package-table" style="font-size:0.82rem;">
-                            <thead><tr><th>Mes</th><th>Horas</th><th>Total</th><th>Fechado em</th><th>Acoes</th></tr></thead>
+                            <thead><tr><th>Mês</th><th>Horas</th><th>Total</th><th>Fechado em</th><th>Ações</th></tr></thead>
                             <tbody id="listaHistoricoHE"><tr><td colspan="5" style="text-align:center; color:#aaa; padding:10px;">Nenhum fechamento salvo.</td></tr></tbody>
                         </table>
                     </div>

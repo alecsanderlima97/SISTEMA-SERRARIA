@@ -67,7 +67,7 @@
     }
 
     window.changeTheme = function (themeName) {
-        var theme = themeName || 'original';
+        var theme = themeName || 'premium';
         var root = document.documentElement;
         var premiumAtivo = theme === 'premium';
 

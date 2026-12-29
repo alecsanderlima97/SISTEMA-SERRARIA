@@ -1,8 +1,8 @@
 (function() {
     const html = `            <section id="view-configuracoes" class="view-section" style="display: none;">
                 <div class="main-header">
-                    <h1><i class="fa-solid fa-gear"></i> Configuracoes do Sistema</h1>
-                    <p>Gerencie seus dados e backups com seguranca.</p>
+                    <h1><i class="fa-solid fa-gear"></i> Configurações do Sistema</h1>
+                    <p>Gerencie seus dados e backups com segurança.</p>
                 </div>
 
                 <div class="dashboard-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 24px;">
@@ -13,7 +13,7 @@
                                 <i class="fa-solid fa-code" style="font-size:24px; color:#0369a1;"></i>
                                 <div>
                                     <h2 style="margin:0; font-size:20px; color:#0f172a;">Central Admin do Desenvolvedor</h2>
-                                    <p style="margin:5px 0 0; color:#475569; font-size:12px;">Area exclusiva para administrar o cliente pagante da Orquestra.cs e os usuarios vinculados ao MAD360.</p>
+                                    <p style="margin:5px 0 0; color:#475569; font-size:12px;">Área exclusiva para administrar o cliente pagante da Orquestra.cs e os usuários vinculados ao MAD360.</p>
                                 </div>
                             </div>
                             <button type="button" class="btn-primary" onclick="window.abrirCentralAdminDev && window.abrirCentralAdminDev()" style="background:#0369a1; border-color:#0369a1; white-space:nowrap;">
@@ -25,7 +25,7 @@
                     <div class="glass-panel" data-subsection-permission="view-configuracoes:perfil">
                         <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
                             <i class="fa-solid fa-user" style="font-size: 24px; color: var(--accent-color);"></i>
-                            <h2 style="margin: 0; font-size: 20px;">Perfil do Usuario</h2>
+                            <h2 style="margin: 0; font-size: 20px;">Perfil do Usuário</h2>
                         </div>
                         
                         <div style="display: flex; flex-direction: column; align-items: center; gap: 20px; margin-bottom: 24px;">
@@ -71,14 +71,14 @@
                                     <input type="text" id="perfilInstagram" placeholder="@seuinstagram" style="width: 100%; padding: 12px; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 8px; color: white;">
                                 </div>
                                 <div style="grid-column: span 2;">
-                                    <label style="display: block; font-size: 11px; color: #888; margin-bottom: 6px; text-transform: uppercase;">Endereco Completo</label>
+                                    <label style="display: block; font-size: 11px; color: #888; margin-bottom: 6px; text-transform: uppercase;">Endereço Completo</label>
                                     <input type="text" id="perfilEndereco" style="width: 100%; padding: 12px; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 8px; color: white;">
                                 </div>
                             </div>
 
                             <button class="btn-primary" id="btnSalvarPerfil" style="width: 100%; justify-content: center; padding: 14px;" onclick="window.salvarPerfilUsuario && window.salvarPerfilUsuario()">
                                 <i class="fa-solid fa-floppy-disk" style="margin-right: 8px;"></i>
-                                SALVAR CONFIGURACOES
+                                SALVAR CONFIGURAÇÕES
                             </button>
                         </div>
                     </div>
@@ -86,7 +86,7 @@
                     <div class="glass-panel" data-subsection-permission="view-configuracoes:personalizacao">
                         <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
                             <i class="fa-solid fa-palette" style="font-size: 24px; color: var(--accent-color);"></i>
-                            <h2 style="margin: 0; font-size: 20px;">Personalizacao</h2>
+                            <h2 style="margin: 0; font-size: 20px;">Personalização</h2>
                         </div>
                         
                         <p style="color: #ccc; font-size: 14px; margin-bottom: 16px;">Escolha o visual que mais combina com seu estilo:</p>
@@ -116,7 +116,7 @@
                                     <strong>Imagem de fundo</strong>
                                     <small>Escolha uma paisagem sem alterar as cores do tema.</small>
                                 </div>
-                                <span>12 opcoes</span>
+                                <span>12 opções</span>
                             </div>
                             <div id="configBackgroundGallery" class="config-background-gallery" aria-label="Imagens de fundo do sistema"></div>
                         </div>
@@ -155,7 +155,7 @@
                         </div>
 
                         <button type="button" class="btn-secondary config-pref-reset" onclick="window.restaurarPreferenciasInterfacePadrao && window.restaurarPreferenciasInterfacePadrao()">
-                            <i class="fa-solid fa-arrow-rotate-left"></i> Restaurar preferencias padrao
+                            <i class="fa-solid fa-arrow-rotate-left"></i> Restaurar preferências padrão
                         </button>
                     </div>
 
@@ -176,10 +176,10 @@
                         </div>
                         
                         <p style="color: #ccc; font-size: 14px; margin-bottom: 24px; line-height: 1.6;">
-                            Exporte ou importe todos os dados do sistema para seguranca ou migracao.
+                            Exporte ou importe todos os dados do sistema para segurança ou migração.
                         </p>
                         <div id="backupInfoResumo" style="font-size: 12px; color: #94a3b8; line-height: 1.6; margin-bottom: 18px;">
-                            O backup inclui os principais cadastros e movimentos salvos no Firestore, mais algumas preferencias locais do navegador.
+                            O backup inclui os principais cadastros e movimentos salvos no Firestore, mais algumas preferências locais do navegador.
                         </div>
 
                         <div style="display: flex; flex-direction: column; gap: 16px;">
@@ -280,7 +280,7 @@
                         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px;">
                             <div style="display: flex; align-items: center; gap: 12px;">
                                 <i class="fa-solid fa-shield-halved" style="font-size: 24px; color: #38bdf8;"></i>
-                                <h2 style="margin: 0; font-size: 20px;">Ultimas Alteracoes do Sistema</h2>
+                                <h2 style="margin: 0; font-size: 20px;">Últimas Alterações do Sistema</h2>
                             </div>
                             <button class="btn-secondary" onclick="window.App?.carregarAuditoriaSistema?.(true)" style="padding: 8px 14px; font-size: 13px;">
                                 <i class="fa-solid fa-rotate"></i> Atualizar
@@ -294,7 +294,7 @@
                                 <thead>
                                     <tr>
                                         <th>Data</th>
-                                        <th>Usuario</th>
+                                        <th>Usuário</th>
                                         <th>Acao</th>
                                         <th>Colecao</th>
                                         <th>Registro</th>
@@ -313,10 +313,10 @@
                         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 10px;">
                             <div style="display: flex; align-items: center; gap: 12px;">
                                 <i class="fa-solid fa-users-gear" style="font-size: 24px; color: var(--accent-color);"></i>
-                                <h2 style="margin: 0; font-size: 20px;">Controle de Usuarios e Permissoes</h2>
+                                <h2 style="margin: 0; font-size: 20px;">Controle de Usuários e Permissões</h2>
                             </div>
                             <button class="btn-primary" onclick="window.abrirModalNovoUsuario()" style="padding: 8px 16px; font-size: 14px;">
-                                <i class="fa-solid fa-user-plus"></i> Novo Usuario
+                                <i class="fa-solid fa-user-plus"></i> Novo Usuário
                             </button>
                         </div>
                         <p style="margin: -8px 0 16px; color: var(--text-muted); font-size: 12px;">Banir ou excluir o acesso encerra a entrada do usuário. Para voltar, será necessário um novo convite ou código; o histórico permanece preservado.</p>
@@ -327,7 +327,7 @@
                                 <strong id="usuariosOnlineAgora" style="font-size:22px; color:#4ade80;">0</strong>
                             </div>
                             <div style="padding:14px; border:1px solid rgba(255,255,255,0.06); border-radius:8px; background:rgba(255,255,255,0.02);">
-                                <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px;">Usuarios ativos</div>
+                                <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px;">Usuários ativos</div>
                                 <strong id="usuariosAtivosTotal" style="font-size:22px; color:#f8fafc;">0</strong>
                             </div>
                             <div style="padding:14px; border:1px solid rgba(255,255,255,0.06); border-radius:8px; background:rgba(255,255,255,0.02);">
@@ -344,12 +344,12 @@
                                         <th>E-mail</th>
                                         <th>Perfil / Funcao</th>
                                         <th>Status / Presenca</th>
-                                        <th style="text-align: right;">Acoes</th>
+                                        <th style="text-align: right;">Ações</th>
                                     </tr>
                                 </thead>
                                 <tbody id="tbodyConfigUsuarios">
                                     <tr>
-                                        <td colspan="5" style="text-align: center; color: #888;">Carregando usuarios...</td>
+                                        <td colspan="5" style="text-align: center; color: #888;">Carregando usuários...</td>
                                     </tr>
                                 </tbody>
                             </table>

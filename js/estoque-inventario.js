@@ -135,7 +135,7 @@ function instalar() {
     let aplicado = false;
     try { aplicado = !!localStorage.getItem(FLAG); } catch (_) {}
     const bar = document.querySelector('#view-estoque .estqr-bar');
-    if (!bar || aplicado || bar.querySelector('.inv-botao')) return;
+    if (!bar || aplicado || document.querySelector('#view-estoque .inv-botao')) return;
     bar.insertAdjacentHTML('beforeend', `<button type="button" class="btn-secondary inv-botao" onclick="window.abrirInventarioEstoque()"><i class="fa-solid fa-clipboard-check"></i> Aplicar levantamento ${dataBR}</button>`);
 }
 setInterval(instalar, 2000);

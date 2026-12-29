@@ -90,7 +90,7 @@
             ['configMovimentoFundo', UI_PREFS.motion, true],
             ['configImagemFundo', UI_PREFS.backgroundImage, true],
             ['configCarrosselFundo', UI_PREFS.backgroundCarousel, false],
-            ['configModoCompacto', UI_PREFS.compact, false]
+            ['configModoCompacto', UI_PREFS.compact, true]
         ];
         mapa.forEach(([id, key, defaultValue]) => {
             const campo = document.getElementById(id);
@@ -133,7 +133,7 @@
         const companion = false;
         const movimento = lerPreferencia(UI_PREFS.motion, true);
         const imagemFundo = lerPreferencia(UI_PREFS.backgroundImage, true);
-        const compacto = lerPreferencia(UI_PREFS.compact, false);
+        const compacto = lerPreferencia(UI_PREFS.compact, true);
 
         document.body.classList.toggle('ui-help-disabled', !ajuda);
         document.body.classList.toggle('ui-guide-disabled', !guia);

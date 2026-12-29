@@ -8,8 +8,8 @@
                 <div style="display: flex; align-items: center; gap: 12px;">
                     <i class="fa-solid fa-boxes-stacked" style="font-size: 2rem; color: #e67e22; filter: drop-shadow(0 2px 8px rgba(230,126,34,0.3));"></i>
                     <div>
-                        <h2 style="margin: 0; font-size: 1.4rem; font-weight: 800;">Controle de Producao Geral</h2>
-                        <small style="font-weight: 600;">Contagem geral, etiquetas e cubagem da producao</small>
+                        <h2 style="margin: 0; font-size: 1.4rem; font-weight: 800;">Controle de produção</h2>
+                        <small style="font-weight: 600;">Contagem geral, etiquetas e cubagem da produção</small>
                     </div>
                 </div>
 
@@ -22,22 +22,22 @@
                         <i class="fa-solid fa-print"></i> Imprimir Lista
                     </button>
 
-                    <button type="button" id="btnImprimirEtiquetasFisicas" class="btn-patio-print" style="background:#15803d !important;">
+                    <button type="button" id="btnImprimirEtiquetasFisicas" class="btn-patio-print">
                         <i class="fa-solid fa-tags"></i> Imprimir Etiquetas
                     </button>
 
-                    <button type="button" id="btnResumoProducaoPatio" class="btn-patio-print" style="background:#0f766e !important;">
+                    <button type="button" id="btnResumoProducaoPatio" class="btn-patio-print">
                         <i class="fa-solid fa-chart-column"></i> Resumo
                     </button>
 
-                    <button type="button" id="btnImportarFluxoPatio" class="btn-patio-print" style="background:#2563eb !important;">
+                    <button type="button" id="btnImportarFluxoPatio" class="btn-patio-print">
                         <i class="fa-solid fa-file-import"></i> Importar Fluxo
                     </button>
 
-                    <button type="button" id="btnEtiquetasAvulsasPatio" class="btn-patio-print" style="background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;">
+                    <button type="button" id="btnEtiquetasAvulsasPatio" class="btn-patio-print">
                         <i class="fa-solid fa-tag"></i> Etiquetas Avulsas
                     </button>
-                    <button type="button" class="btn-patio-print" onclick="window.montarCargaPatio3D()" style="background:#0f766e !important;">
+                    <button type="button" class="btn-patio-print" onclick="window.montarCargaPatio3D()">
                         <i class="fa-solid fa-cube"></i> Montar carga 3D
                     </button>
                     <button type="button" onclick="window.fecharModalPatio()" class="btn-patio-exit">
@@ -74,7 +74,7 @@
                         <div class="input-group" style="margin-bottom:0;"><label>Total pecas</label><input type="text" id="etqAvTotalPecas" data-etiqueta-avulsa readonly style="background:rgba(0,0,0,0.1) !important; cursor:not-allowed;"></div>
                         <div class="input-group" style="margin-bottom:0;"><label>Total m3 cubicos</label><input type="text" id="etqAvTotalM3" data-etiqueta-avulsa readonly style="background:rgba(0,0,0,0.1) !important; cursor:not-allowed;"></div>
                         <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:6px;">
-                            <button type="button" id="btnAdicionarEtiquetaAvulsaPatio" class="btn-patio-print" style="background:linear-gradient(135deg,#16a34a 0%,#15803d 100%) !important;"><i class="fa-solid fa-plus"></i> Adicionar</button>
+                            <button type="button" id="btnAdicionarEtiquetaAvulsaPatio" class="btn-patio-print"><i class="fa-solid fa-plus"></i> Adicionar</button>
                             <button type="button" id="btnImprimirEtiquetaAvulsaPatio" class="btn-patio-print"><i class="fa-solid fa-print"></i> Imprimir</button>
                             <button type="button" id="btnLimparEtiquetaAvulsaPatio" class="btn-patio-zerar"><i class="fa-solid fa-eraser"></i> Limpar</button>
                         </div>
@@ -117,7 +117,7 @@
                 <!-- TOTAL PCTS -->
                 <div class="patio-kpi-card">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span class="kpi-label">TOTAL PCTS</span>
+                        <span class="kpi-label">Total pcts</span>
                         <i class="fa-solid fa-cubes" style="color: #e67e22; font-size: 1.2rem;"></i>
                     </div>
                     <div id="lblTotalPacotes" class="kpi-value">0</div>
@@ -126,7 +126,7 @@
                 <!-- TOTAL M³ -->
                 <div class="patio-kpi-card">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span class="kpi-label">TOTAL M³</span>
+                        <span class="kpi-label">Total m³</span>
                         <i class="fa-solid fa-cube" style="color: #f1c40f; font-size: 1.2rem;"></i>
                     </div>
                     <div id="lblTotalVolume" class="kpi-value">0,000</div>
@@ -135,7 +135,7 @@
                 <!-- PCTS SELEC. -->
                 <div class="patio-kpi-card patio-kpi-blue">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span class="kpi-label">CLASSE 1</span>
+                        <span class="kpi-label">Classe 1</span>
                         <i class="fa-solid fa-square-check" style="color: #60a5fa; font-size: 1.2rem;"></i>
                     </div>
                     <div id="lblPacotesHoje" class="kpi-value">0</div>
@@ -145,7 +145,7 @@
                 <!-- HOJE M³ -->
                 <div class="patio-kpi-card patio-kpi-green">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span class="kpi-label">CLASSE 2</span>
+                        <span class="kpi-label">Classe 2</span>
                         <i class="fa-solid fa-truck-ramp-box" style="color: #4ade80; font-size: 1.2rem;"></i>
                     </div>
                     <div id="lblVolumeHoje" class="kpi-value">0,000</div>

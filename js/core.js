@@ -556,7 +556,7 @@ function atualizarBotoesTemaAtivo(themeName) {
 }
 
 window.changeTheme = function(themeName) {
-    const theme = themeName || 'original';
+    const theme = themeName || 'premium';
     const root = document.documentElement;
     const premiumAtivo = theme === 'premium';
     document.body?.classList.toggle('orquestra-theme', premiumAtivo);
@@ -867,7 +867,7 @@ const App = {
     },
 
     init() {
-        const savedTheme = localStorage.getItem('orquestrasis_theme') || 'original';
+        const savedTheme = localStorage.getItem('orquestrasis_theme') || 'premium';
         window.changeTheme(savedTheme);
         if (isLocalTestModeRequested()) {
             this.activateLocalTestMode();
