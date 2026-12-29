@@ -18,7 +18,7 @@
                 <div class="mato-painel">
                     <div class="mato-lateral">
                         <div class="mato-filtros">
-                            <input type="search" id="mapaBusca" aria-label="Buscar mato" placeholder="Buscar mato, dono ou cidade" oninput="window.renderMapaMatos()">
+                            <input type="search" id="mapaBusca" aria-label="Buscar mato" placeholder="Mato, dono, cidade ou coordenada" oninput="window.renderMapaMatos()">
                             <select id="mapaFiltroStatus" aria-label="Filtrar por situação" onchange="window.renderMapaMatos()">
                                 <option value="TODOS">Todas as situações</option>
                                 <option value="EM_ANALISE">Em análise</option>
@@ -95,20 +95,26 @@
                             <fieldset class="mato-form-local">
                                 <legend>Onde fica *</legend>
                                 <div class="mato-busca-local">
-                                    <div class="input-group"><label for="mapaEndereco">Endereço ou referência</label><input type="text" id="mapaEndereco" placeholder="Estrada, bairro, cidade"></div>
+                                    <div class="input-group"><label for="mapaEndereco">Endereço ou referência</label><input type="text" id="mapaEndereco" placeholder="Estrada, bairro, cidade ou coordenada"></div>
                                     <button type="button" class="fin-btn" id="mapaAcharEndereco">Achar no mapa</button>
                                 </div>
                                 <p id="mapaLocalStatus" class="mato-apoio" role="status">Clique no mapa para marcar o mato.</p>
+                                <div class="mato-contorno" id="mapaDesenhoAcoes" hidden>
+                                    <button type="button" class="fin-btn fin-btn-principal" id="mapaDesenhoConcluir">Concluir contorno</button>
+                                    <button type="button" class="fin-btn" id="mapaDesenhoDesfazer">Desfazer ponto</button>
+                                    <button type="button" class="fin-btn" id="mapaDesenhoCancelar">Cancelar desenho</button>
+                                </div>
                                 <div id="mapaLeaflet" class="mato-mapa mato-mapa-form" role="region" aria-label="Mapa para marcar o local do mato"></div>
-                                <div class="input-group"><label for="mapaColarLocal">Ou cole as coordenadas ou o link do Google Maps</label><input type="text" id="mapaColarLocal" placeholder="-24.220833, -48.765833"></div>
+                                <div class="input-group"><label for="mapaColarLocal">Ou cole as coordenadas ou o link do Google Maps</label><input type="text" id="mapaColarLocal" placeholder="24°13'15.0&quot;S 48°45'57.0&quot;W"></div>
                                 <div class="mato-campos">
                                     <div class="input-group"><label for="mapaLatitude">Latitude</label><input type="number" id="mapaLatitude" inputmode="decimal" step="any" min="-90" max="90"></div>
                                     <div class="input-group"><label for="mapaLongitude">Longitude</label><input type="number" id="mapaLongitude" inputmode="decimal" step="any" min="-180" max="180"></div>
                                 </div>
                                 <div class="mato-contorno">
+                                    <button type="button" class="fin-btn" id="mapaDesenhar">Desenhar contorno</button>
                                     <label class="fin-btn mato-arquivo" title="No Google Earth: desenhe o polígono e use Exportar como arquivo KML">Importar contorno (KML/KMZ)<input type="file" id="mapaKml" accept=".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz"></label>
                                     <button type="button" class="fin-btn" id="mapaKmlRemover" hidden>Remover contorno</button>
-                                    <small id="mapaKmlStatus" class="mato-apoio" role="status">Nenhum contorno importado</small>
+                                    <small id="mapaKmlStatus" class="mato-apoio" role="status">Nenhum contorno</small>
                                 </div>
                             </fieldset>
                         </div>

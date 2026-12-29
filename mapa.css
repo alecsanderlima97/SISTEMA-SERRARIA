@@ -34,7 +34,7 @@ body #view-mapa { color: #1f2937; }
 .mato-vazio { display: grid; justify-items: start; gap: 12px; padding: 20px 16px; }
 .mato-vazio p { margin: 0; color: #334155; }
 
-.mato-principal { display: grid; gap: 14px; min-width: 0; }
+.mato-principal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
 .mato-mapa { height: 66vh; min-height: 340px; border: 1px solid #b8ad98; border-radius: 10px; overflow: hidden; background: #dfe5dc; isolation: isolate; }
 .mato-mapa-form { height: 330px; min-height: 0; }
 .mato-mapa-falha { display: grid; place-items: center; height: 100%; margin: 0; padding: 20px; box-sizing: border-box; color: #334155; text-align: center; }
@@ -69,11 +69,27 @@ body #view-mapa > .mato-dialogo { width: min(1120px, calc(100vw - 24px)); margin
 .mato-erro { flex: 1 1 260px; margin: 0; color: #b91c1c; font-weight: 700; font-size: .9rem; }
 
 /* com um mato aberto, o mapa encolhe para os dados aparecerem sem rolar */
-.mato-principal:has(.mato-detalhe:not([hidden])) .mato-mapa { height: 42vh; min-height: 280px; }
+.mato-principal:has(.mato-detalhe:not([hidden])) .mato-mapa { height: 50vh; min-height: 380px; }
 
 /* o tema antigo dá sombra a todo botão e caixa vermelha a tudo que se chama "alerta" */
 body.orquestra-theme #view-mapa .mato-linha, body.orquestra-theme #view-mapa .mato-linha:hover { transform: none; box-shadow: none; border-radius: 0; }
 body.orquestra-theme #view-mapa :is(.mapa-prazo-alerta, .mapa-custo-alerta) { padding: 0; border: 0 !important; background: none !important; }
+
+/* desenho do contorno e balão do mapa */
+.mato-mapa-form.desenhando { height: 56vh; cursor: crosshair; }
+.mato-mapa-form.desenhando .leaflet-grab { cursor: crosshair; }
+.mato-ponto { box-sizing: border-box; border: 3px solid #16a34a; border-radius: 50%; background: #fff; }
+.mato-ponto.primeiro { background: #16a34a; border-color: #fff; }
+.mato-balao .leaflet-popup-content { margin: 12px 14px; font-size: .86rem; }
+.mato-balao strong { font-size: 1rem; color: #1f2937; }
+.mato-balao dl { margin: 8px 0 0; }
+.mato-balao dl div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; padding: 4px 0; border-top: 1px solid #eee6d7; }
+.mato-balao dt { color: #526071; font-size: .78rem; }
+.mato-balao dd { margin: 0; color: #1f2937; font-weight: 700; }
+.mato-caminhoes { margin: 0 0 14px; overflow-x: auto; }
+.mato-caminhoes h3 { margin: 0 0 6px; font-size: .95rem; color: #1f2937; }
+.mato-caminhoes table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.mato-caminhoes :is(th, td) { padding: 7px 10px 7px 0; border-bottom: 1px solid #eee6d7; text-align: left; }
 
 @media (max-width: 1000px) {
     .mato-painel { grid-template-columns: minmax(0, 1fr); }
@@ -89,6 +105,8 @@ body.orquestra-theme #view-mapa :is(.mapa-prazo-alerta, .mapa-custo-alerta) { pa
     .mato-resumo article { border-left: 0; padding: 7px 0; }
     .mato-resumo strong { font-size: 1rem; }
     .mato-detalhe-acoes { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+    /* os controles do mapa cobriam o X do balão */
+    .mato-mapa:has(.mato-balao) .leaflet-top { display: none; }
     .mato-form { padding: 14px 12px; }
     .mato-form-acoes .fin-btn { flex: 1; min-height: 44px; }
 }
