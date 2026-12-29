@@ -1140,6 +1140,17 @@ body.modulo-paletes-desligado .aba-modulo-paletes, body.modulo-paletes-desligado
 }
 
 /* Patio em 3D */
+.v3d-toras { display: grid; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid #cbd5e1; }
+.v3d-toras-dia { margin: 0; display: grid; font-size: .82rem; color: #475569; font-variant-numeric: tabular-nums; }
+.v3d-toras-dia b { font-size: 1rem; color: #1f1c18; }
+.v3d-toras-aviso { margin: 0; font-size: .8rem; font-weight: 600; color: #92400e; }
+body .v3d-modal .v3d-toras input[type=range] { width: 100% !important; min-height: 32px; padding: 0 !important; border: 0 !important; background: transparent !important; accent-color: #0f766e; }
+.v3d-toras .v3d-lista-acoes { flex-wrap: wrap; }
+.v3d-toras .v3d-lista-acoes button { flex: 1 1 auto; white-space: nowrap; font-size: .82rem; }
+.v3d-toras .v3d-patio-medida { justify-content: space-between; }
+body .v3d-modal .v3d-lista .v3d-patio-medida input { width: 64px; background: #fff !important; color: #1f1c18 !important; -webkit-text-fill-color: #1f1c18; border: 1px solid #94a3b8 !important; }
+body .v3d-modal .v3d-lista .v3d-toras .v3d-patio-medida input { width: 92px; }
+.v3d-toras .v3d-salvar-arranjo { width: 100%; margin-top: 6px; }
 .v3d-item-patio { width: 100%; text-align: left; cursor: pointer; font: inherit; }
 .v3d-item-patio.ativo { outline: 2px solid #1d4ed8; outline-offset: 1px; }
 .v3d-item-patio:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
