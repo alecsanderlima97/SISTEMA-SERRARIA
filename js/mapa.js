@@ -702,6 +702,23 @@ function tabelaCaminhoes(caminhoes) {
         <tbody>${caminhoes.map(c => `<tr><td>${escapeHtml(nomeCaminhao(c))}</td><td>${escapeHtml(c.motoristas.join(', ') || '-')}</td><td>${c.viagens}</td><td>${formatarNumero(c.volume)} m³</td><td>${escapeHtml(dataBR(c.ultima))}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
+// O simulador só é baixado quando alguém abre.
+async function abrirMato3D(id) {
+    const item = mapaMatos.find(mato => mato.id === id);
+    if (!item) return;
+    try {
+        const { abrirSimulador3D } = await import('./mato-3d.js?v=1');
+        await abrirSimulador3D({
+            nome: item.nome, poligono: item.poligono, latitude: item.latitude, longitude: item.longitude,
+            hectares: areaEmHectares(item), volume: resumoDoMato(item).custo.volume, status: item.status, volumeEstimado: Number(item.volumeEstimado) || 0
+        });
+    } catch (erro) {
+        console.error('Simulador 3D', erro);
+        alert('O 3D não abriu. Verifique a internet e tente de novo.');
+    }
+}
+window.abrirMato3D = abrirMato3D;
+
 function linhaDoMato(item) {
     const alerta = alertaDoMato(item);
     const situacao = item.status || 'EM_ANALISE';
@@ -754,6 +771,7 @@ function renderDetalheMato() {
                 <button type="button" class="fin-btn fin-btn-principal" onclick="window.abrirRotaMapaMato('${id}')">Traçar rota</button>
                 <button type="button" class="fin-btn" onclick="window.editarMapaMato('${id}')">Editar</button>
                 ${temArea ? '' : `<button type="button" class="fin-btn" onclick="window.editarMapaMato('${id}'); window.desenharContornoMato && window.desenharContornoMato()">Contornar área</button>`}
+                <button type="button" class="fin-btn" onclick="window.abrirMato3D('${id}')">Ver em 3D</button>
                 <button type="button" class="fin-btn" onclick="window.abrirMapaMato('${id}', 'maps')">Google Maps</button>
                 <button type="button" class="fin-btn" onclick="window.abrirMapaMato('${id}', 'earth')">Google Earth</button>
                 <button type="button" class="fin-btn" onclick="window.abrirFechamentoMato && window.abrirFechamentoMato('${id}')">Rendimento e lucro</button>

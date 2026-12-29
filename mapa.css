@@ -91,6 +91,26 @@ body.orquestra-theme #view-mapa :is(.mapa-prazo-alerta, .mapa-custo-alerta) { pa
 .mato-caminhoes table { width: 100%; border-collapse: collapse; font-size: .88rem; }
 .mato-caminhoes :is(th, td) { padding: 7px 10px 7px 0; border-bottom: 1px solid #eee6d7; text-align: left; }
 
+/* simulador 3D */
+.mato-3d-corpo { display: grid; gap: 12px; padding: 14px 18px 18px; }
+.mato-3d-abas { display: flex; gap: 8px; }
+.mato-3d-tela { position: relative; height: min(56vh, 560px); min-height: 300px; border: 1px solid #b8ad98; border-radius: 10px; overflow: hidden; background: #dfe8ea; }
+.mato-3d-tela canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.mato-3d-tela canvas:active { cursor: grabbing; }
+.mato-3d-tela canvas:focus-visible { outline: 3px solid #1d4ed8; outline-offset: -3px; }
+.mato-3d-aviso { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 20px; background: #dfe8ea; color: #334155; font-weight: 700; text-align: center; }
+.mato-3d-zoom { position: absolute; top: 10px; left: 10px; display: grid; gap: 6px; }
+#view-mapa .mato-3d-zoom button { width: 40px; height: 40px; padding: 0; border: 1px solid #8b9aa8; border-radius: 8px; background: #fff; color: #1f2937; font-size: 1.3rem; font-weight: 700; cursor: pointer; }
+.mato-3d-fonte { position: absolute; right: 0; bottom: 0; padding: 3px 8px; background: rgba(255, 253, 247, .9); color: #334155; font-size: .74rem; }
+.mato-3d-fonte:empty { display: none; }
+#view-mapa .mato-3d-dados { margin: 0; }
+.mato-3d-controles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end; padding-top: 12px; border-top: 1px solid #ddd3c1; }
+.mato-3d-controles .input-group { min-width: 0; margin: 0; }
+#view-mapa .mato-3d-controles .input-group input { width: 100%; min-height: 42px; box-sizing: border-box; }
+.mato-3d-marcar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
+#view-mapa .mato-3d-marcar { color: #1f2937; font-size: .92rem; font-weight: 600; text-transform: none; letter-spacing: 0; }
+#view-mapa .mato-3d-marcar input { width: 20px; height: 20px; margin: 0; accent-color: #0f766e; }
+
 @media (max-width: 1000px) {
     .mato-painel { grid-template-columns: minmax(0, 1fr); }
     .mato-principal { order: -1; }
@@ -109,4 +129,7 @@ body.orquestra-theme #view-mapa :is(.mapa-prazo-alerta, .mapa-custo-alerta) { pa
     .mato-mapa:has(.mato-balao) .leaflet-top { display: none; }
     .mato-form { padding: 14px 12px; }
     .mato-form-acoes .fin-btn { flex: 1; min-height: 44px; }
+    .mato-3d-corpo { padding: 12px; }
+    .mato-3d-tela { height: 46vh; }
+    .mato-3d-controles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
