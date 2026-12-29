@@ -1,0 +1,94 @@
+/* Tela Mapa. Usa os botões e a janela de financeiro.css. */
+body #view-mapa { color: #1f2937; }
+#view-mapa [hidden] { display: none !important; }
+#view-mapa .fin-topo { margin-bottom: 14px; --fin-tinta: #1f2937; }
+#view-mapa .fin-topo h1 { margin: 0 0 4px; font-size: 1.6rem; color: #1f2937; background: none; -webkit-text-fill-color: currentColor; }
+#view-mapa :is(button, summary, input, select, textarea):focus-visible, .mato-arquivo:focus-within { outline: 3px solid #1d4ed8 !important; outline-offset: 2px; }
+.mato-apoio { margin: 0; color: #526071; font-size: .84rem; }
+.mato-aviso { margin: 0 0 14px; padding: 10px 14px; border-left: 4px solid #d97706; background: #fff7e6; color: #713f12; font-size: .9rem; }
+.mato-aviso.ok { border-left-color: #15803d; background: #effaf3; color: #14532d; }
+
+.mato-resumo { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-bottom: 14px; border-block: 1px solid #ddd3c1; }
+.mato-resumo article { display: flex; flex-direction: column; padding: 9px 14px; border-left: 1px solid #ddd3c1; }
+.mato-resumo article:first-child { border-left: 0; padding-left: 0; }
+.mato-resumo small { color: #526071; font-size: .78rem; }
+.mato-resumo strong { font-size: 1.12rem; font-variant-numeric: tabular-nums; }
+
+.mato-painel { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.mato-lateral { display: grid; gap: 10px; min-width: 0; }
+.mato-filtros { display: grid; gap: 8px; }
+#view-mapa .mato-filtros :is(input, select) { width: 100%; min-height: 42px; box-sizing: border-box; }
+.mato-lista { display: grid; align-content: start; max-height: 66vh; overflow: auto; border: 1px solid #ddd3c1; border-radius: 10px; background: #fffdf7; }
+#view-mapa .mato-linha { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; width: 100%; padding: 12px 14px; border: 0; border-bottom: 1px solid #eee6d7; border-radius: 0; background: none; color: #1f2937; font: inherit; text-align: left; cursor: pointer; }
+#view-mapa .mato-linha:hover { background: #f3f7f5; }
+#view-mapa .mato-linha[aria-pressed="true"] { background: #e2f1ee; }
+#view-mapa .mato-linha:focus-visible { outline-offset: -3px; }
+.mato-linha strong { overflow-wrap: anywhere; font-size: .95rem; }
+.mato-linha small { grid-column: 1 / -1; color: #526071; font-size: .82rem; }
+#view-mapa .mato-linha .mato-atraso { color: #b91c1c !important; font-weight: 700; }
+#view-mapa .mato-linha .mato-pendente { color: #92400e !important; font-weight: 700; }
+.mato-situacao { align-self: start; padding: 2px 8px; border-radius: 6px; background: #e8e0d0; color: #334155; font-size: .74rem; font-weight: 700; white-space: nowrap; }
+.mato-situacao.EM_CORTE { background: #d7efdf; color: #14532d; }
+.mato-situacao.CONTRATADO { background: #dbe8fb; color: #1e3a8a; }
+.mato-situacao.NEGOCIANDO { background: #fdebc8; color: #713f12; }
+.mato-vazio { display: grid; justify-items: start; gap: 12px; padding: 20px 16px; }
+.mato-vazio p { margin: 0; color: #334155; }
+
+.mato-principal { display: grid; gap: 14px; min-width: 0; }
+.mato-mapa { height: 66vh; min-height: 340px; border: 1px solid #b8ad98; border-radius: 10px; overflow: hidden; background: #dfe5dc; isolation: isolate; }
+.mato-mapa-form { height: 330px; min-height: 0; }
+.mato-mapa-falha { display: grid; place-items: center; height: 100%; margin: 0; padding: 20px; box-sizing: border-box; color: #334155; text-align: center; }
+.mato-mapa .leaflet-tooltip { font-weight: 700; }
+.mato-detalhe { padding: 16px; border: 1px solid #ddd3c1; border-radius: 10px; background: #fffdf7; }
+.mato-detalhe-topo { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.mato-detalhe h2 { margin: 0; font-size: 1.2rem; color: #1f2937; overflow-wrap: anywhere; }
+.mato-detalhe-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.mato-dados { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px 18px; margin: 16px 0; }
+.mato-dados dt { color: #526071; font-size: .78rem; }
+.mato-dados dd { margin: 0; font-weight: 700; font-size: .92rem; overflow-wrap: anywhere; }
+.mato-detalhe .mapa-custo-real { overflow-x: auto; }
+
+body #view-mapa > .mato-dialogo { width: min(1120px, calc(100vw - 24px)); margin: auto !important; }
+.mato-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; padding: 16px 18px; }
+.mato-form-col { display: grid; gap: 16px; min-width: 0; }
+.mato-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.mato-form legend, .mato-dobra > summary { padding: 0 0 8px; color: #1f2937; font-size: 1rem; font-weight: 700; }
+.mato-dobra { border-top: 1px solid #ddd3c1; }
+.mato-dobra > summary { padding: 12px 0; cursor: pointer; }
+.mato-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.mato-largo { grid-column: 1 / -1; }
+#view-mapa .mato-form .input-group { min-width: 0; margin: 0; }
+#view-mapa .mato-form .input-group :is(input, select, textarea) { width: 100%; min-height: 42px; box-sizing: border-box; }
+.mato-form-local { display: grid; gap: 10px; }
+.mato-form-local > * { margin-bottom: 10px; }
+.mato-busca-local { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.mato-contorno { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#view-mapa .mato-arquivo { position: relative; overflow: hidden; color: #1f2937; font-size: .88rem; text-transform: none; letter-spacing: 0; }
+#view-mapa .mato-arquivo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.mato-form-acoes { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid #ddd3c1; background: #fffdf7; }
+.mato-erro { flex: 1 1 260px; margin: 0; color: #b91c1c; font-weight: 700; font-size: .9rem; }
+
+/* com um mato aberto, o mapa encolhe para os dados aparecerem sem rolar */
+.mato-principal:has(.mato-detalhe:not([hidden])) .mato-mapa { height: 42vh; min-height: 280px; }
+
+/* o tema antigo dá sombra a todo botão e caixa vermelha a tudo que se chama "alerta" */
+body.orquestra-theme #view-mapa .mato-linha, body.orquestra-theme #view-mapa .mato-linha:hover { transform: none; box-shadow: none; border-radius: 0; }
+body.orquestra-theme #view-mapa :is(.mapa-prazo-alerta, .mapa-custo-alerta) { padding: 0; border: 0 !important; background: none !important; }
+
+@media (max-width: 1000px) {
+    .mato-painel { grid-template-columns: minmax(0, 1fr); }
+    .mato-principal { order: -1; }
+    .mato-mapa { height: 46vh; min-height: 280px; }
+    .mato-lista { max-height: none; }
+    .mato-resumo { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .mato-resumo article:nth-child(3n+1) { border-left: 0; padding-left: 0; }
+    .mato-form { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+    .mato-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mato-resumo article { border-left: 0; padding: 7px 0; }
+    .mato-resumo strong { font-size: 1rem; }
+    .mato-detalhe-acoes { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+    .mato-form { padding: 14px 12px; }
+    .mato-form-acoes .fin-btn { flex: 1; min-height: 44px; }
+}

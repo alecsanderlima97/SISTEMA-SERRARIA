@@ -1,6 +1,7 @@
 // Mapa > mato: importação do contorno (KML/KMZ do Google Earth), mapa com os contornos,
 // parcelas do contrato e valor do empreiteiro no mato. Cálculos em mato-geo-core.mjs.
 import { lerKml, areaContorno, centroide, simplificar, parcelasContrato, situacaoPrazoCorte } from './mato-geo-core.mjs?v=1';
+import { lerCoordenadas } from './mapa-core.mjs?v=1';
 
 const $ = id => document.getElementById(id);
 const rs = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -63,37 +64,145 @@ async function importarContorno(file) {
     }
 }
 
-let mapa = null, camada = null;
-async function desenharMapa() {
-    const box = $('mapaLeaflet');
-    if (!box) return;
-    const atual = poligonoAtual();
-    const todos = (window.obterMapaMatos?.() || []).filter(m => Array.isArray(m.poligono) && m.poligono.length >= 3);
-    if (!atual.length && !todos.length) { box.hidden = true; return; }
-    box.hidden = false;
-    let L;
-    try { L = await garantirLeaflet(); } catch (_) { box.hidden = true; return; }
-    if (!mapa) {
-        mapa = L.map(box, { scrollWheelZoom: false });
-        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Imagens © Esri' }).addTo(mapa);
-        camada = L.layerGroup().addTo(mapa);
+// ---------- mapas (satélite) ----------
+const CENTRO_PADRAO = [-24.220833, -48.765833]; // Ribeirão Branco, o mesmo padrão do clima
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const temContorno = m => Array.isArray(m?.poligono) && m.poligono.length >= 3;
+const pontosDe = m => m.poligono.map(x => [x.lat, x.lng]);
+const temPonto = m => m?.latitude !== null && m?.latitude !== '' && m?.latitude !== undefined && Number.isFinite(Number(m.latitude))
+    && m?.longitude !== null && m?.longitude !== '' && m?.longitude !== undefined && Number.isFinite(Number(m.longitude));
+
+async function criarMapa(box) {
+    const L = await garantirLeaflet();
+    const mapa = L.map(box).setView(CENTRO_PADRAO, 11);
+    const satelite = L.layerGroup([
+        L.tileLayer(`${ESRI}World_Imagery/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, maxNativeZoom: 17, attribution: 'Imagens © Esri' }),
+        L.tileLayer(`${ESRI}Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, maxNativeZoom: 17 }),
+        L.tileLayer(`${ESRI}Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, maxNativeZoom: 17 })
+    ]).addTo(mapa);
+    const ruas = L.tileLayer(`${ESRI}World_Street_Map/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, maxNativeZoom: 17, attribution: '© Esri' });
+    L.control.layers({ 'Satélite': satelite, 'Ruas': ruas }).addTo(mapa);
+    return { L, mapa, camada: L.layerGroup().addTo(mapa) };
+}
+// Um mapa por caixa; se a biblioteca não baixar, mostra o motivo e tenta de novo na próxima vez.
+const mapas = {};
+async function obterMapa(id) {
+    const box = $(id);
+    if (!box) return null;
+    if (!mapas[id]) {
+        box.innerHTML = '';
+        mapas[id] = criarMapa(box);
     }
+    try { return await mapas[id]; } catch (_) {
+        mapas[id] = null;
+        box.innerHTML = '<p class="mato-mapa-falha">O mapa não carregou. Verifique a internet e abra a tela de novo.</p>';
+        return null;
+    }
+}
+function desenharMato(L, camada, m, cor, destaque) {
+    const formas = [];
+    if (temContorno(m)) formas.push(L.polygon(pontosDe(m), { color: cor, weight: destaque ? 4 : 2, fillOpacity: destaque ? 0.3 : 0.15 }));
+    if (temPonto(m)) formas.push(L.circleMarker([Number(m.latitude), Number(m.longitude)], { radius: destaque ? 11 : 8, color: '#fff', weight: 3, fillColor: cor, fillOpacity: 1 }));
+    formas.forEach(f => f.addTo(camada));
+    return formas;
+}
+
+// Mapa principal: todos os matos da lista. Clicar no mato mostra os dados.
+let ultimoRender = { matos: [], selecionado: null, minhaLocalizacao: null }, ultimoFoco = '';
+const mapaVisivel = id => $(id)?.offsetParent !== null && $(id)?.offsetWidth > 0;
+async function desenharGeral() {
+    if (!mapaVisivel('mapaGeral')) return;
+    const g = await obterMapa('mapaGeral');
+    if (!g) return;
+    const { L, mapa, camada } = g;
+    const { matos, selecionado, minhaLocalizacao } = ultimoRender;
+    mapa.invalidateSize();
+    camada.clearLayers();
+    const limites = [];
+    let doSelecionado = [];
+    matos.forEach(m => {
+        const ativo = m.id === selecionado;
+        desenharMato(L, camada, m, ativo ? '#16a34a' : '#ea9a16', ativo).forEach((f, i) => {
+            f.on('click', () => window.selecionarMapaMato?.(m.id));
+            if (i === 0) f.bindTooltip(esc(m.nome || 'Mato'), { permanent: true, direction: 'top', offset: [0, -8] });
+        });
+        const pts = [...(temContorno(m) ? pontosDe(m) : []), ...(temPonto(m) ? [[Number(m.latitude), Number(m.longitude)]] : [])];
+        limites.push(...pts);
+        if (ativo) doSelecionado = pts;
+    });
+    if (minhaLocalizacao) L.circleMarker([minhaLocalizacao.latitude, minhaLocalizacao.longitude], { radius: 7, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).bindTooltip('Você está aqui').addTo(camada);
+    // só reposiciona quando muda a lista ou a seleção, para não tirar a pessoa do lugar
+    const foco = JSON.stringify([selecionado, doSelecionado, limites]);
+    if (foco === ultimoFoco) return;
+    ultimoFoco = foco;
+    const alvo = doSelecionado.length ? doSelecionado : limites;
+    if (alvo.length) mapa.fitBounds(alvo, { padding: [50, 50], maxZoom: 15, animate: false });
+}
+document.addEventListener('mapa:render', e => { ultimoRender = e.detail; desenharGeral(); });
+document.addEventListener('mapa:focar', async e => {
+    const g = mapaVisivel('mapaGeral') ? await obterMapa('mapaGeral') : null;
+    if (g) g.mapa.setView([e.detail.latitude, e.detail.longitude], 14);
+});
+
+// Mapa do cadastro: clicar marca o local.
+function marcarLocal(latitude, longitude, aviso) {
+    $('mapaLatitude').value = latitude.toFixed(6);
+    $('mapaLongitude').value = longitude.toFixed(6);
+    $('mapaLongitude').dispatchEvent(new Event('change', { bubbles: true }));
+    if (aviso) $('mapaLocalStatus').textContent = aviso;
+}
+let focoForm = '';
+async function desenharMapa() {
+    if (!$('mapaFormDialog')?.open) { focoForm = ''; return; }
+    const novo = !mapas.mapaLeaflet;
+    const g = await obterMapa('mapaLeaflet');
+    if (!g) return;
+    const { L, mapa, camada } = g;
+    if (novo) mapa.on('click', e => marcarLocal(e.latlng.lat, e.latlng.lng, 'Local marcado. Clique em outro ponto para corrigir.'));
+    mapa.invalidateSize();
     camada.clearLayers();
     const idAtual = $('mapaMatoId')?.value;
-    const limites = [];
-    todos.filter(m => m.id !== idAtual).forEach(m => {
-        const p = L.polygon(m.poligono.map(x => [x.lat, x.lng]), { color: '#f59e0b', weight: 2, fillOpacity: 0.15 }).addTo(camada);
-        p.bindTooltip(`${esc(m.nome || 'Mato')} · ${nf(areaContorno([m.poligono]).alqueiresPaulista)} alq.`);
-        limites.push(...m.poligono.map(x => [x.lat, x.lng]));
-    });
-    if (atual.length) {
-        const p = L.polygon(atual.map(x => [x.lat, x.lng]), { color: '#22c55e', weight: 3, fillOpacity: 0.25 }).addTo(camada);
-        p.bindTooltip(`Este mato · ${nf(areaContorno([atual]).alqueiresPaulista)} alq. paulista`, { permanent: true, direction: 'center' });
-        mapa.fitBounds(p.getBounds(), { padding: [20, 20] });
-    } else if (limites.length) {
-        mapa.fitBounds(limites, { padding: [20, 20] });
-    }
-    setTimeout(() => mapa.invalidateSize(), 50);
+    const atual = { poligono: poligonoAtual(), latitude: $('mapaLatitude')?.value, longitude: $('mapaLongitude')?.value };
+    const outros = (window.obterMapaMatos?.() || []).filter(m => m.id !== idAtual);
+    outros.forEach(m => desenharMato(L, camada, m, '#ea9a16', false).forEach(f => { f.options.interactive = false; f.bindTooltip(esc(m.nome || 'Mato')); }));
+    desenharMato(L, camada, atual, '#16a34a', true);
+    const pts = [...(temContorno(atual) ? pontosDe(atual) : []), ...(temPonto(atual) ? [[Number(atual.latitude), Number(atual.longitude)]] : [])];
+    const foco = JSON.stringify([idAtual, pts]);
+    if (foco === focoForm) return;
+    const abrindo = !focoForm;
+    focoForm = foco;
+    if (temContorno(atual)) mapa.fitBounds(pts, { padding: [20, 20], animate: false });
+    else if (pts.length) { if (abrindo) mapa.setView(pts[0], 15, { animate: false }); else if (!mapa.getBounds().contains(pts[0])) mapa.setView(pts[0], 15, { animate: false }); }
+    else if (abrindo) mapa.setView(CENTRO_PADRAO, 11, { animate: false });
+}
+
+async function acharEndereco() {
+    const status = $('mapaLocalStatus'), botao = $('mapaAcharEndereco');
+    const q = $('mapaEndereco')?.value.trim();
+    if (!q) { status.textContent = 'Escreva a cidade ou o bairro para procurar.'; $('mapaEndereco')?.focus(); return; }
+    botao.disabled = true;
+    status.textContent = 'Procurando...';
+    try {
+        const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br&q=${encodeURIComponent(q)}`);
+        if (!resp.ok) throw new Error('busca');
+        const [local] = await resp.json();
+        if (!local) { status.textContent = 'Não achei esse endereço. Tente só bairro e cidade.'; return; }
+        const g = await obterMapa('mapaLeaflet');
+        g?.mapa.setView([Number(local.lat), Number(local.lon)], 14);
+        // endereço rural costuma cair no centro da cidade: a pessoa confirma o ponto
+        status.textContent = `Mapa em ${local.display_name}. Agora clique no ponto exato do mato.`;
+    } catch (_) {
+        status.textContent = 'A busca não respondeu. Você pode achar o local arrastando o mapa.';
+    } finally { botao.disabled = false; }
+}
+
+function lerLocalColado() {
+    const campo = $('mapaColarLocal');
+    if (!campo.value.trim()) return;
+    const c = lerCoordenadas(campo.value);
+    if (c) { campo.value = ''; marcarLocal(c.latitude, c.longitude, 'Local marcado pelas coordenadas.'); }
+    else if (/goo\.gl/i.test(campo.value)) $('mapaLocalStatus').textContent = 'Link curto não traz as coordenadas. Abra o link no navegador e copie o endereço completo.';
+    else $('mapaLocalStatus').textContent = 'Não achei coordenadas nesse texto. Exemplo: -24.220833, -48.765833';
 }
 
 function renderParcelas() {
@@ -146,9 +255,15 @@ function instalar() {
         $(id)?.addEventListener('input', renderParcelas);
         $(id)?.addEventListener('change', renderParcelas);
     });
+    ['mapaLatitude', 'mapaLongitude'].forEach(id => $(id)?.addEventListener('change', desenharMapa));
+    $('mapaAcharEndereco')?.addEventListener('click', acharEndereco);
+    $('mapaEndereco')?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); acharEndereco(); } });
+    $('mapaColarLocal')?.addEventListener('input', lerLocalColado);
+    $('mapaColarLocal')?.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });
+    $('mapaFormDialog')?.addEventListener('close', () => { focoForm = ''; $('mapaLocalStatus').textContent = 'Clique no mapa para marcar o mato.'; $('mapaColarLocal').value = ''; });
     $('mapaEmpreiteiroId')?.addEventListener('change', sugerirValorEmpreiteiro);
     atualizar();
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', instalar); else instalar();
-document.addEventListener('app:section-change', e => { if (e.detail?.id === 'view-mapa') { instalar(); setTimeout(atualizar, 300); } });
+document.addEventListener('app:section-change', e => { if (e.detail?.id === 'view-mapa') { instalar(); setTimeout(desenharGeral, 60); } });
