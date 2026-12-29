@@ -157,3 +157,7 @@ body #view-financeiro #financeiroListaBody .financeiro-table tr:has(details[open
 #view-financeiro #financeiroListaBody .financeiro-col-acoes { width: 168px !important; }
 @media (max-width: 900px) { body #view-financeiro #financeiroListaBody .financeiro-table { min-width: 900px; } }
 #view-financeiro .financeiro-row-menu .financeiro-row-menu-items:popover-open { position: fixed !important; inset: auto; margin: 0; z-index: auto; }
+@media (max-width: 480px) {
+    #view-financeiro .fin-topo-acoes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #view-financeiro .fin-topo-acoes .fin-btn { min-width: 0; padding-inline: 8px; font-size: 0.8rem; gap: 6px; }
+}
