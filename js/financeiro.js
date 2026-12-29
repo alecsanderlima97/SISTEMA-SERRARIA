@@ -5,6 +5,14 @@ import {
     statusConferenciaAposLeitura
 } from './financeiro-conferencia-core.mjs';
 
+import {
+    compararArquivosComSistema,
+    emailTotalmenteLancado,
+    executarEmParalelo,
+    identificadorProvaDuplicidade,
+    mesclarNuvemComLocal
+} from './financeiro-entrada-core.mjs';
+
 console.log("Modulo Financeiro: inicializando...");
 
 const FINANCEIRO_KEY = 'orquestra_financeiro_lancamentos';
@@ -58,6 +66,8 @@ const FINANCEIRO_PASTAS = {
     fixas: { titulo: 'Despesas Fixas', icone: 'fa-repeat', cor: '#fb7185', subpastas: ['ENERGIA', 'INTERNET', 'TELEFONE', 'CONTABILIDADE', 'SISTEMAS'] },
     conferir: { titulo: 'Pendentes de conferência', icone: 'fa-triangle-exclamation', cor: '#f97316', subpastas: ['PENDENTE', 'SEM LEITURA', 'OUTROS'] }
 };
+
+const tituloAbaFinanceiro = () => FINANCEIRO_PASTAS[financeiroAbaAtiva]?.titulo || FINANCEIRO_ABAS[financeiroAbaAtiva]?.titulo || 'Todos os documentos';
 
 const FINANCEIRO_DOC_CATEGORIAS = {
     AUTO: { label: 'Automático', icone: 'fa-wand-magic-sparkles', cor: '#94a3b8' },
@@ -342,6 +352,7 @@ function normalizarCategoriaDocumentoFinanceiro(categoria) {
 }
 
 function detectarCategoriaDocumentoFinanceiro(anexo = {}, dados = {}) {
+    anexo = anexo || {}; // lancamento sem arquivo
     const nome = normalizarTexto(anexo.nome || '');
     const tipo = normalizarTexto(anexo.tipo || '');
     const texto = normalizarTexto(`${dados.tipo || ''} ${dados.descricao || ''} ${dados.observacao || ''}`);
@@ -601,7 +612,7 @@ function obterAssinaturasLancamentoFinanceiro(item = {}) {
 
     ids.forEach(id => {
         if (vencimento && centavos > 0) assinaturas.add(`id-valor:${id}|${vencimento}|${centavos}`);
-        assinaturas.add(`id:${id}`);
+        if (identificadorProvaDuplicidade(id, grupo === 'NOTA_FISCAL')) assinaturas.add(`id:${id}`);
     });
 
     if (vencimento && centavos > 0 && descricao) {
@@ -651,7 +662,9 @@ function buscarLancamentoDuplicadoFinanceiro(registro, ignorarRegistroId = '') {
         // comprovante, boleto e nota da mesma compra compartilham codigos; isso e vinculo, nao duplicidade
         const classeItem = classeDocumentoFinanceiro(item);
         if (classeItem !== classeRegistro && [classeItem, classeRegistro].some(c => ['comprovante', 'boleto', 'nota'].includes(c))) continue;
-        const comum = obterAssinaturasLancamentoFinanceiro(item).find(chave => assinaturas.has(chave));
+        const comHash = [item, registro].every(reg => obterDocumentosIndexadosFinanceiro(reg).some(doc => doc.hashArquivo || doc.sha256));
+        // com assinatura dos dois arquivos, mesmo nome e tamanho nao prova nada (contas mensais)
+        const comum = obterAssinaturasLancamentoFinanceiro(item).find(chave => assinaturas.has(chave) && !(comHash && /^name/.test(chave)));
         if (comum) return { item, assinatura: comum };
     }
     return null;
@@ -928,30 +941,73 @@ async function migrarArquivosFinanceirosLocal() {
     if (alterou) salvarLancamentosFinanceiros(lista);
 }
 
+// Controle do que mudou neste navegador, para a consulta da nuvem nunca apagar da tela
+// um documento que acabou de entrar ou que ainda nao conseguiu subir.
+const FINANCEIRO_PENDENTES_NUVEM_KEY = 'orquestra_financeiro_pendentes_nuvem';
+const financeiroGravadosEm = new Map();
+const financeiroExcluidosEm = new Map();
+
+function lerPendentesNuvemFinanceiro() {
+    try { return new Set(JSON.parse(localStorage.getItem(FINANCEIRO_PENDENTES_NUVEM_KEY) || '[]')); } catch (_) { return new Set(); }
+}
+
+function marcarPendenteNuvemFinanceiro(id, pendente) {
+    const ids = lerPendentesNuvemFinanceiro();
+    if (pendente) ids.add(id); else ids.delete(id);
+    try { localStorage.setItem(FINANCEIRO_PENDENTES_NUVEM_KEY, JSON.stringify([...ids])); } catch (_) { /* sem armazenamento */ }
+}
+
+async function buscarFinanceiroNuvemMesclado() {
+    const inicio = Date.now();
+    const pendentesAntes = lerPendentesNuvemFinanceiro();
+    const nuvem = await window.FS.getCollection(FINANCEIRO_COLLECTION);
+    const protegidos = new Set([...pendentesAntes, ...lerPendentesNuvemFinanceiro()]);
+    financeiroGravadosEm.forEach((em, id) => { if (em >= inicio) protegidos.add(id); });
+    const excluidos = new Set([...financeiroExcluidosEm].filter(([, em]) => em >= inicio).map(([id]) => id));
+    const locais = obterLancamentosFinanceiros();
+    if (nuvem.length > 0) salvarLancamentosFinanceiros(mesclarNuvemComLocal(nuvem, locais, protegidos, excluidos));
+    financeiroNuvemCarregada = true;
+    return { nuvem, locais };
+}
+
+async function reenviarPendentesNuvemFinanceiro() {
+    const ids = lerPendentesNuvemFinanceiro();
+    if (!ids.size) return;
+    const porId = new Map(obterLancamentosFinanceiros().map(item => [item.id, item]));
+    for (const id of ids) {
+        const item = porId.get(id);
+        if (!item) marcarPendenteNuvemFinanceiro(id, false);
+        else await salvarFinanceiroNuvem(item, true);
+    }
+}
+
 async function carregarFinanceiroNuvem() {
     if (!window.FS) return;
     try {
-        const locais = obterLancamentosFinanceiros();
-        const nuvem = await window.FS.getCollection(FINANCEIRO_COLLECTION);
-        if (nuvem.length > 0) {
-            salvarLancamentosFinanceiros(nuvem);
-        } else if (locais.length > 0) {
+        const { nuvem, locais } = await buscarFinanceiroNuvemMesclado();
+        if (!nuvem.length && locais.length) {
             await Promise.all(locais.map(item => window.FS.setDoc(FINANCEIRO_COLLECTION, item.id, prepararFinanceiroParaNuvem(item))));
         }
-        financeiroNuvemCarregada = true;
         renderFinanceiro();
+        reenviarPendentesNuvemFinanceiro().catch(() => {});
     } catch (error) {
         console.error('Falha ao carregar financeiro no Firestore. Usando cache local.', error);
     }
 }
 
-async function salvarFinanceiroNuvem(item) {
-    if (!window.FS || !item?.id) return;
+async function salvarFinanceiroNuvem(item, silencioso = false) {
+    if (!window.FS || !item?.id) return false;
+    financeiroGravadosEm.set(item.id, Date.now());
+    marcarPendenteNuvemFinanceiro(item.id, true);
     try {
         await window.FS.setDoc(FINANCEIRO_COLLECTION, item.id, prepararFinanceiroParaNuvem(item));
+        financeiroGravadosEm.set(item.id, Date.now());
+        marcarPendenteNuvemFinanceiro(item.id, false);
+        return true;
     } catch (error) {
         console.error(`Falha ao salvar financeiro/${item.id} no Firestore.`, error);
-        alert('Registro salvo localmente, mas não foi possível sincronizar com a nuvem agora.');
+        if (!silencioso) alert('Registro salvo neste computador, mas não foi possível sincronizar com a nuvem agora. O sistema tenta de novo sozinho.');
+        return false;
     }
 }
 
@@ -959,6 +1015,8 @@ async function excluirFinanceiroNuvem(id) {
     if (!window.FS || !id) return true;
     try {
         await window.FS.deleteDoc(FINANCEIRO_COLLECTION, id);
+        financeiroExcluidosEm.set(id, Date.now());
+        marcarPendenteNuvemFinanceiro(id, false);
         return true;
     } catch (error) {
         console.error(`Falha ao excluir financeiro/${id} no Firestore.`, error);
@@ -1168,13 +1226,13 @@ function mostrarLembretesFinanceiros() {
 window.atualizarLembretesFinanceirosPorPermissao = async function() {
     if (usuarioPodeVerLembreteFinanceiro() && !financeiroNuvemCarregada && window.FS) {
         try {
-            const nuvem = await window.FS.getCollection(FINANCEIRO_COLLECTION);
-            if (nuvem.length > 0) salvarLancamentosFinanceiros(nuvem);
+            await buscarFinanceiroNuvemMesclado();
         } catch (error) {
             console.warn('Lembretes financeiros: usando cache local.', error);
         }
     }
     mostrarLembretesFinanceiros();
+    if (usuarioPodeVerLembreteFinanceiro()) iniciarBuscaAutomaticaEmailFinanceiro();
 };
 
 // Ao sair do sistema: envia ao banco os lancamentos que so existem neste navegador e,
@@ -1205,6 +1263,8 @@ window.prepararSaidaFinanceiro = async function() {
     if (falhas) return { limpo: false, falhas };
     localStorage.removeItem(FINANCEIRO_KEY);
     localStorage.removeItem(FINANCEIRO_RELATORIOS_KEY);
+    localStorage.removeItem(FINANCEIRO_PENDENTES_NUVEM_KEY);
+    localStorage.removeItem(FINANCEIRO_ENTRADAS_KEY);
     return { limpo: true };
 };
 
@@ -1216,9 +1276,7 @@ window.irParaFinanceiroAlertas = function() {
     const link = document.querySelector('a[data-target="view-financeiro"]');
     link?.click();
     setTimeout(() => {
-        const filtro = document.getElementById('financeiroFiltroStatus');
-        if (filtro) filtro.value = 'ABERTO';
-        window.renderFinanceiro?.();
+        window.trocarAbaFinanceiro('pagar');
         document.getElementById('financeiroLista')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 250);
 };
@@ -2632,12 +2690,15 @@ window.importarPastaFinanceira = async function(files, opcoes = {}) {
         if (!silencioso) alert('Nenhum PDF, XML ou imagem encontrado na pasta selecionada.');
         return { importados: 0, duplicados: 0, ids: [] };
     }
-    const lista = obterLancamentosFinanceiros();
     const importados = [];
+    const falhas = [];
     const duplicados = [];
     const emailsConcluidos = [];
     const assinaturasDoLote = new Set();
-    for (const file of listaArquivos) {
+    const loteEntrada = { rotulo: opcoes.rotuloStatus || 'Importando', total: listaArquivos.length, feitos: 0 };
+    financeiroLotesEntrada.add(loteEntrada);
+    renderStatusEntradaFinanceiro();
+    await executarEmParalelo(listaArquivos, 4, async file => {
         try {
             const hashArquivo = await calcularHashArquivoFinanceiro(file);
             const anexo = {
@@ -2651,15 +2712,15 @@ window.importarPastaFinanceira = async function(files, opcoes = {}) {
             const assinaturasArquivo = hashArquivo ? [`hash:${normalizarAssinaturaFinanceira(hashArquivo)}`] : obterAssinaturasDocumentoFinanceiro(anexo);
             if (assinaturasArquivo.some(chave => assinaturasDoLote.has(chave))) {
                 duplicados.push({ nome: file.name, duplicado: null });
-                continue;
+                return;
             }
             const duplicado = buscarDocumentoDuplicadoFinanceiro(anexo);
             if (duplicado) {
                 duplicados.push({ nome: file.name, duplicado });
                 if (file.__emailChave) emailsConcluidos.push(file.__emailChave);
-                continue;
+                return;
             }
-            assinaturasArquivo.forEach(chave => assinaturasDoLote.add(chave));
+            assinaturasArquivo.forEach(chave => assinaturasDoLote.add(chave)); // reserva: outro arquivo igual do lote nao entra junto
             const anexoLocal = await salvarArquivoFinanceiroLocal(anexo);
             const id = `fin_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
             const categoriaDocumento = detectarCategoriaDocumentoFinanceiro(anexoLocal, {});
@@ -2691,36 +2752,44 @@ window.importarPastaFinanceira = async function(files, opcoes = {}) {
             if (duplicadoRegistro) {
                 duplicados.push({ nome: file.name, duplicado: duplicadoRegistro });
                 if (file.__emailChave) emailsConcluidos.push(file.__emailChave);
-                continue;
+                return;
             }
             obterAssinaturasLancamentoFinanceiro(registro).forEach(chave => assinaturasDoLote.add(chave));
-            lista.push(registro);
+            // grava um por um: o documento aparece na hora e nada feito em paralelo e sobrescrito
+            salvarLancamentosFinanceiros([...obterLancamentosFinanceiros(), registro]);
             importados.push(registro);
             if (file.__emailChave) emailsConcluidos.push(file.__emailChave);
-            await salvarFinanceiroNuvem(registro);
+            registrarEntradaFinanceiro({ id, nome: file.name, origem: rotuloOrigem, estado: 'lendo' });
+            agendarRenderFinanceiro();
+            await salvarFinanceiroNuvem(registro, true);
         } catch (error) {
             console.error('Falha ao importar documento financeiro:', file.name, error);
+            falhas.push(file.name);
+            registrarEntradaFinanceiro({ nome: file.name, origem: rotuloOrigem, estado: 'falha', motivo: 'não foi possível guardar o arquivo' });
+        } finally {
+            loteEntrada.feitos++;
+            renderStatusEntradaFinanceiro();
         }
-    }
-    salvarLancamentosFinanceiros(lista);
-    financeiroAbaAtiva = 'caixa-financeira';
-    document.querySelectorAll('.btn-tab-financeiro').forEach(btn => btn.classList.toggle('active', btn.dataset.finTab === 'caixa-financeira'));
-    document.getElementById('financeiroTituloLista').textContent = FINANCEIRO_ABAS['caixa-financeira'].titulo;
+    });
+    financeiroLotesEntrada.delete(loteEntrada);
+    // repetidos so viram aviso quando a pessoa escolheu os arquivos (a busca automatica reveria os mesmos sempre)
+    if (!silencioso) duplicados.forEach(d => registrarEntradaFinanceiro({ id: d.duplicado?.item?.id || '', nome: d.nome, origem: rotuloOrigem, estado: 'repetido' }));
     renderFinanceiro();
-    if (importados.length) {
-        setTimeout(() => analisarFinanceiroImportados(importados.map(item => item.id)), 250);
-    }
+    if (importados.length) analisarFinanceiroImportados(importados.map(item => item.id));
     if (!silencioso) {
         const msg = [
             `${importados.length} documento(s) novo(s) importado(s) rapidamente.`,
             duplicados.length ? `${duplicados.length} duplicado(s) ignorado(s), pois já estavam salvos na lista financeira.` : '',
+            falhas.length ? `${falhas.length} não entraram: ${falhas.slice(0, 5).join(', ')}${falhas.length > 5 ? '…' : ''}` : '',
             importados.length ? 'A leitura automatica vai continuar em segundo plano e atualizar a lista conforme encontrar valor, vencimento e fornecedor.' : ''
         ].filter(Boolean).join('\n');
-        alert(msg || 'Nenhum documento novo foi importado.');
+        if (duplicados.length || falhas.length || !importados.length) alert(msg || 'Nenhum documento novo foi importado.');
+        if (importados.length) window.trocarAbaFinanceiro('entrada');
     }
     return {
         importados: importados.length,
         duplicados: duplicados.length,
+        falhas,
         ids: importados.map(item => item.id),
         duplicadosDetalhe: duplicados.map(d => ({ nome: d.nome, item: d.duplicado?.item ? { id: d.duplicado.item.id, descricao: d.duplicado.item.descricao, aba: d.duplicado.item.aba, vencimento: d.duplicado.item.vencimento, valor: d.duplicado.item.valor, pago: d.duplicado.item.pago } : null })),
         emailsConcluidos
@@ -2814,7 +2883,6 @@ window.importarFilaMonitorFinanceiro = async function(files) {
         alert('Selecione os arquivos JSON da pasta FILA do monitor financeiro.');
         return;
     }
-    const lista = obterLancamentosFinanceiros();
     let importados = 0;
     const duplicados = [];
     const assinaturasDoLote = new Set();
@@ -2892,18 +2960,14 @@ window.importarFilaMonitorFinanceiro = async function(files) {
                 continue;
             }
             assinaturasRegistro.forEach(chave => assinaturasDoLote.add(chave));
-            lista.push(registro);
-            await salvarFinanceiroNuvem(registro);
+            salvarLancamentosFinanceiros([...obterLancamentosFinanceiros(), registro]);
+            await salvarFinanceiroNuvem(registro, true);
             importados++;
         } catch (error) {
             console.error('Falha ao importar fila financeira:', file.name, error);
         }
     }
-    salvarLancamentosFinanceiros(lista);
-    financeiroAbaAtiva = 'caixa-financeira';
-    document.querySelectorAll('.btn-tab-financeiro').forEach(btn => btn.classList.toggle('active', btn.dataset.finTab === 'caixa-financeira'));
-    document.getElementById('financeiroTituloLista').textContent = FINANCEIRO_ABAS['caixa-financeira'].titulo;
-    renderFinanceiro();
+    window.trocarAbaFinanceiro('entrada');
     alert([
         `${importados} item(ns) novo(s) da fila importado(s) para a Caixa financeira.`,
         duplicados.length ? `${duplicados.length} duplicado(s) ignorado(s), pois já estavam salvos na lista financeira.` : ''
@@ -2975,14 +3039,7 @@ window.switchFinanceiroAba = function(aba) {
     document.querySelectorAll('.financeiro-folder-card').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.finFolder === aba);
     });
-    document.getElementById('financeiroTituloLista').textContent = FINANCEIRO_PASTAS[aba]?.titulo || FINANCEIRO_ABAS[aba]?.titulo || 'Financeiro';
-    const tituloForm = document.getElementById('financeiroTituloForm');
-    if (tituloForm) {
-        tituloForm.innerHTML = aba === 'todos'
-            ? '<i class="fa-solid fa-inbox"></i> Adicionar documento financeiro'
-            : '<i class="fa-solid fa-plus-circle"></i> Novo documento financeiro';
-    }
-    window.limparFinanceiroForm();
+    financeiroAbaTela = 'todos';
     renderFinanceiro();
 };
 
@@ -3619,6 +3676,7 @@ window.toggleFinanceiroBloco = function(targetId) {
 function aplicarEstadoVisualFinanceiro() {
     const estado = obterEstadoUiFinanceiro();
     Object.entries(estado).forEach(([targetId, oculto]) => {
+        if (['financeiroListaBody', 'financeiroFormBody', 'financeiroPastas'].includes(targetId)) return;
         const alvo = document.getElementById(targetId);
         if (!alvo) return;
         alvo.classList.toggle('is-collapsed', !!oculto);
@@ -3685,13 +3743,13 @@ function renderPrevisaoFinanceiro() {
     const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const dataBR = v => new Date(v + 'T12:00:00').toLocaleDateString('pt-BR');
     const diasAte = v => Math.round((new Date(v + 'T12:00:00') - hoje) / 86400000);
-    corpo.innerHTML = `
-      <div class="fin-prev-kpis">
+    const valores = document.getElementById('financeiroResumoValores');
+    if (valores) valores.innerHTML = `
         <div class="${totalAtr > 0 ? 'atrasado' : ''}"><small>Atrasado</small><b>${formatarMoeda(totalAtr)}</b><small>${atrasados.length} conta(s)</small></div>
-        <div class="destaque"><small>Vence nos próximos ${financeiroPrevisaoDias} dias</small><b>${formatarMoeda(totalProx)}</b><small>${proximos.length} conta(s)</small></div>
-        <div><small>Em aberto (todas)</small><b>${formatarMoeda(soma(abertos))}</b><small>${abertos.length} conta(s)</small></div>
-        <div class="ok"><small>Pago neste mês</small><b>${formatarMoeda(pagoMes)}</b></div>
-      </div>
+        <div><small>Próximos ${financeiroPrevisaoDias} dias</small><b>${formatarMoeda(totalProx)}</b><small>${proximos.length} conta(s)</small></div>
+        <div><small>Em aberto</small><b>${formatarMoeda(soma(abertos))}</b><small>${abertos.length} conta(s)</small></div>
+        <div class="ok"><small>Pago neste mês</small><b>${formatarMoeda(pagoMes)}</b></div>`;
+    corpo.innerHTML = `
       ${grupos.size ? `<div class="fin-prev-barras">${[...grupos.values()].map(g => `<div class="fin-prev-barra"><span>${esc(g.rotulo)}</span><div><i style="width:${Math.max(3, g.total / maxG * 100).toFixed(1)}%"></i></div><b>${formatarMoeda(g.total)}</b><small>${g.qtd}</small></div>`).join('')}</div>` : ''}
       ${proximos.length ? `<div class="fin-prev-lista"><table data-no-column-resize="true"><thead><tr><th>Vencimento</th><th>Descrição</th><th>Tipo</th><th class="num">Valor</th></tr></thead><tbody>
         ${proximos.map(i => { const d = diasAte(i.vencimento); return `<tr><td>${dataBR(i.vencimento)}<small>${d === 0 ? 'hoje' : d === 1 ? 'amanhã' : `em ${d} dias`}</small></td><td><b>${esc(i.descricao || '-')}</b></td><td><small>${esc(i.tipo || '-')}</small></td><td class="num">${formatarMoeda(i.valor)}</td></tr>`; }).join('')}
@@ -3712,6 +3770,8 @@ window.renderFinanceiro = function() {
 
     atualizarKpisFinanceiro();
     renderPastasFinanceiras();
+    renderAbasFinanceiro();
+    renderStatusEntradaFinanceiro();
     atualizarDatalistsFinanceiro();
 
     const filtroStatus = document.getElementById('financeiroFiltroStatus')?.value || 'TODOS';
@@ -3719,7 +3779,8 @@ window.renderFinanceiro = function() {
     const busca = normalizarTexto(document.getElementById('financeiroBusca')?.value);
     const listaCompleta = obterLancamentosFinanceiros();
     const idsDuplicados = obterIdsDuplicadosFinanceiro(listaCompleta);
-    let lista = listaCompleta.filter(item => financeiroAbaAtiva === 'todos' || obterPastaFinanceiraItem(item) === financeiroAbaAtiva || item.aba === financeiroAbaAtiva);
+    let lista = listaCompleta.filter(item => financeiroAbaAtiva === 'todos' || obterPastaFinanceiraItem(item) === financeiroAbaAtiva || item.aba === financeiroAbaAtiva)
+        .filter(item => itemNaAbaFinanceiro(item, financeiroAbaTela));
 
     const filtroClasse = document.getElementById('financeiroFiltroClasse')?.value || 'TODOS';
     if (filtroClasse !== 'TODOS') lista = lista.filter(item => classeDocumentoFinanceiro(item) === filtroClasse);
@@ -3770,7 +3831,7 @@ window.renderFinanceiro = function() {
     if (btnMarcarPagos) btnMarcarPagos.style.display = 'none';
 
     if (lista.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:28px; color:var(--text-muted);">Nenhum documento financeiro encontrado nesta pasta.</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:28px; color:var(--text-muted);">${busca || filtroClasse !== 'TODOS' || filtroStatus !== 'TODOS' ? 'Nada encontrado com esse filtro.' : (financeiroAbaTela === 'pagar' ? 'Nenhuma conta em aberto.' : 'Nenhum documento aqui ainda.')}</td></tr>`;
         renderCaixaConferenciaFinanceiro();
         mostrarLembretesFinanceiros();
         return;
@@ -3815,27 +3876,28 @@ window.renderFinanceiro = function() {
                 ? `<small class="financeiro-ia-line"><i class="fa-solid fa-link"></i> Combina com ${escapeHtmlFinanceiro(sugestaoVinculo.descricao || sugestaoVinculo.tipo || 'outro documento')} (${escapeHtmlFinanceiro(sugestaoVinculo.confianca || 'baixa')})</small>${parcelasNota}${pagoOrigem}`
                 : `${parcelasNota}${pagoOrigem}`);
         const vinculoAcao = sugestaoVinculo
-            ? `<button type="button" class="btn-icon financeiro-acao-vinculo" onclick="event.stopPropagation(); window.confirmarVinculoFinanceiro('${escapeJsStringFinanceiro(item.id)}', '${escapeJsStringFinanceiro(sugestaoVinculo.registroId)}')" title="Revisar vínculo sugerido com ${escapeHtmlFinanceiro(sugestaoVinculo.descricao || 'outro documento')}" aria-label="Revisar vínculo sugerido"><i class="fa-solid fa-link"></i></button>`
+            ? `<button type="button" class="btn-icon financeiro-acao-vinculo" onclick="event.stopPropagation(); window.confirmarVinculoFinanceiro('${escapeJsStringFinanceiro(item.id)}', '${escapeJsStringFinanceiro(sugestaoVinculo.registroId)}')" title="Revisar vínculo sugerido com ${escapeHtmlFinanceiro(sugestaoVinculo.descricao || 'outro documento')}" aria-label="Revisar vínculo sugerido"><i class="fa-solid fa-link" aria-hidden="true"></i> Vínculo</button>`
             : (processoVinculado
-                ? `<button type="button" class="btn-icon financeiro-acao-vinculo" onclick="event.stopPropagation(); window.abrirProcessoFinanceiro('${escapeJsStringFinanceiro(item.id)}')" title="Ver processo financeiro vinculado" aria-label="Ver processo financeiro vinculado"><i class="fa-solid fa-link"></i></button>`
+                ? `<button type="button" class="btn-icon financeiro-acao-vinculo" onclick="event.stopPropagation(); window.abrirProcessoFinanceiro('${escapeJsStringFinanceiro(item.id)}')" title="Ver processo financeiro vinculado" aria-label="Ver processo financeiro vinculado"><i class="fa-solid fa-link" aria-hidden="true"></i> Vínculo</button>`
                 : '');
 
         return `
             <tr class="financeiro-row ${duplicado ? 'financeiro-row-duplicado' : ''}" title="${escapeHtmlFinanceiro(tooltipLancamento)}" onclick="window.toggleFinanceiroLinha('${escapeJsStringFinanceiro(item.id)}', event)">
                 <td><input type="checkbox" class="financeiro-check" value="${escapeHtmlFinanceiro(item.id)}" onchange="window.atualizarSelecaoFinanceiro()"></td>
                 <td><span class="financeiro-tipo-pill">${escapeHtmlFinanceiro(item.tipo || 'Documento')}</span></td>
-                <td class="financeiro-descricao-cell"><strong>${escapeHtmlFinanceiro(item.descricao || 'Sem descrição')}</strong>${duplicado ? '<span class="financeiro-duplicado-badge"><i class="fa-solid fa-copy"></i> Possível duplicado</span>' : ''}${item.ia ? `<small class="financeiro-ia-line"><i class="fa-solid fa-wand-magic-sparkles"></i> IA ${escapeHtmlFinanceiro(item.ia.confianca || 'media')}${item.ia.fornecedor ? ` - ${escapeHtmlFinanceiro(item.ia.fornecedor)}` : ''}</small>` : ''}${vinculoRomaneio}${vinculoResumo}<small>${escapeHtmlFinanceiro(item.observacao || '')}</small></td>
+                <td class="financeiro-descricao-cell"><strong>${escapeHtmlFinanceiro(item.descricao || 'Sem descrição')}</strong>${financeiroAbaTela !== 'entrada' && financeiroPrecisaConferir(item) ? '<span class="fin-tag-conferir">Ainda não conferido</span>' : ''}${duplicado ? '<span class="financeiro-duplicado-badge"><i class="fa-solid fa-copy"></i> Possível duplicado</span>' : ''}${item.ia ? `<small class="financeiro-ia-line"><i class="fa-solid fa-wand-magic-sparkles"></i> IA ${escapeHtmlFinanceiro(item.ia.confianca || 'media')}${item.ia.fornecedor ? ` - ${escapeHtmlFinanceiro(item.ia.fornecedor)}` : ''}</small>` : ''}${vinculoRomaneio}${vinculoResumo}<small>${escapeHtmlFinanceiro(item.observacao || '')}</small></td>
                 <td>${dataBR(dataExibicao)}${ehNota ? '<small>Emissão fiscal</small>' : ''}</td>
                 <td><strong>${formatarMoeda(item.valor)}</strong></td>
                 <td><span class="financeiro-status-badge ${status.classe}">${status.label}</span></td>
                 <td>${anexos || '<span style="color:var(--text-muted);">-</span>'}</td>
                 <td class="financeiro-acoes orq-coluna-acoes-fixa">
+                    ${financeiroPrecisaConferir(item) ? `<button type="button" class="fin-btn fin-btn-baixa" onclick="event.stopPropagation(); window.editarFinanceiro('${escapeJsStringFinanceiro(item.id)}')" aria-label="Conferir ${escapeHtmlFinanceiro(item.descricao || 'documento')}">Conferir</button>` : itemNaAbaFinanceiro(item, 'pagar') ? `<button type="button" class="fin-btn fin-btn-baixa" onclick="event.stopPropagation(); window.alternarPagoFinanceiro('${escapeJsStringFinanceiro(item.id)}')" aria-label="Dar baixa em ${escapeHtmlFinanceiro(item.descricao || 'documento')}">Dar baixa</button>` : ''}
                     <details class="financeiro-row-menu" onclick="event.stopPropagation()"><summary title="Ações do lançamento" aria-label="Ações do lançamento"><i class="fa-solid fa-ellipsis"></i></summary><div class="financeiro-row-menu-items">
                         ${vinculoAcao}
-                        <button type="button" class="btn-icon financeiro-acao-ia" onclick="event.stopPropagation(); window.analisarFinanceiroDocumento('${item.id}')" title="Ler documento automaticamente" aria-label="Ler documento automaticamente"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
-                        <button type="button" class="btn-icon financeiro-acao-editar" onclick="event.stopPropagation(); window.editarFinanceiro('${item.id}')" title="Editar lançamento" aria-label="Editar lançamento"><i class="fa-solid fa-pen-to-square"></i></button>
-                        <button type="button" class="btn-icon financeiro-acao-pago" onclick="event.stopPropagation(); window.alternarPagoFinanceiro('${item.id}')" title="Marcar como pago ou não pago" aria-label="Marcar como pago ou não pago"><i class="fa-solid fa-circle-check"></i></button>
-                        <button type="button" class="btn-icon financeiro-acao-excluir" onclick="event.stopPropagation(); window.excluirFinanceiro('${item.id}')" title="Excluir" aria-label="Excluir lançamento"><i class="fa-solid fa-trash-can"></i></button>
+                        <button type="button" class="btn-icon financeiro-acao-ia" onclick="event.stopPropagation(); window.analisarFinanceiroDocumento('${item.id}')" title="Ler documento automaticamente" aria-label="Ler documento automaticamente"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Ler de novo</button>
+                        <button type="button" class="btn-icon financeiro-acao-editar" onclick="event.stopPropagation(); window.editarFinanceiro('${item.id}')" title="Editar lançamento" aria-label="Editar lançamento"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Editar</button>
+                        <button type="button" class="btn-icon financeiro-acao-pago" onclick="event.stopPropagation(); window.alternarPagoFinanceiro('${item.id}')" title="Marcar como pago ou não pago" aria-label="Marcar como pago ou não pago"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> ${item.pago ? 'Desfazer pagamento' : 'Marcar como pago'}</button>
+                        <button type="button" class="btn-icon financeiro-acao-excluir" onclick="event.stopPropagation(); window.excluirFinanceiro('${item.id}')" title="Excluir" aria-label="Excluir lançamento"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Excluir</button>
                     </div></details>
                 </td>
             </tr>
@@ -3843,6 +3905,324 @@ window.renderFinanceiro = function() {
     }).join('');
     renderCaixaConferenciaFinanceiro();
     mostrarLembretesFinanceiros();
+};
+
+// =====================================================================
+// ENTRADA DE DOCUMENTOS: abas, andamento visivel, historico do que chegou,
+// busca automatica no e-mail e comparacao com os arquivos do computador.
+// =====================================================================
+const FINANCEIRO_ENTRADAS_KEY = 'orquestra_financeiro_entradas';
+const FINANCEIRO_EMAIL_INTERVALO_MS = 5 * 60 * 1000;
+const financeiroLotesEntrada = new Set();
+const financeiroEmail = { estado: 'parado', em: 0, novos: 0, falhas: 0, texto: '' };
+let financeiroAbaTela = 'pagar';
+let financeiroRenderAgendado = 0;
+
+// Varios documentos podem ficar prontos quase juntos: desenha a tela uma vez so.
+function agendarRenderFinanceiro() {
+    if (financeiroRenderAgendado) return;
+    financeiroRenderAgendado = setTimeout(() => {
+        financeiroRenderAgendado = 0;
+        // nao redesenha a lista embaixo de quem esta marcando itens ou com um menu aberto
+        if (document.querySelector('#financeiroLista .financeiro-check:checked, #financeiroLista details[open]')) {
+            renderCaixaConferenciaFinanceiro();
+            renderAbasFinanceiro();
+        } else renderFinanceiro();
+        renderStatusEntradaFinanceiro();
+    }, 250);
+}
+
+function lerEntradasFinanceiro() {
+    try {
+        const lista = JSON.parse(localStorage.getItem(FINANCEIRO_ENTRADAS_KEY) || '[]');
+        return Array.isArray(lista) ? lista : [];
+    } catch (_) { return []; }
+}
+
+function registrarEntradaFinanceiro(entrada) {
+    const lista = lerEntradasFinanceiro();
+    const existente = entrada.id && entrada.estado !== 'repetido' ? lista.find(e => e.id === entrada.id && e.estado !== 'repetido') : null;
+    if (existente) Object.assign(existente, entrada);
+    else if (entrada.nome) lista.unshift({ em: new Date().toISOString(), ...entrada });
+    else return;
+    try { localStorage.setItem(FINANCEIRO_ENTRADAS_KEY, JSON.stringify(lista.slice(0, 60))); } catch (_) { /* sem armazenamento */ }
+    renderEntradasRecentesFinanceiro();
+}
+
+// Diz onde o documento esta AGORA, para ele nunca "sumir" sem explicacao.
+function situacaoEntradaFinanceiro(entrada, porId) {
+    if (entrada.estado === 'repetido') return { classe: 'neutro', texto: 'Já estava no sistema' };
+    const item = porId.get(entrada.id);
+    if (!item) return entrada.id
+        ? { classe: 'neutro', texto: 'Foi excluído' }
+        : { classe: 'erro', texto: `Não entrou: ${entrada.motivo || 'falha'}` };
+    if (entrada.estado === 'lendo' && financeiroFilaLeitura) return { classe: 'andamento', texto: 'Lendo…' };
+    const classeDoc = classeDocumentoFinanceiro(item);
+    if (item.leituraFalhou && precisaLeituraCaixaFinanceiro(item)) return { classe: 'erro', texto: `Leitura falhou: ${item.leituraFalhou.motivo || 'confira'}` };
+    if (classeDoc === 'comprovante') return { classe: 'ok', texto: 'Comprovante: guardado em Pagos' };
+    if (financeiroPrecisaConferir(item) && lancamentoJaExisteCaixaFinanceiro(item)) return { classe: 'aviso', texto: 'Parece repetido: confira em Entrada' };
+    if (financeiroPrecisaConferir(item)) return { classe: 'aviso', texto: camposFaltandoFinanceiro(item).length ? `Conferir: falta ${camposFaltandoFinanceiro(item).join(', ')}` : 'Pronto para aprovar' };
+    if (item.pago) return { classe: 'ok', texto: 'Aprovado e pago' };
+    return { classe: 'ok', texto: classeDoc === 'nota' ? 'Nota aprovada: em Todos' : 'Aprovado: em A pagar' };
+}
+
+function renderEntradasRecentesFinanceiro() {
+    const box = document.getElementById('financeiroEntradasRecentes');
+    if (!box) return;
+    const porId = new Map(obterLancamentosFinanceiros().map(item => [item.id, item]));
+    const entradas = lerEntradasFinanceiro();
+    financeiroIndiceConferidos = indiceConferidosFinanceiro();
+    box.innerHTML = entradas.length ? entradas.slice(0, 20).map(entrada => {
+        const s = situacaoEntradaFinanceiro(entrada, porId);
+        const item = porId.get(entrada.id);
+        const nome = item ? (nomeLegivelCaixaFinanceiro(item) || entrada.nome) : entrada.nome;
+        return `<li><span class="fin-ent-nome" title="${escapeHtmlFinanceiro(entrada.nome || '')}">${escapeHtmlFinanceiro(nome || 'Documento')}</span>
+            <span class="fin-ent-origem">${escapeHtmlFinanceiro(String(entrada.origem || '').toLowerCase() === 'e-mail' ? 'E-mail' : 'Arquivo')} · ${dataHoraBR(entrada.em)}</span>
+            <span class="fin-ent-estado ${s.classe}">${escapeHtmlFinanceiro(s.texto)}</span></li>`;
+    }).join('') : '<li class="fin-ent-vazio">Os próximos documentos que chegarem aparecem aqui, com o destino de cada um.</li>';
+}
+
+function horaBR(ms) {
+    return ms ? new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+}
+
+function textoStatusEmailFinanceiro() {
+    const e = financeiroEmail;
+    if (e.estado === 'buscando') return { classe: 'andamento', texto: e.texto || 'Buscando documentos no e-mail…' };
+    if (e.estado === 'desconectado') return { classe: 'aviso', texto: 'E-mail não conectado. Conecte o Outlook em Configurações.' };
+    if (e.estado === 'erro') return { classe: 'erro', texto: `Não consegui ler o e-mail às ${horaBR(e.em)}. Tento de novo sozinho em 5 min.` };
+    if (e.estado === 'ok') {
+        const novos = e.novos ? `${e.novos} documento(s) novo(s)` : 'nada novo';
+        return { classe: e.falhas ? 'aviso' : 'ok', texto: `E-mail verificado às ${horaBR(e.em)}: ${novos}${e.falhas ? `, ${e.falhas} anexo(s) não baixaram (tento de novo)` : ''}` };
+    }
+    return { classe: 'neutro', texto: 'E-mail ainda não verificado' };
+}
+
+function renderStatusEntradaFinanceiro() {
+    const box = document.getElementById('financeiroStatusEntrada');
+    if (!box) return;
+    const linhas = [textoStatusEmailFinanceiro()];
+    financeiroLotesEntrada.forEach(l => linhas.push({ classe: 'andamento', texto: `${l.rotulo} ${l.feitos} de ${l.total}…` }));
+    if (financeiroFilaLeitura) linhas.push({ classe: 'andamento', texto: `Lendo documentos: ${financeiroFilaLeitura.feitos} de ${financeiroFilaLeitura.total}…` });
+    const html = linhas.map(l => `<span class="fin-status-linha ${l.classe}">${escapeHtmlFinanceiro(l.texto)}</span>`).join('');
+    if (box.innerHTML !== html) box.innerHTML = html;
+    const btn = document.getElementById('btnBuscarEmailFinanceiro');
+    if (btn) btn.disabled = financeiroEmail.estado === 'buscando';
+}
+
+function itemNaAbaFinanceiro(item, aba) {
+    if (aba === 'pagar') return !item.pago && financeiroGeraCobranca(item) && classeDocumentoFinanceiro(item) !== 'comprovante';
+    if (aba === 'pagos') return item.pago || classeDocumentoFinanceiro(item) === 'comprovante';
+    return true;
+}
+
+function renderAbasFinanceiro() {
+    const lista = obterLancamentosFinanceiros();
+    const contagem = {
+        entrada: lista.filter(financeiroPrecisaConferir).length,
+        pagar: lista.filter(item => itemNaAbaFinanceiro(item, 'pagar')).length,
+        pagos: lista.filter(item => itemNaAbaFinanceiro(item, 'pagos')).length,
+        todos: lista.length
+    };
+    document.querySelectorAll('#view-financeiro [data-fin-aba]').forEach(btn => {
+        const aba = btn.dataset.finAba;
+        const ativa = aba === financeiroAbaTela;
+        btn.setAttribute('aria-selected', String(ativa));
+        btn.tabIndex = ativa ? 0 : -1;
+        const qtd = btn.querySelector('.fin-aba-qtd');
+        if (qtd) qtd.textContent = contagem[aba];
+        if (aba === 'entrada') btn.classList.toggle('tem-pendencia', contagem.entrada > 0);
+    });
+    const naEntrada = financeiroAbaTela === 'entrada';
+    const mostrar = (id, visivel) => { const el = document.getElementById(id); if (el) el.hidden = !visivel; };
+    mostrar('financeiroPainelEntrada', naEntrada);
+    mostrar('financeiroPainelLista', !naEntrada);
+    mostrar('financeiroPrevisaoDetalhe', financeiroAbaTela === 'pagar');
+    mostrar('financeiroPastasDetalhe', financeiroAbaTela === 'todos');
+    mostrar('financeiroFiltroStatus', financeiroAbaTela === 'todos');
+    document.getElementById('financeiroPainelLista')?.setAttribute('aria-labelledby', `finAba-${financeiroAbaTela}`);
+    const titulo = document.getElementById('financeiroTituloLista');
+    if (titulo) titulo.textContent = { pagar: 'Contas a pagar', pagos: 'Contas pagas e comprovantes', todos: 'Todos os documentos' }[financeiroAbaTela] || '';
+    renderEntradasRecentesFinanceiro();
+}
+
+// O menu da linha abre por cima de tudo (a tabela cortaria o menu das ultimas linhas).
+document.addEventListener('toggle', event => {
+    const menu = event.target;
+    if (!menu.classList?.contains('financeiro-row-menu')) return;
+    const itens = menu.querySelector('.financeiro-row-menu-items');
+    if (!itens?.showPopover) return;
+    if (!menu.open) { if (itens.matches(':popover-open')) itens.hidePopover(); return; }
+    itens.popover = 'manual';
+    itens.showPopover();
+    const botao = menu.querySelector('summary').getBoundingClientRect();
+    const caixa = itens.getBoundingClientRect();
+    const cabeEmbaixo = botao.bottom + caixa.height + 8 < window.innerHeight;
+    itens.style.left = `${Math.max(8, botao.right - caixa.width)}px`;
+    itens.style.top = `${cabeEmbaixo ? botao.bottom + 4 : Math.max(8, botao.top - caixa.height - 4)}px`;
+}, true);
+document.addEventListener('scroll', () => {
+    document.querySelectorAll('#financeiroLista .financeiro-row-menu[open]').forEach(menu => { menu.open = false; });
+}, true);
+
+document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    document.querySelectorAll('#view-financeiro .financeiro-mais-acoes[open], #view-financeiro .financeiro-row-menu[open]').forEach(menu => { menu.open = false; menu.querySelector('summary')?.focus(); });
+});
+
+window.trocarAbaFinanceiro = function(aba) {
+    financeiroAbaTela = ['entrada', 'pagar', 'pagos', 'todos'].includes(aba) ? aba : 'pagar';
+    // filtro escondido nao pode continuar valendo na aba seguinte
+    if (financeiroAbaTela !== 'todos') {
+        financeiroAbaAtiva = 'todos';
+        const status = document.getElementById('financeiroFiltroStatus');
+        if (status) status.value = 'TODOS';
+    }
+    renderFinanceiro();
+};
+
+document.addEventListener('keydown', event => {
+    const btn = event.target.closest?.('#view-financeiro [data-fin-aba]');
+    if (!btn || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const abas = [...document.querySelectorAll('#view-financeiro [data-fin-aba]')];
+    const atual = abas.indexOf(btn);
+    const alvo = event.key === 'Home' ? 0 : event.key === 'End' ? abas.length - 1 : (atual + (event.key === 'ArrowRight' ? 1 : -1) + abas.length) % abas.length;
+    window.trocarAbaFinanceiro(abas[alvo].dataset.finAba);
+    abas[alvo].focus();
+});
+
+// ----- janela do lancamento -----
+let financeiroPreviaUrl = '';
+async function mostrarPreviaFormularioFinanceiro(anexo) {
+    const previa = document.getElementById('financeiroPrevia');
+    const dialogo = document.getElementById('financeiroFormDialog');
+    if (!previa || !dialogo) return;
+    if (financeiroPreviaUrl) { URL.revokeObjectURL(financeiroPreviaUrl); financeiroPreviaUrl = ''; }
+    const idAberto = document.getElementById('financeiroId')?.value || '';
+    const completo = anexo ? await hidratarAnexoFinanceiro(anexo).catch(() => null) : null;
+    if (idAberto !== (document.getElementById('financeiroId')?.value || '')) return;
+    const ehImagem = /^image\/(png|jpe?g|webp|gif)/i.test(completo?.tipo || '');
+    const ehPdf = /pdf/i.test(completo?.tipo || '') || /\.pdf$/i.test(completo?.nome || '');
+    const url = completo?.dados && (ehImagem || ehPdf) ? dataUrlParaBlobUrlFinanceiro(completo.dados) : '';
+    dialogo.classList.toggle('com-previa', Boolean(url));
+    if (!anexo) { previa.innerHTML = ''; return; }
+    if (!url) {
+        previa.innerHTML = `<p>${completo?.dados ? 'Este tipo de arquivo não tem visualização. Os dados lidos estão abaixo.' : 'O arquivo está guardado no computador que importou. Os dados lidos estão abaixo.'}</p>`;
+        return;
+    }
+    financeiroPreviaUrl = url;
+    previa.innerHTML = ehImagem ? '<img alt="Documento anexado">' : '<iframe title="Documento anexado"></iframe>';
+    previa.firstElementChild.src = url;
+}
+
+function abrirJanelaFormularioFinanceiro() {
+    const dialogo = document.getElementById('financeiroFormDialog');
+    if (dialogo && !dialogo.open) dialogo.showModal();
+}
+
+window.novoLancamentoFinanceiro = function() {
+    window.limparFinanceiroForm();
+    mostrarPreviaFormularioFinanceiro(null);
+    abrirJanelaFormularioFinanceiro();
+    document.getElementById('financeiroTipo')?.focus();
+};
+
+window.fecharFormularioFinanceiro = function() {
+    document.getElementById('financeiroFormDialog')?.close();
+};
+
+// ----- busca automatica no e-mail -----
+let financeiroEmailTimer = 0;
+async function buscarEmailAutomaticoFinanceiro() {
+    if (!usuarioPodeVerLembreteFinanceiro() || !financeiroNuvemCarregada) return; // sem a lista da nuvem nao da para saber o que e repetido
+    if (Date.now() - financeiroEmail.em < FINANCEIRO_EMAIL_INTERVALO_MS - 5000 || financeiroEmail.estado === 'buscando') return;
+    await window.importarAnexosOutlookFinanceiro({ silencioso: true });
+}
+
+function iniciarBuscaAutomaticaEmailFinanceiro() {
+    if (financeiroEmailTimer) return;
+    financeiroEmailTimer = setInterval(() => buscarEmailAutomaticoFinanceiro().catch(() => {}), 60 * 1000);
+    setTimeout(() => buscarEmailAutomaticoFinanceiro().catch(() => {}), 4000);
+}
+
+// Aviso em qualquer tela do sistema quando chega documento novo.
+function avisarDocumentosEmailFinanceiro(qtd) {
+    if (!qtd) return;
+    document.getElementById('financeiroAvisoEmail')?.remove();
+    const aviso = document.createElement('div');
+    aviso.id = 'financeiroAvisoEmail';
+    aviso.className = 'fin-aviso-novo hide-on-print';
+    aviso.setAttribute('role', 'status');
+    aviso.innerHTML = `<span><strong>${qtd} documento(s) novo(s)</strong> chegaram por e-mail.</span>
+        <button type="button" class="fin-aviso-ver">Conferir</button>
+        <button type="button" class="fin-aviso-fechar" aria-label="Fechar aviso">&times;</button>`;
+    aviso.querySelector('.fin-aviso-ver').addEventListener('click', () => {
+        aviso.remove();
+        document.querySelector('a[data-target="view-financeiro"]')?.click();
+        window.trocarAbaFinanceiro('entrada');
+    });
+    aviso.querySelector('.fin-aviso-fechar').addEventListener('click', () => aviso.remove());
+    document.body.appendChild(aviso);
+}
+
+// Refaz a busca nos e-mails recentes ja marcados: recupera documento que ficou de fora.
+window.reverEmailsFinanceiro = async function() {
+    if (!confirm('Procurar de novo nos 40 e-mails mais recentes, inclusive os já lançados?\n\nO que já está no sistema é ignorado. Documentos que você excluiu de propósito podem voltar para a Entrada.')) return;
+    await window.importarAnexosOutlookFinanceiro({ forcar: true });
+};
+
+// ----- comparar com a pasta do computador -----
+let financeiroComparacao = [];
+window.compararPastaFinanceiro = async function(files) {
+    const arquivos = Array.from(files || []).filter(file => /\.(pdf|xml|png|jpe?g|webp)$/i.test(file.name));
+    if (!arquivos.length) { alert('Nenhum PDF, XML ou imagem nessa pasta.'); return; }
+    let modal = document.getElementById('finComparacaoModal');
+    if (!modal) {
+        modal = document.createElement('dialog');
+        modal.id = 'finComparacaoModal';
+        modal.className = 'fin-comparacao';
+        modal.setAttribute('aria-labelledby', 'finComparacaoTitulo');
+        document.body.appendChild(modal);
+    }
+    modal.innerHTML = '<h2 id="finComparacaoTitulo">Comparando a pasta com o sistema</h2><p role="status" id="finComparacaoAndamento">Lendo arquivos…</p>';
+    if (!modal.open) modal.showModal();
+    let feitos = 0;
+    const lidos = await executarEmParalelo(arquivos, 4, async file => {
+        const hash = await calcularHashArquivoFinanceiro(file);
+        feitos++;
+        const andamento = document.getElementById('finComparacaoAndamento');
+        if (andamento) andamento.textContent = `Lendo ${feitos} de ${arquivos.length}…`;
+        return { file, nome: file.name, caminho: file.webkitRelativePath || file.name, tamanho: file.size, hash };
+    });
+    if (!modal.open) return; // fechou antes de terminar
+    const documentos = obterLancamentosFinanceiros().flatMap(item => obterDocumentosIndexadosFinanceiro(item)
+        .map(doc => ({ item, nome: doc.nome || '', tamanho: doc.tamanho || 0, hash: normalizarAssinaturaFinanceira(doc.hashArquivo || doc.sha256 || '') })));
+    financeiroComparacao = compararArquivosComSistema(lidos.map((r, i) => r.valor || { file: arquivos[i], nome: arquivos[i].name, caminho: arquivos[i].name, tamanho: arquivos[i].size, hash: '' }), documentos)
+        .filter(r => !r.repetidoNaPasta);
+    const faltam = financeiroComparacao.filter(r => r.situacao === 'nao');
+    const provaveis = financeiroComparacao.filter(r => r.situacao === 'provavel');
+    const tem = financeiroComparacao.filter(r => r.situacao === 'sim');
+    const linha = r => `<li><span title="${escapeHtmlFinanceiro(r.arquivo.caminho)}">${escapeHtmlFinanceiro(r.arquivo.nome)}</span><small>${r.documento ? `${escapeHtmlFinanceiro(r.documento.item.descricao || r.documento.item.tipo || 'registro')}${Number(r.documento.item.valor) ? ` · ${formatarMoeda(r.documento.item.valor)}` : ''} · ${escapeHtmlFinanceiro(obterStatusItem(r.documento.item).label)}` : 'não encontrado'}</small></li>`;
+    const bloco = (titulo, itens, aberto) => itens.length ? `<details${aberto ? ' open' : ''}><summary>${titulo} (${itens.length})</summary><ul>${itens.map(linha).join('')}</ul></details>` : '';
+    modal.innerHTML = `
+        <h2 id="finComparacaoTitulo">${faltam.length ? `${faltam.length} arquivo(s) não estão no sistema` : 'Tudo desta pasta já está no sistema'}</h2>
+        <p>${financeiroComparacao.length} arquivo(s) comparados pelo conteúdo. Nada foi enviado ou alterado.</p>
+        ${bloco('Fora do sistema', faltam, true)}
+        ${bloco('Provavelmente já estão (mesmo nome e tamanho)', provaveis, false)}
+        ${bloco('Já estão no sistema', tem, !faltam.length)}
+        <p class="fin-comparacao-nota">Se o banco ou o fornecedor gerou o mesmo boleto em outro arquivo, ele aparece como fora do sistema. Ao importar, a leitura avisa se ele já existe.</p>
+        <div class="fin-comparacao-acoes">
+            <button type="button" class="fin-btn" data-acao="fechar">Fechar</button>
+            ${faltam.length ? `<button type="button" class="fin-btn fin-btn-principal" data-acao="importar">${faltam.length === 1 ? 'Importar o que falta' : `Importar os ${faltam.length} que faltam`}</button>` : ''}
+        </div>`;
+    modal.querySelector('[data-acao="fechar"]').addEventListener('click', () => modal.close());
+    modal.querySelector('[data-acao="importar"]')?.addEventListener('click', async () => {
+        modal.close();
+        window.trocarAbaFinanceiro('entrada');
+        const r = await window.importarPastaFinanceira(faltam.map(f => f.arquivo.file), { silencioso: true });
+        if (r.falhas?.length) alert(`${r.falhas.length} arquivo(s) não entraram:\n${r.falhas.slice(0, 10).join('\n')}`);
+    });
 };
 
 // =====================================================================
@@ -3894,7 +4274,12 @@ const financeiroDuplicadosLote = new Set();
 let financeiroIndiceConferidos = null;
 function indiceConferidosFinanceiro(lista = obterLancamentosFinanceiros()) {
     const mapa = new Map();
-    lista.filter(reg => !financeiroPrecisaConferir(reg)).forEach(reg => {
+    // primeiro os aprovados, depois os pendentes do mais antigo para o mais novo: a copia e sempre a ultima
+    const ordem = [
+        ...lista.filter(reg => !financeiroPrecisaConferir(reg)),
+        ...lista.filter(financeiroPrecisaConferir).sort((a, b) => String(a.criadoEm || '').localeCompare(String(b.criadoEm || '')))
+    ];
+    ordem.forEach(reg => {
         obterAssinaturasLancamentoFinanceiro(reg).forEach(chave => { if (!mapa.has(chave)) mapa.set(chave, reg); });
     });
     return mapa;
@@ -4048,7 +4433,7 @@ function cartaoCaixaConferenciaFinanceiro(item) {
     const data = ehNota ? (item.dataEmissao ? `Emissão ${dataBR(item.dataEmissao)}` : 'Sem emissão') : (item.vencimento ? `Vence ${dataBR(item.vencimento)}` : 'Sem vencimento');
     const jaLancado = financeiroPrecisaConferir(item) ? lancamentoJaExisteCaixaFinanceiro(item) : null;
     const estado = jaLancado
-        ? `<span class="fin-caixa-tag vinculo">Já lançado: ${escapeHtmlFinanceiro(jaLancado.descricao || jaLancado.tipo || 'registro')}${Number(jaLancado.valor) ? ` · ${formatarMoeda(jaLancado.valor)}` : ''}</span>`
+        ? `<span class="fin-caixa-tag vinculo">Já existe: ${escapeHtmlFinanceiro(jaLancado.descricao || jaLancado.tipo || 'registro')}${Number(jaLancado.valor) ? ` · ${formatarMoeda(jaLancado.valor)}` : ''}</span>`
         : item.leituraErro === 'senha' ? '<span class="fin-caixa-tag falta">PDF com senha: clique em Ler de novo e digite a senha</span>'
         : item.leituraFalhou && precisaLeituraCaixaFinanceiro(item) ? `<span class="fin-caixa-tag falha"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> Leitura falhou: ${escapeHtmlFinanceiro(item.leituraFalhou.motivo || '')}</span>`
         : financeiroPrecisaConferir(item)
@@ -4078,14 +4463,6 @@ function cartaoCaixaConferenciaFinanceiro(item) {
         </div>`;
 }
 
-function caixaFinanceiroOculta() {
-    try { return localStorage.getItem('orquestra_fin_caixa_oculta') === '1'; } catch (_) { return false; }
-}
-window.alternarOcultarCaixaFinanceiro = function() {
-    try { localStorage.setItem('orquestra_fin_caixa_oculta', caixaFinanceiroOculta() ? '0' : '1'); } catch (_) {}
-    renderCaixaConferenciaFinanceiro();
-};
-
 function renderCaixaConferenciaFinanceiro() {
     const box = document.getElementById('financeiroCaixaConferencia');
     if (!box) return;
@@ -4093,26 +4470,22 @@ function renderCaixaConferenciaFinanceiro() {
     const conferir = lista.filter(financeiroPrecisaConferir);
     const vinculos = lista.filter(item => !financeiroPrecisaConferir(item) && financeiroTemVinculoSugerido(item));
     const notasEstoque = lista.filter(item => !financeiroPrecisaConferir(item) && !financeiroTemVinculoSugerido(item) && notaAguardandoEstoqueFinanceiro(item));
-    const prontos = conferir.filter(item => !camposFaltandoFinanceiro(item).length);
-    const todosItens = [...prontos, ...conferir.filter(item => camposFaltandoFinanceiro(item).length), ...vinculos, ...notasEstoque];
+    financeiroIndiceConferidos = indiceConferidosFinanceiro(lista);
+    const prontos = conferir.filter(item => !camposFaltandoFinanceiro(item).length && !lancamentoJaExisteCaixaFinanceiro(item));
+    const todosItens = [...prontos, ...conferir.filter(item => !prontos.includes(item)), ...vinculos, ...notasEstoque];
     const falhas = lista.filter(item => item.leituraFalhou && precisaLeituraCaixaFinanceiro(item));
     if (!falhas.length) financeiroCaixaSoFalhas = false;
     const itens = financeiroCaixaSoFalhas ? falhas : todosItens;
     if (!itens.length) {
-        box.innerHTML = `<div class="fin-caixa-vazia"><strong>Caixa de conferência em dia.</strong> <span>Documentos novos aparecem aqui já lidos, prontos para aprovar.</span></div>`;
+        box.innerHTML = `<div class="fin-caixa-vazia"><strong>Nada para conferir.</strong> <span>O que chegar por e-mail ou importação aparece aqui para você aprovar.</span></div>`;
         return;
     }
-    financeiroIndiceConferidos = indiceConferidosFinanceiro(lista);
     const repetidos = conferir.filter(item => lancamentoJaExisteCaixaFinanceiro(item)).length;
-    if (caixaFinanceiroOculta()) {
-        box.innerHTML = `<div class="fin-caixa-head fin-caixa-recolhida"><div><h3>Caixa de conferência</h3><small>${conferir.length} para conferir · oculta</small></div><button type="button" class="btn-secondary" onclick="window.alternarOcultarCaixaFinanceiro()" aria-expanded="false"><i class="fa-solid fa-eye" aria-hidden="true"></i> Mostrar</button></div>`;
-        return;
-    }
-    const limite = financeiroCaixaExpandida ? itens.length : 6;
+    const limite = financeiroCaixaExpandida ? itens.length : 12;
     box.innerHTML = `
         <div class="fin-caixa-head">
             <div>
-                <h3>Caixa de conferência</h3>
+                <h3>Para conferir</h3>
                 <small>${conferir.length} para conferir · ${prontos.length} pronto(s) · ${vinculos.length} vínculo(s) sugerido(s)${notasEstoque.length ? ` · ${notasEstoque.length} nota(s) para o estoque` : ''}</small>
             </div>
             <div class="fin-caixa-head-acoes">
@@ -4121,11 +4494,10 @@ function renderCaixaConferenciaFinanceiro() {
                 ${financeiroLeituraLote ? `<span class="fin-caixa-progresso" role="status">Lendo ${financeiroLeituraLote.feitos}/${financeiroLeituraLote.total}…</span>`
                     : `<button type="button" class="btn-secondary" onclick="window.lerTodosCaixaFinanceiro()" title="Lê com a IA os documentos incompletos que ainda não foram tentados. Os que já falharam ficam em Falharam."><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Ler novos</button>`}
                 ${prontos.length ? `<button type="button" class="btn-primary" onclick="window.aprovarProntosFinanceiro()">Aprovar ${prontos.length} pronto(s)</button>` : ''}
-                <button type="button" class="btn-secondary" onclick="window.alternarOcultarCaixaFinanceiro()" aria-expanded="true" title="Ocultar a caixa de conferência"><i class="fa-solid fa-eye-slash" aria-hidden="true"></i> Ocultar</button>
             </div>
         </div>
         <div class="fin-caixa-lista">${itens.slice(0, limite).map(cartaoCaixaConferenciaFinanceiro).join('')}</div>
-        ${itens.length > 6 ? `<button type="button" class="fin-caixa-mais" onclick="window.alternarCaixaConferenciaFinanceiro()">${financeiroCaixaExpandida ? 'Mostrar menos' : `Ver todos (${itens.length})`}</button>` : ''}`;
+        ${itens.length > 12 ? `<button type="button" class="fin-caixa-mais" onclick="window.alternarCaixaConferenciaFinanceiro()">${financeiroCaixaExpandida ? 'Mostrar menos' : `Ver todos (${itens.length})`}</button>` : ''}`;
 }
 
 window.alternarCaixaConferenciaFinanceiro = function() {
@@ -4153,7 +4525,8 @@ window.aprovarConferenciaFinanceiro = async function(id, renderizar = true) {
 };
 
 window.aprovarProntosFinanceiro = async function() {
-    const prontos = obterLancamentosFinanceiros().filter(item => financeiroPrecisaConferir(item) && !camposFaltandoFinanceiro(item).length);
+    financeiroIndiceConferidos = null;
+    const prontos = obterLancamentosFinanceiros().filter(item => financeiroPrecisaConferir(item) && !camposFaltandoFinanceiro(item).length && !lancamentoJaExisteCaixaFinanceiro(item));
     if (!prontos.length) return;
     if (!confirm(`Aprovar ${prontos.length} documento(s) com fornecedor, valor e data já identificados?`)) return;
     for (const item of prontos) await window.aprovarConferenciaFinanceiro(item.id, false);
@@ -4282,33 +4655,33 @@ async function marcarEmailRoxoFinanceiro(mensagem) {
 
 async function importarMensagensOutlookFinanceiro(mensagens, opcoes = {}) {
     const vistos = new Set(lerOutlookImportadosFinanceiro());
-    const arquivos = [];
-    const paraMarcar = [];
-    for (const mensagem of mensagens) {
-        if (!opcoes.forcar && window.categoriaEmailSistema(mensagem)) continue;
-        let baixouAlgum = false;
-        for (const anexo of (mensagem.anexos || [])) {
-            if (!FIN_EMAIL_ANEXO_VALIDO(anexo)) continue;
-            const chave = `${mensagem.id}|${anexo.id}`;
-            if (vistos.has(chave) && !opcoes.forcar) { baixouAlgum = true; continue; }
-            try {
-                const r = await fetch(`/api/outlook-attachment?messageId=${encodeURIComponent(mensagem.id)}&attachmentId=${encodeURIComponent(anexo.id)}`, { cache: 'no-store' });
-                const conteudo = await r.json();
-                if (!r.ok || !conteudo.conteudoBase64) continue;
-                const arquivoEmail = arquivoDeBase64Financeiro(conteudo.conteudoBase64, conteudo.nome || anexo.nome, conteudo.tipo || anexo.tipo);
-                arquivoEmail.__emailOrigem = { messageId: mensagem.id, assunto: String(mensagem.assunto || '').slice(0, 200), remetente: String(mensagem.remetenteNome || mensagem.remetente || '').slice(0, 120) };
-                arquivoEmail.__emailChave = chave;
-                arquivos.push(arquivoEmail);
-                baixouAlgum = true;
-            } catch (error) {
-                console.warn('Anexo do e-mail não baixado:', anexo.nome, error);
-            }
+    const alvos = mensagens.filter(m => opcoes.forcar || !window.categoriaEmailSistema(m));
+    const paraBaixar = alvos.flatMap(mensagem => (mensagem.anexos || [])
+        .filter(FIN_EMAIL_ANEXO_VALIDO)
+        .map(anexo => ({ mensagem, anexo, chave: `${mensagem.id}|${anexo.id}` }))
+        .filter(({ chave }) => opcoes.forcar || !vistos.has(chave)));
+    let baixados = 0;
+    const downloads = await executarEmParalelo(paraBaixar, 4, async ({ mensagem, anexo, chave }) => {
+        try {
+            const r = await fetch(`/api/outlook-attachment?messageId=${encodeURIComponent(mensagem.id)}&attachmentId=${encodeURIComponent(anexo.id)}`, { cache: 'no-store' });
+            const conteudo = await r.json();
+            if (!r.ok || !conteudo.conteudoBase64) throw new Error(conteudo.error || `erro ${r.status}`);
+            const arquivoEmail = arquivoDeBase64Financeiro(conteudo.conteudoBase64, conteudo.nome || anexo.nome, conteudo.tipo || anexo.tipo);
+            arquivoEmail.__emailOrigem = { messageId: mensagem.id, assunto: String(mensagem.assunto || '').slice(0, 200), remetente: String(mensagem.remetenteNome || mensagem.remetente || '').slice(0, 120) };
+            arquivoEmail.__emailChave = chave;
+            return arquivoEmail;
+        } finally {
+            baixados++;
+            opcoes.aoBaixar?.(baixados, paraBaixar.length);
         }
-        if (baixouAlgum) paraMarcar.push(mensagem);
-    }
+    });
+    const falhasDownload = downloads.map((d, i) => (d.ok ? null : paraBaixar[i].anexo.nome || 'anexo')).filter(Boolean);
+    if (falhasDownload.length) console.warn('Anexos do e-mail não baixados:', falhasDownload.length);
+    const arquivos = downloads.filter(d => d.ok).map(d => d.valor);
     const resultado = arquivos.length
-        ? await window.importarPastaFinanceira(arquivos, { silencioso: true, origem: 'outlook', rotuloOrigem: 'E-MAIL' })
+        ? await window.importarPastaFinanceira(arquivos, { silencioso: true, origem: 'outlook', rotuloOrigem: 'E-MAIL', rotuloStatus: 'Guardando documentos do e-mail' })
         : { importados: 0, duplicados: 0 };
+    resultado.falhasDownload = falhasDownload;
     // Somente marca como processado o que foi salvo ou reconhecido como duplicado.
     // Falhas de download/leitura ficam elegíveis para nova tentativa.
     const chavesConcluidas = resultado.emailsConcluidos || [];
@@ -4316,9 +4689,10 @@ async function importarMensagensOutlookFinanceiro(mensagens, opcoes = {}) {
         const atuais = lerOutlookImportadosFinanceiro().filter(c => !chavesConcluidas.includes(c));
         localStorage.setItem(FINANCEIRO_OUTLOOK_IMPORTADOS_KEY, JSON.stringify([...chavesConcluidas, ...atuais].slice(0, 600)));
     }
-    for (const mensagem of paraMarcar) {
-        const chavesDaMensagem = chavesConcluidas.filter(chave => chave.startsWith(`${mensagem.id}|`));
-        if (chavesDaMensagem.length && !window.categoriaEmailSistema(mensagem)) await marcarEmailRoxoFinanceiro(mensagem);
+    const concluidas = new Set([...vistos, ...chavesConcluidas]);
+    for (const mensagem of alvos) {
+        const chaves = (mensagem.anexos || []).filter(FIN_EMAIL_ANEXO_VALIDO).map(a => `${mensagem.id}|${a.id}`);
+        if (emailTotalmenteLancado(chaves, concluidas) && !window.categoriaEmailSistema(mensagem)) await marcarEmailRoxoFinanceiro(mensagem);
     }
     return resultado;
 }
@@ -4327,26 +4701,48 @@ async function importarMensagensOutlookFinanceiro(mensagens, opcoes = {}) {
 // para a caixa de conferencia (arquivos repetidos sao ignorados pela assinatura do arquivo).
 window.importarAnexosOutlookFinanceiro = async function(opcoes = {}) {
     const silencioso = Boolean(opcoes.silencioso);
-    let dados;
-    try {
-        const resposta = await fetch('/api/outlook-messages?limite=30', { cache: 'no-store' });
-        dados = await resposta.json().catch(() => ({}));
-        if (resposta.status === 401) {
-            if (!silencioso) alert('O e-mail ainda não está conectado. Conecte o Outlook em Configurações > Integração de e-mail.');
-            return { importados: 0, desconectado: true };
+    if (financeiroEmail.estado === 'buscando') return { importados: 0 };
+    const terminar = (estado, extra = {}) => {
+        Object.assign(financeiroEmail, { estado, em: Date.now(), novos: 0, falhas: 0, texto: '' }, extra);
+        renderStatusEntradaFinanceiro();
+    };
+    const buscar = async () => {
+        Object.assign(financeiroEmail, { estado: 'buscando', texto: '' });
+        renderStatusEntradaFinanceiro();
+        try {
+            const resposta = await fetch('/api/outlook-messages?limite=40', { cache: 'no-store' });
+            const dados = await resposta.json().catch(() => ({}));
+            if (resposta.status === 401) {
+                terminar('desconectado');
+                if (!silencioso) alert('O e-mail ainda não está conectado. Conecte o Outlook em Configurações > Integração de e-mail.');
+                return { importados: 0, desconectado: true };
+            }
+            if (!resposta.ok) throw new Error(dados.error || 'Falha ao listar e-mails.');
+            const resultado = await importarMensagensOutlookFinanceiro(Array.isArray(dados.messages) ? dados.messages : [], {
+                forcar: opcoes.forcar,
+                aoBaixar: (feitos, total) => {
+                    financeiroEmail.texto = `Baixando do e-mail: ${feitos} de ${total}…`;
+                    renderStatusEntradaFinanceiro();
+                }
+            });
+            const falhas = resultado.falhasDownload.length + (resultado.falhas?.length || 0);
+            terminar('ok', { novos: resultado.importados, falhas });
+            if (silencioso) avisarDocumentosEmailFinanceiro(resultado.importados);
+            else if (resultado.importados) window.trocarAbaFinanceiro('entrada');
+            return resultado;
+        } catch (error) {
+            terminar('erro');
+            if (!silencioso) alert(`Não foi possível ler o e-mail agora: ${error.message}`);
+            return { importados: 0, erro: true };
         }
-        if (!resposta.ok) throw new Error(dados.error || 'Falha ao listar e-mails.');
-    } catch (error) {
-        if (!silencioso) alert(`Não foi possível ler o e-mail agora: ${error.message}`);
-        return { importados: 0, erro: true };
-    }
-    const resultado = await importarMensagensOutlookFinanceiro(Array.isArray(dados.messages) ? dados.messages : []);
-    if (!silencioso) {
-        alert(resultado.importados
-            ? `${resultado.importados} documento(s) do e-mail importado(s). Eles aparecem na caixa de conferência conforme forem lidos.`
-            : 'Nenhum anexo novo de boleto, nota ou comprovante no e-mail.');
-    }
-    return resultado;
+    };
+    // com o sistema aberto em duas abas, so uma busca por vez
+    if (!navigator.locks?.request) return buscar();
+    return navigator.locks.request('orquestra-financeiro-email', { ifAvailable: true }, trava => {
+        if (trava) return buscar();
+        if (!silencioso) alert('Outra aba do sistema já está buscando no e-mail.');
+        return { importados: 0 };
+    });
 };
 
 // Lança no Financeiro os anexos de um e-mail específico (botão na lista de e-mails).
@@ -4375,23 +4771,6 @@ window.importarMensagemOutlookFinanceiro = async function(mensagem) {
             : 'Nenhum boleto, nota ou comprovante encontrado neste e-mail.'));
     return resultado;
 };
-
-function avisarDocumentosEmailFinanceiro(qtd) {
-    if (!qtd) return;
-    const view = document.getElementById('view-financeiro');
-    if (!view) return;
-    let aviso = document.getElementById('financeiroAvisoEmail');
-    if (!aviso) {
-        aviso = document.createElement('div');
-        aviso.id = 'financeiroAvisoEmail';
-        aviso.className = 'fin-aviso-email';
-        aviso.setAttribute('role', 'status');
-        view.prepend(aviso);
-    }
-    aviso.innerHTML = `<i class="fa-solid fa-envelope-circle-check" aria-hidden="true"></i>
-        <span><strong>${qtd} documento(s) novo(s) chegaram por e-mail</strong> e foram para a caixa de conferência.</span>
-        <button type="button" class="fin-aviso-email-fechar" aria-label="Fechar aviso" onclick="this.parentElement.remove()">&times;</button>`;
-}
 
 // Revisa os lançamentos marcados como COMPROVANTE: relê o PDF e aponta os que são boletos em aberto
 // (ex.: boleto com "Comprovante de Entrega"). Com confirmação, volta para BOLETO a pagar e desfaz baixas
@@ -4735,6 +5114,9 @@ window.analisarFinanceiroDocumento = async function(id, silencioso = false, semE
         if (!silencioso) alert('Este documento não possui arquivo local carregado para leitura. Abra ou anexe o PDF novamente para analisar.');
         return false;
     }
+    const antes = JSON.stringify([item.tipo, item.descricao, item.valor, item.vencimento, item.pago, item.conferenciaStatus]);
+    const pedirSenhaAntes = financeiroPedirSenhaPdf;
+    if (!silencioso) financeiroPedirSenhaPdf = true;
     try {
         const { dados, usouIA } = await comTimeoutFinanceiro(extrairDadosFinanceirosDoAnexo(anexo), silencioso ? 75000 : 90000);
         // aproveita leitura parcial (ex.: valor e vencimento certos mas fornecedor ilegivel)
@@ -4772,24 +5154,28 @@ window.analisarFinanceiroDocumento = async function(id, silencioso = false, semE
         if (!atualizado.processoVinculoId) {
             atualizado.processoVinculoSugestao = obterSugestoesVinculoFinanceiro(atualizado, lista.filter(registro => registro.id !== id));
         }
+        // a leitura demora: confere de novo como o lancamento esta agora
+        const listaAtual = obterLancamentosFinanceiros();
+        const indiceAtual = listaAtual.findIndex(reg => reg.id === id);
+        if (indiceAtual < 0) return false;
+        const registroAtual = listaAtual[indiceAtual];
+        const agoraEsta = JSON.stringify([registroAtual.tipo, registroAtual.descricao, registroAtual.valor, registroAtual.vencimento, registroAtual.pago, registroAtual.conferenciaStatus]);
+        if (agoraEsta !== antes) return true; // alguem editou enquanto lia: vale o que a pessoa digitou
         const duplicado = buscarLancamentoDuplicadoFinanceiro(atualizado, id);
         if (duplicado) {
             if (silencioso && semExcluirDuplicado) { financeiroDuplicadosLote.add(id); return false; }
-            if (silencioso) {
-                const restantes = obterLancamentosFinanceiros().filter(reg => reg.id !== id);
-                salvarLancamentosFinanceiros(restantes);
-                await excluirFinanceiroNuvem(id).catch(() => false);
-                return false;
-            }
+            // nunca apaga sozinho: guarda a leitura e a caixa mostra "Já existe" para a pessoa decidir
+            if (!silencioso) {
             const msg = mensagemLancamentoDuplicadoFinanceiro(atualizado, duplicado).replace('A importação foi cancelada para evitar boleto/nota repetido.', 'Este documento da caixa é uma CÓPIA de um lançamento que já está na lista (o original continua lá).\n\nOK = tirar a cópia da caixa · Cancelar = manter.');
-            if (confirm(msg)) await removerDuplicadosCaixaFinanceiro([id]);
-            return false;
+            if (confirm(msg)) { await removerDuplicadosCaixaFinanceiro([id]); return false; }
+            }
         }
-        Object.assign(item, atualizado);
-        item.atualizadoEm = new Date().toISOString();
-        if (item.tipo === 'COMPROVANTE') setTimeout(() => vincularComprovanteAutomaticoFinanceiro(item.id).catch(() => 0), 0);
-        salvarLancamentosFinanceiros(lista);
-        await salvarFinanceiroNuvem(item);
+        const mudancas = Object.fromEntries(Object.entries(atualizado).filter(([campo, valor]) => valor !== item[campo]));
+        Object.assign(item, registroAtual, mudancas, { atualizadoEm: new Date().toISOString() });
+        listaAtual[indiceAtual] = item;
+        if (item.tipo === 'COMPROVANTE' && !duplicado) setTimeout(() => vincularComprovanteAutomaticoFinanceiro(item.id).catch(() => 0), 0);
+        salvarLancamentosFinanceiros(listaAtual);
+        await salvarFinanceiroNuvem(item, silencioso);
         if (!silencioso) renderFinanceiro();
         if (!silencioso) alert(`Documento lido${usouIA ? ' com apoio da IA' : ''}: ${item.descricao || ''} · ${formatarMoeda(item.valor)}${item.vencimento ? ` · vence ${dataBR(item.vencimento)}` : ''}.\n${item.conferenciaStatus === 'pendente' ? 'Ele continua na caixa de conferência: confira e clique em Aprovar.' : 'Confira na lista.'}`);
         return true;
@@ -4803,20 +5189,47 @@ window.analisarFinanceiroDocumento = async function(id, silencioso = false, semE
         }
         if (!silencioso) alert(error.message || 'Não foi possível analisar este documento.');
         return false;
+    } finally {
+        if (!silencioso) financeiroPedirSenhaPdf = pedirSenhaAntes;
     }
 };
 
+// Fila unica de leitura: 3 documentos por vez, com andamento na tela e motivo quando falha.
+let financeiroFilaLeitura = null;
 async function analisarFinanceiroImportados(ids = []) {
     if (!ids.length) return;
-    const resumo = document.getElementById('financeiroResumoLista');
-    let lidos = 0;
-    let falhas = 0;
-    for (const id of ids) {
-        if (resumo) resumo.textContent = `${ids.length} importado(s) | lendo ${lidos + falhas + 1}/${ids.length}...`;
-        const ok = await window.analisarFinanceiroDocumento(id, true);
-        if (ok) lidos++;
-        else falhas++;
-        await new Promise(resolve => setTimeout(resolve, 120));
+    if (financeiroFilaLeitura) {
+        financeiroFilaLeitura.ids.push(...ids);
+        financeiroFilaLeitura.total += ids.length;
+        renderStatusEntradaFinanceiro();
+        return;
+    }
+    const fila = { ids: [...ids], total: ids.length, feitos: 0 };
+    financeiroFilaLeitura = fila;
+    const pedirSenhaAntes = financeiroPedirSenhaPdf;
+    financeiroPedirSenhaPdf = false; // leitura automatica nao interrompe a pessoa; o cartao avisa que falta a senha
+    renderStatusEntradaFinanceiro();
+    const lerProximos = async () => {
+        while (fila.ids.length) {
+            const id = fila.ids.shift();
+            const ok = await window.analisarFinanceiroDocumento(id, true).catch(() => false);
+            const lista = obterLancamentosFinanceiros();
+            const atual = lista.find(reg => reg.id === id);
+            const falhou = Boolean(atual && !ok && precisaLeituraCaixaFinanceiro(atual));
+            if (falhou) {
+                atual.leituraFalhou = { em: new Date().toISOString(), motivo: motivoFalhaLeituraFinanceiro(atual) };
+                salvarLancamentosFinanceiros(lista);
+            }
+            registrarEntradaFinanceiro({ id, estado: falhou ? 'falha' : 'lido', motivo: falhou ? atual.leituraFalhou.motivo : '' });
+            fila.feitos++;
+            agendarRenderFinanceiro();
+        }
+    };
+    try {
+        await Promise.all([lerProximos(), lerProximos(), lerProximos()]);
+    } finally {
+        financeiroPedirSenhaPdf = pedirSenhaAntes;
+        financeiroFilaLeitura = null;
     }
     try {
         await sugerirVinculosFinanceiroSilencioso();
@@ -4824,7 +5237,6 @@ async function analisarFinanceiroImportados(ids = []) {
         for (const item of comprovantes) await vincularComprovanteAutomaticoFinanceiro(item.id);
     } catch (error) { console.warn('Sugestao automatica de vinculos falhou:', error); }
     renderFinanceiro();
-    if (resumo) resumo.textContent = `${ids.length} importado(s) | ${lidos} lido(s), ${falhas} pendente(s)`;
 }
 
 async function restaurarImportadosSemAprovacaoFinanceiro() {
@@ -4868,9 +5280,6 @@ window.editarFinanceiro = function(id) {
     const item = obterLancamentosFinanceiros().find(reg => reg.id === id);
     if (!item) return;
 
-    financeiroAbaAtiva = item.aba;
-    document.querySelectorAll('.btn-tab-financeiro').forEach(btn => btn.classList.toggle('active', btn.dataset.finTab === item.aba));
-    document.getElementById('financeiroTituloLista').textContent = FINANCEIRO_ABAS[item.aba].titulo;
     document.getElementById('financeiroId').value = item.id;
     document.getElementById('financeiroTipo').value = item.tipo;
     document.getElementById('financeiroDescricao').value = item.descricao;
@@ -4889,13 +5298,11 @@ window.editarFinanceiro = function(id) {
     preencherNomeArquivo('documento', item.documento ? { name: item.documento.nome } : null);
     preencherNomeArquivo('comprovante', item.comprovante ? { name: item.comprovante.nome } : null);
     atualizarStatusToggle();
-    const corpoForm = document.getElementById('financeiroFormBody');
-    if (corpoForm?.classList.contains('is-collapsed')) window.toggleFinanceiroBloco('financeiroFormBody');
     const tituloForm = document.getElementById('financeiroTituloForm');
     if (tituloForm) tituloForm.innerHTML = `<i class="fa-solid fa-pen-to-square"></i> Editando: ${escapeHtmlFinanceiro(item.descricao || item.tipo || 'registro')}`;
-    const cartaoForm = document.querySelector('#view-financeiro .financeiro-form-card');
-    cartaoForm?.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-    setTimeout(() => document.getElementById('financeiroDescricao')?.focus({ preventScroll: true }), 350);
+    mostrarPreviaFormularioFinanceiro(principal || item.comprovante || null);
+    abrirJanelaFormularioFinanceiro();
+    document.getElementById('financeiroDescricao')?.focus();
 };
 
 window.alternarPagoFinanceiro = async function(id) {
@@ -5019,7 +5426,7 @@ window.imprimirRelatorioFinanceiro = function() {
             table{width:100%;border-collapse:collapse;margin-top:18px} th,td{border-bottom:1px solid #ddd;padding:9px;text-align:left}
             th{background:#f3f4f6} .total{font-size:20px;font-weight:bold;color:#dc2626;margin-top:16px}
         </style></head><body>
-            <h1>Relatório Financeiro - ${FINANCEIRO_ABAS[financeiroAbaAtiva].titulo}</h1>
+            <h1>Relatório Financeiro - ${tituloAbaFinanceiro()}</h1>
             <p>Período: ${dataBR(document.getElementById('financeiroRelatorioInicio').value)} até ${dataBR(document.getElementById('financeiroRelatorioFim').value)}</p>
             <div class="total">Valor total: ${formatarMoeda(total)}</div>
             <table><thead><tr><th>Tipo</th><th>Descrição</th><th>Vencimento</th><th>Status</th><th>Valor</th></tr></thead><tbody>
@@ -5097,8 +5504,9 @@ async function salvarFinanceiroSubmit(event) {
         ? normalizarTexto(document.getElementById('financeiroSubpasta')?.value || classificacaoAutomatica.subpasta)
         : classificacaoAutomatica.subpasta;
     const registro = {
+        ...(existente || {}), // mantem origem do e-mail, impressao, conferencia etc.
         id,
-        aba: financeiroAbaAtiva === 'todos' ? 'caixa-financeira' : financeiroAbaAtiva,
+        aba: existente?.aba || (FINANCEIRO_ABAS[financeiroAbaAtiva] ? financeiroAbaAtiva : 'caixa-financeira'),
         pastaFinanceira,
         subpastaFinanceira,
         tipo,
@@ -5109,6 +5517,9 @@ async function salvarFinanceiroSubmit(event) {
         observacao,
         situacaoDocumento,
         conferenciaStatus: conferenciaPendente ? 'pendente' : 'conferido',
+        ...(conferenciaPendente ? {} : { conferidoEm: existente?.conferidoEm || new Date().toISOString(), conferidoPor: existente?.conferidoPor || window.App?.userName || '' }),
+        leituraErro: '',
+        leituraFalhou: null,
         geraCobranca: !ehNotaFiscalManual,
         pago,
         pagoEm: pago ? (existente?.pagoEm || new Date().toISOString()) : null,
@@ -5141,11 +5552,13 @@ async function salvarFinanceiroSubmit(event) {
         return;
     }
 
-    const index = lista.findIndex(item => item.id === id);
-    if (index >= 0) lista[index] = registro;
-    else lista.push(registro);
+    const listaAtual = obterLancamentosFinanceiros();
+    const index = listaAtual.findIndex(item => item.id === id);
+    if (index >= 0) listaAtual[index] = registro;
+    else listaAtual.push(registro);
 
-    salvarLancamentosFinanceiros(lista);
+    salvarLancamentosFinanceiros(listaAtual);
+    window.fecharFormularioFinanceiro();
     await salvarFinanceiroNuvem(registro);
     window.limparFinanceiroForm();
     renderFinanceiro();
@@ -5602,12 +6015,12 @@ function prepararDocumentoRelatorioFinanceiro() {
     const contentHtml = `
         <div class="doc-header">
             <div><img src="logo.png" alt="Serraria" class="doc-logo" onerror="this.style.display='none'"></div>
-            <div class="doc-title"><h1>Relatório financeiro</h1><p>${FINANCEIRO_ABAS[financeiroAbaAtiva].titulo}</p></div>
+            <div class="doc-title"><h1>Relatório financeiro</h1><p>${tituloAbaFinanceiro()}</p></div>
         </div>
         <div class="doc-note"><strong>Período:</strong> ${dataBR(document.getElementById('financeiroRelatorioInicio').value)} até ${dataBR(document.getElementById('financeiroRelatorioFim').value)}<br><strong>Valor total:</strong> <span class="doc-money">${formatarMoeda(total)}</span></div>
         <table class="doc-table"><thead><tr><th>Tipo</th><th>Descrição</th><th>Vencimento</th><th>Status</th><th>Valor</th></tr></thead><tbody>${lista.map(item => `<tr><td>${item.tipo}</td><td>${item.descricao}</td><td>${dataBR(item.vencimento)}</td><td>${obterStatusItem(item).label}</td><td class="doc-money">${formatarMoeda(item.valor)}</td></tr>`).join('')}</tbody></table>
     `;
-    window.financeiroDocAtual = { title: `Relatório financeiro ${FINANCEIRO_ABAS[financeiroAbaAtiva].titulo}`, filename: `financeiro-${financeiroAbaAtiva}`, contentHtml };
+    window.financeiroDocAtual = { title: `Relatório financeiro ${tituloAbaFinanceiro()}`, filename: `financeiro-${financeiroAbaAtiva}`, contentHtml };
     return true;
 }
 
@@ -5645,12 +6058,28 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
     document.addEventListener('click', event => {
-        document.querySelectorAll('.financeiro-mais-acoes[open]').forEach(menu => {
-            if (!menu.contains(event.target) || event.target.closest('.financeiro-mais-acoes-menu button')) menu.open = false;
+        document.querySelectorAll('.financeiro-mais-acoes[open], .financeiro-row-menu[open]').forEach(menu => {
+            if (!menu.contains(event.target) || event.target.closest('.financeiro-mais-acoes-menu button, .financeiro-row-menu-items button')) menu.open = false;
         });
     });
-    document.getElementById('financeiroArquivosInput')?.addEventListener('change', event => window.importarPastaFinanceira(event.target.files));
-    document.getElementById('financeiroPastaInput')?.addEventListener('change', event => window.importarPastaFinanceira(event.target.files));
+    // copia os arquivos antes de limpar o campo, para poder escolher os mesmos de novo
+    const aoEscolher = (id, acao) => document.getElementById(id)?.addEventListener('change', event => {
+        const arquivos = Array.from(event.target.files || []);
+        event.target.value = '';
+        if (arquivos.length) acao(arquivos);
+    });
+    aoEscolher('financeiroArquivosInput', arquivos => window.importarPastaFinanceira(arquivos));
+    aoEscolher('financeiroPastaInput', arquivos => window.importarPastaFinanceira(arquivos));
+    aoEscolher('financeiroCompararInput', arquivos => window.compararPastaFinanceiro(arquivos));
+    document.getElementById('view-financeiro')?.addEventListener('dragover', event => {
+        if (event.dataTransfer?.types?.includes('Files')) event.preventDefault();
+    });
+    document.getElementById('view-financeiro')?.addEventListener('drop', event => {
+        const arquivos = Array.from(event.dataTransfer?.files || []);
+        if (!arquivos.length) return;
+        event.preventDefault();
+        window.importarPastaFinanceira(arquivos);
+    });
     document.getElementById('financeiroSigewinInput')?.addEventListener('change', event => {
         const arquivos = Array.from(event.target.files || []).filter(file => /\.xml$/i.test(file.name));
         if (arquivos.length) window.importarPastaFinanceira(arquivos);
@@ -5669,24 +6098,13 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 });
 
-// Ao abrir o Financeiro: carrega do banco e, se o Outlook estiver conectado, busca anexos novos
-// do e-mail em segundo plano (no maximo a cada 10 minutos).
+// Ao abrir o Financeiro: carrega do banco e verifica o e-mail se passou do intervalo.
 async function carregarFinanceiroComAutomacao() {
     await carregarFinanceiroNuvem();
     const restaurados = await restaurarImportadosSemAprovacaoFinanceiro();
     if (restaurados) renderFinanceiro();
-    const agora = Date.now();
-    if (agora - Number(window.__financeiroEmailVerificadoEm || 0) < 10 * 60 * 1000) return;
-    window.__financeiroEmailVerificadoEm = agora;
-    try {
-        const status = await fetch('/api/outlook-status', { cache: 'no-store' }).then(r => r.ok ? r.json() : null);
-        if (status?.connected) {
-            const r = await window.importarAnexosOutlookFinanceiro({ silencioso: true });
-            avisarDocumentosEmailFinanceiro(Number(r?.importados || 0));
-        }
-    } catch (_) {
-        // sem e-mail conectado: segue normalmente
-    }
+    iniciarBuscaAutomaticaEmailFinanceiro();
+    buscarEmailAutomaticoFinanceiro().catch(() => {});
 }
 
 window.SectionLoader?.register('view-financeiro', carregarFinanceiroComAutomacao);
