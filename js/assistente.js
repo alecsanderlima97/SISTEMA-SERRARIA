@@ -154,9 +154,9 @@ const GUIAS_TELA = {
     'view-mapa': {
         titulo: 'Mapa',
         passos: [
-            'Cadastre cada mato com dono, contato, endereco ou coordenadas.',
+            'Clique em Novo mato e marque o local clicando no mapa, pelo endereço ou colando o link do Google Maps.',
             'Informe a unidade de medida negociada, como hectare, alqueire, m2, km ou pe.',
-            'Use os atalhos do Google Maps e Earth para abrir o local e anexe contratos quando existir.'
+            'Clique em um mato na lista ou no mapa para ver os dados, traçar a rota, editar ou abrir o contrato.'
         ]
     },
     'view-produtos': {

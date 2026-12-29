@@ -1,6 +1,7 @@
 import { db, collection, getDocs, addDoc, doc, updateDoc, deleteDoc } from './firebase-init.js';
 import { parcelasContrato, situacaoPrazoCorte } from './mato-geo-core.mjs?v=1';
 import { custoRealMato, parcelasPagasMato } from './mato-custo-core.mjs?v=3';
+import { mesclarMatos } from './mapa-core.mjs?v=1';
 
 const MAPA_KEY = 'orquestra_mapa_matos';
 const MAPA_COLLECTION = 'mapa_matos';
@@ -13,7 +14,9 @@ let mapaLancFin = []; // lancamentos do Financeiro gerados pelas parcelas dos ma
 let mapaEmpreiteiros = [];
 let mapaContratoTemp = null;
 let minhaLocalizacao = null;
-let localizacaoSolicitada = false;
+let matoSelecionado = null;
+let situacaoCarga = 'carregando'; // carregando | ok | sem-nuvem
+let formAlterado = false;
 const custoAberto = new Set();
 
 function uid() {
@@ -98,7 +101,7 @@ function areaEmHectares(item = {}) {
 
 function resumoConversaoArea(item = {}) {
     const hectares = areaEmHectares(item);
-    if (!Number.isFinite(hectares)) return 'Esta unidade nao possui conversao automatica de area.';
+    if (!Number.isFinite(hectares)) return 'Esta unidade não tem conversão de área.';
     return `${formatarNumero(hectares)} ha | ${formatarNumero(hectares / 2.42)} alq. paulista | ${formatarNumero(hectares / 4.84)} alq. mineiro`;
 }
 
@@ -120,29 +123,25 @@ function atualizarConversaoArea() {
     const painel = document.getElementById('mapaConversaoArea');
     if (!painel) return;
     const item = getFormData();
-    painel.innerHTML = item.areaValor
-        ? `<i class="fa-solid fa-ruler-combined"></i><span>${escapeHtml(resumoConversaoArea(item))}</span>`
-        : '<span>Informe a medida para visualizar as conversoes de area.</span>';
+    painel.textContent = item.areaValor ? resumoConversaoArea(item) : '';
 }
 
-function atualizarStatusMinhaLocalizacao(estado = 'idle', texto = '') {
-    const painel = document.getElementById('mapaMinhaLocalizacao');
-    const label = document.getElementById('mapaMinhaLocalizacaoTexto');
-    if (painel) painel.dataset.state = estado;
-    if (label && texto) label.textContent = texto;
+function avisarLocalizacao(texto = '', ok = false) {
+    const aviso = document.getElementById('mapaMinhaLocalizacaoTexto');
+    if (!aviso) return;
+    aviso.hidden = !texto;
+    aviso.textContent = texto;
+    aviso.classList.toggle('ok', ok);
 }
 
 function obterMinhaLocalizacao(opcoes = {}) {
     const silencioso = Boolean(opcoes.silencioso);
-    if (minhaLocalizacao) return Promise.resolve(minhaLocalizacao);
+    const avisar = (texto, ok) => { if (!silencioso) avisarLocalizacao(texto, ok); };
     if (!navigator.geolocation) {
-        atualizarStatusMinhaLocalizacao('error', 'Localizacao nao disponivel neste aparelho.');
-        if (!silencioso) alert('Este navegador nao oferece acesso a localizacao.');
+        avisar('Este navegador não informa a localização.');
         return Promise.resolve(null);
     }
-
-    localizacaoSolicitada = true;
-    atualizarStatusMinhaLocalizacao('loading', 'Obtendo sua localizacao com seguranca...');
+    avisar('Procurando sua localização...', true);
     return new Promise(resolve => {
         navigator.geolocation.getCurrentPosition(position => {
             minhaLocalizacao = {
@@ -150,23 +149,16 @@ function obterMinhaLocalizacao(opcoes = {}) {
                 longitude: position.coords.longitude,
                 precisaoMetros: Math.round(position.coords.accuracy || 0)
             };
-            const precisao = minhaLocalizacao.precisaoMetros ? `Precisao aproximada: ${minhaLocalizacao.precisaoMetros} m.` : 'Localizacao pronta.';
-            atualizarStatusMinhaLocalizacao('ready', precisao);
-            atualizarPreviewMapa();
+            avisar('');
             renderMapaMatos();
+            if (!silencioso) document.dispatchEvent(new CustomEvent('mapa:focar', { detail: minhaLocalizacao }));
             resolve(minhaLocalizacao);
         }, error => {
-            const negado = error?.code === 1;
-            atualizarStatusMinhaLocalizacao('error', negado
-                ? 'Permissao negada. Voce ainda pode usar endereco ou coordenadas.'
-                : 'Nao foi possivel obter sua localizacao agora.');
-            if (!silencioso && !negado) alert('Nao foi possivel obter sua localizacao. Verifique o GPS e tente novamente.');
+            avisar(error?.code === 1
+                ? 'A localização está bloqueada neste navegador. Para liberar, clique no ícone de localização ou de cadeado no topo da janela e escolha Permitir. O mapa e as rotas funcionam mesmo sem ela.'
+                : 'Não foi possível obter sua localização agora. Tente de novo em instantes.');
             resolve(null);
-        }, {
-            enableHighAccuracy: true,
-            timeout: 12000,
-            maximumAge: 300000
-        });
+        }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 300000 });
     });
 }
 
@@ -273,6 +265,8 @@ function preencherContratoForm(item = {}) {
     set('mapaValorEmpreiteiroM3', moeda(item.valorEmpreiteiroM3));
     const pol = document.getElementById('mapaPoligono');
     if (pol) { pol.value = JSON.stringify(item.poligono || []); pol.dataset.arquivo = item.poligonoArquivo || ''; }
+    const contorno = document.getElementById('mapaKmlStatus');
+    if (contorno) contorno.textContent = 'Nenhum contorno importado';
     window.atualizarContratoMato?.();
 }
 
@@ -339,7 +333,6 @@ function preencherForm(item = {}) {
     mapaContratoTemp = null;
     preencherContratoForm(item);
     atualizarConversaoArea();
-    atualizarPreviewMapa();
 }
 
 function queryMapa(item = getFormData()) {
@@ -358,16 +351,12 @@ function earthUrl(item) {
     return q ? `https://earth.google.com/web/search/${q}` : '';
 }
 
-function embedUrl(item) {
-    const q = encodeURIComponent(queryMapa(item));
-    return q ? `https://www.google.com/maps?q=${q}&output=embed` : '';
-}
-
 function rotaUrl(item, origem = minhaLocalizacao) {
     const destino = queryMapa(item);
-    if (!destino || !coordenadasValidas(origem)) return '';
-    const pontoPartida = `${origem.latitude},${origem.longitude}`;
-    return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(pontoPartida)}&destination=${encodeURIComponent(destino)}&travelmode=driving`;
+    if (!destino) return '';
+    // sem localização liberada, o próprio Google Maps pergunta o ponto de partida
+    const partida = coordenadasValidas(origem) ? `&origin=${encodeURIComponent(`${origem.latitude},${origem.longitude}`)}` : '';
+    return `https://www.google.com/maps/dir/?api=1${partida}&destination=${encodeURIComponent(destino)}&travelmode=driving`;
 }
 
 function formatarArea(item) {
@@ -387,12 +376,12 @@ function formatarArea(item) {
 
 function statusLabel(status) {
     return {
-        EM_ANALISE: 'Em analise',
+        EM_ANALISE: 'Em análise',
         NEGOCIANDO: 'Negociando',
         CONTRATADO: 'Contratado',
         EM_CORTE: 'Em corte',
         FINALIZADO: 'Finalizado'
-    }[status] || status || 'Em analise';
+    }[status] || status || 'Em análise';
 }
 
 function distanciaDaLocalizacaoAtual(item) {
@@ -431,7 +420,8 @@ async function carregarEmpreiteirosMapa() {
 }
 
 async function carregarMapaMatos() {
-    mapaMatos = lerLocal().map(item => ({ ...item, sincronizado: item.sincronizado === true }));
+    const locais = lerLocal();
+    if (!mapaMatos.length) mapaMatos = locais;
     renderMapaMatos();
 
     try {
@@ -441,11 +431,14 @@ async function carregarMapaMatos() {
             return { ...data, id: data.id || d.id, cloudId: d.id, sincronizado: true };
         }).sort((a, b) => String(b.atualizadoEm || '').localeCompare(String(a.atualizadoEm || '')));
         if (nuvem.length) {
-            mapaMatos = nuvem;
+            mapaMatos = mesclarMatos(nuvem, lerLocal());
             salvarLocal();
-            renderMapaMatos();
         }
+        situacaoCarga = 'ok';
+        renderMapaMatos();
     } catch (error) {
+        situacaoCarga = 'sem-nuvem';
+        renderMapaMatos();
         console.warn('Mapa: usando dados locais. Nuvem indisponivel:', error);
     }
 
@@ -469,9 +462,12 @@ async function salvarMapaMato(event) {
     event?.preventDefault();
     const data = getFormData();
     if (!data.nome || !data.proprietario || (!data.endereco && !coordenadasValidas(data))) {
-        alert('Preencha nome do mato, dono/proprietario e informe o endereco ou as coordenadas.');
+        mostrarErroForm('Preencha o nome, o dono e onde fica: clique no mapa ou escreva o endereço.');
         return;
     }
+    const botao = document.getElementById('mapaSalvar');
+    if (botao?.disabled) return;
+    if (botao) { botao.disabled = true; botao.textContent = 'Salvando...'; }
 
     const index = mapaMatos.findIndex(item => item.id === data.id);
     const original = index >= 0 ? mapaMatos[index] : null;
@@ -489,7 +485,7 @@ async function salvarMapaMato(event) {
         }
     } catch (error) {
         console.warn('Contrato nao foi salvo localmente:', error);
-        alert('Mato salvo, mas nao foi possivel guardar o contrato localmente.');
+        alert('Não foi possível guardar o arquivo do contrato neste computador. Os outros dados serão salvos.');
     }
 
     if (index >= 0) mapaMatos[index] = payload;
@@ -517,11 +513,14 @@ async function salvarMapaMato(event) {
         renderMapaMatos();
     } catch (error) {
         console.warn('Mapa salvo localmente, mas nao sincronizou com a nuvem:', error);
-        alert('O mato foi guardado neste computador, mas ainda nao sincronizou com a nuvem. Verifique a internet e sua permissao de edicao no Mapa.');
+        alert('O mato ficou guardado só neste computador. Verifique a internet e sua permissão de edição no Mapa, abra o mato e salve de novo.');
     }
 
+    if (botao) { botao.disabled = false; botao.textContent = 'Salvar mato'; }
+    formAlterado = false;
+    fecharMapaMato();
     limparMapaMato();
-    renderMapaMatos();
+    selecionarMapaMato(payload.id);
     document.dispatchEvent(new CustomEvent('mapa:updated'));
 }
 
@@ -535,14 +534,10 @@ function renderResumoOperacional() {
     const custoExtracao = entradasVinculadas.reduce((total, item) => total + Number(item.totalEmpreiteiro || 0), 0);
     const volumeEstimado = mapaMatos.reduce((total, item) => total + Number(item.volumeEstimado || 0), 0);
     const saldoEstimado = Math.max(0, volumeEstimado - volumeExtraido);
-    painel.innerHTML = `
-        <article><i class="fa-solid fa-map-location-dot"></i><span><strong>${ativos}</strong><small>Matos ativos</small></span></article>
-        <article><i class="fa-solid fa-tree"></i><span><strong>${emCorte}</strong><small>Em corte</small></span></article>
-        <article><i class="fa-solid fa-truck-ramp-box"></i><span><strong>${entradasVinculadas.length}</strong><small>Cargas vinculadas</small></span></article>
-        <article><i class="fa-solid fa-cubes-stacked"></i><span><strong>${formatarNumero(volumeExtraido)} m³</strong><small>Volume extraido</small></span></article>
-        <article><i class="fa-solid fa-chart-line"></i><span><strong>${formatarNumero(saldoEstimado)} m³</strong><small>Saldo estimado</small></span></article>
-        <article><i class="fa-solid fa-coins"></i><span><strong>${formatarMoeda(custoExtracao)}</strong><small>Custo de extracao</small></span></article>
-    `;
+    const linha = (rotulo, valor) => `<article><small>${rotulo}</small><strong>${valor}</strong></article>`;
+    painel.innerHTML = linha('Matos ativos', ativos) + linha('Em corte', emCorte) + linha('Cargas recebidas', entradasVinculadas.length)
+        + linha('Volume extraído', `${formatarNumero(volumeExtraido)} m³`) + linha('Saldo estimado', `${formatarNumero(saldoEstimado)} m³`)
+        + linha('Custo de extração', formatarMoeda(custoExtracao));
 }
 
 function resumoContratoCard(item) {
@@ -669,6 +664,73 @@ async function marcarParcelaMato(id, numero, paga) {
     }
 }
 
+function alertaDoMato(item) {
+    const fin = parcelasPagasMato(item, mapaLancFin);
+    const { vencidas } = custoRealMato({ mato: { ...item, parcelasPagas: fin.pagas }, entradas: [] });
+    if (vencidas) return `${vencidas} parcela(s) vencida(s)`;
+    const prazo = situacaoPrazoCorte(item.prazoCorte, new Date(), item.status);
+    return ['alerta', 'vencido'].includes(prazo.tipo) ? prazo.texto : '';
+}
+
+function linhaDoMato(item) {
+    const alerta = alertaDoMato(item);
+    const situacao = item.status || 'EM_ANALISE';
+    const semPonto = !coordenadasValidas(item) && !(item.poligono?.length >= 3);
+    return `
+        <button type="button" class="mato-linha" aria-pressed="${item.id === matoSelecionado}" onclick="window.selecionarMapaMato('${escapeHtml(item.id)}')">
+            <strong>${escapeHtml(item.nome || '-')}</strong>
+            <span class="mato-situacao ${escapeHtml(situacao)}">${escapeHtml(statusLabel(situacao))}</span>
+            <small>${escapeHtml([item.proprietario, item.areaValor ? formatarArea(item) : '', item.distanciaKm ? `${Number(item.distanciaKm).toLocaleString('pt-BR')} km` : ''].filter(Boolean).join(' · '))}</small>
+            ${alerta ? `<small class="mato-atraso">${escapeHtml(alerta)}</small>` : ''}
+            ${semPonto ? '<small>Sem ponto no mapa</small>' : ''}
+            ${item.sincronizado === false ? '<small class="mato-pendente">Só neste computador: abra e salve de novo</small>' : ''}
+        </button>`;
+}
+
+function renderDetalheMato() {
+    const painel = document.getElementById('mapaDetalhe');
+    if (!painel) return;
+    const item = mapaMatos.find(mato => mato.id === matoSelecionado);
+    painel.hidden = !item;
+    if (!item) { painel.innerHTML = ''; return; }
+    const id = escapeHtml(item.id);
+    const ind = indicadoresDoMato(item);
+    const custoRota = Number(item.distanciaKm || 0) * Number(item.custoKm || 0);
+    const perto = distanciaDaLocalizacaoAtual(item);
+    const dados = [
+        ['Dono', item.proprietario],
+        ['Telefone', item.telefone],
+        ['E-mail', item.email],
+        ['Empreiteiro', item.empreiteiroNome],
+        ['Endereço', item.endereco],
+        ['Tamanho', item.areaValor ? formatarArea(item) : ''],
+        ['Equivale a', areaEmHectares(item) ? resumoConversaoArea(item) : ''],
+        ['Distância', item.distanciaKm ? `${Number(item.distanciaKm).toLocaleString('pt-BR')} km${custoRota > 0 ? ` · ${formatarMoeda(custoRota)} por carga` : ''}` : ''],
+        ['De onde você está', perto ? `${perto} em linha reta` : ''],
+        ['Volume estimado', item.volumeEstimado ? `${Number(item.volumeEstimado).toLocaleString('pt-BR')} m³` : ''],
+        ['Já extraído', `${formatarNumero(ind.volumeExtraido)} m³ em ${ind.cargas} carga(s)`],
+        ['Saldo estimado', ind.saldoEstimado === null ? '' : `${formatarNumero(ind.saldoEstimado)} m³`],
+        ['Custo de extração', ind.custoExtracao ? formatarMoeda(ind.custoExtracao) : ''],
+        ['Observações', item.observacoes]
+    ].filter(([, valor]) => valor);
+    painel.innerHTML = `
+        <div class="mato-detalhe-topo">
+            <h2>${escapeHtml(item.nome || '-')}</h2>
+            <div class="mato-detalhe-acoes">
+                <button type="button" class="fin-btn fin-btn-principal" onclick="window.abrirRotaMapaMato('${id}')">Traçar rota</button>
+                <button type="button" class="fin-btn" onclick="window.editarMapaMato('${id}')">Editar</button>
+                <button type="button" class="fin-btn" onclick="window.abrirMapaMato('${id}', 'maps')">Google Maps</button>
+                <button type="button" class="fin-btn" onclick="window.abrirMapaMato('${id}', 'earth')">Google Earth</button>
+                <button type="button" class="fin-btn" onclick="window.abrirFechamentoMato && window.abrirFechamentoMato('${id}')">Rendimento e lucro</button>
+                ${item.contratoNome ? `<button type="button" class="fin-btn" onclick="window.abrirContratoMapa('${id}')">Ver contrato</button>` : ''}
+                <button type="button" class="fin-btn fin-btn-perigo" onclick="window.excluirMapaMato('${id}')">Excluir</button>
+            </div>
+        </div>
+        <dl class="mato-dados">${dados.map(([rotulo, valor]) => `<div><dt>${rotulo}</dt><dd>${escapeHtml(valor)}</dd></div>`).join('')}</dl>
+        ${resumoContratoCard(item)}
+        ${blocoCustoReal(item)}`;
+}
+
 function renderMapaMatos() {
     const lista = document.getElementById('mapaMatosLista');
     const resumo = document.getElementById('mapaResumoLista');
@@ -677,94 +739,58 @@ function renderMapaMatos() {
     const busca = normalizarTexto(document.getElementById('mapaBusca')?.value || '');
     const status = document.getElementById('mapaFiltroStatus')?.value || 'TODOS';
     const filtrados = mapaMatos
-        .filter(item => status === 'TODOS' || item.status === status)
-        .filter(item => {
-            const texto = normalizarTexto(`${item.nome} ${item.proprietario} ${item.endereco} ${item.telefone}`);
-            return !busca || texto.includes(busca);
-        })
+        .filter(item => status === 'TODOS' || (item.status || 'EM_ANALISE') === status)
+        .filter(item => !busca || normalizarTexto(`${item.nome} ${item.proprietario} ${item.endereco} ${item.telefone}`).includes(busca))
         .sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
 
-    if (resumo) resumo.textContent = `${filtrados.length} local(is) cadastrado(s).`;
+    if (resumo) {
+        resumo.textContent = situacaoCarga === 'carregando' ? 'Carregando os matos...'
+            : situacaoCarga === 'sem-nuvem' ? 'Sem conexão com a nuvem. Mostrando o que está neste computador.'
+                : filtrados.length === mapaMatos.length ? `${mapaMatos.length} mato(s) cadastrado(s)` : `${filtrados.length} de ${mapaMatos.length} mato(s)`;
+    }
     renderResumoOperacional();
 
-    lista.innerHTML = filtrados.length ? filtrados.map(item => {
-        const indicadores = indicadoresDoMato(item);
-        const custoRota = Number(item.distanciaKm || 0) * Number(item.custoKm || 0);
-        return `
-        <article class="mapa-mato-card" data-status="${escapeHtml(item.status || 'EM_ANALISE')}">
-            <div class="mapa-mato-top">
-                <span class="mapa-status">${escapeHtml(statusLabel(item.status))}</span>
-                <strong>${escapeHtml(item.nome || '-')}</strong>
-                <span class="mapa-sync-state ${item.sincronizado === false ? 'is-local' : 'is-cloud'}" title="${item.sincronizado === false ? 'Salvo somente neste computador' : 'Sincronizado com a nuvem'}">
-                    <i class="fa-solid ${item.sincronizado === false ? 'fa-cloud-arrow-up' : 'fa-cloud'}"></i>
-                </span>
-            </div>
-            <div class="mapa-mato-info">
-                <span><i class="fa-solid fa-user"></i> ${escapeHtml(item.proprietario || '-')}</span>
-                <span><i class="fa-solid fa-helmet-safety"></i> ${escapeHtml(item.empreiteiroNome || 'Sem empreiteiro vinculado')}</span>
-                <span><i class="fa-solid fa-phone"></i> ${escapeHtml(item.telefone || '-')}</span>
-                <span><i class="fa-solid fa-location-dot"></i> ${escapeHtml(item.endereco || '-')}</span>
-                <span><i class="fa-solid fa-ruler-combined"></i> ${escapeHtml(formatarArea(item))}</span>
-                <span><i class="fa-solid fa-arrows-left-right"></i> ${escapeHtml(resumoConversaoArea(item))}</span>
-                <span><i class="fa-solid fa-route"></i> ${escapeHtml(item.distanciaKm ? `${Number(item.distanciaKm).toLocaleString('pt-BR')} km` : 'Distancia nao informada')}</span>
-                ${distanciaDaLocalizacaoAtual(item) ? `<span class="mapa-live-distance"><i class="fa-solid fa-location-arrow"></i> ${escapeHtml(distanciaDaLocalizacaoAtual(item))} da sua localizacao</span>` : ''}
-                <span><i class="fa-solid fa-cubes-stacked"></i> ${escapeHtml(item.volumeEstimado ? `${Number(item.volumeEstimado).toLocaleString('pt-BR')} estimado` : 'Volume nao informado')}</span>
-                ${custoRota > 0 ? `<span><i class="fa-solid fa-road"></i> ${escapeHtml(formatarMoeda(custoRota))} por carga (ida e volta)</span>` : ''}
-            </div>
-            <div class="mapa-mato-operational">
-                <span><strong>${indicadores.cargas}</strong><small>Cargas</small></span>
-                <span><strong>${formatarNumero(indicadores.volumeExtraido)} m³</strong><small>Extraido</small></span>
-                <span><strong>${indicadores.saldoEstimado === null ? '-' : `${formatarNumero(indicadores.saldoEstimado)} m³`}</strong><small>Saldo estimado</small></span>
-                <span><strong>${formatarMoeda(indicadores.custoExtracao)}</strong><small>Custo extracao</small></span>
-            </div>
-            ${resumoContratoCard(item)}
-            ${blocoCustoReal(item)}
-            ${item.observacoes ? `<p>${escapeHtml(item.observacoes)}</p>` : ''}
-            <div class="mapa-mato-actions">
-                <button type="button" class="btn-secondary" onclick="window.editarMapaMato('${escapeHtml(item.id)}')"><i class="fa-solid fa-pen-to-square"></i> Editar</button>
-                <button type="button" class="btn-secondary" onclick="window.abrirMapaMato('${escapeHtml(item.id)}', 'maps')"><i class="fa-solid fa-map-location-dot"></i> Maps</button>
-                <button type="button" class="btn-secondary" onclick="window.abrirMapaMato('${escapeHtml(item.id)}', 'earth')"><i class="fa-solid fa-earth-americas"></i> Earth</button>
-                <button type="button" class="btn-primary" onclick="window.abrirRotaMapaMato('${escapeHtml(item.id)}')"><i class="fa-solid fa-route"></i> Rota</button>
-                <button type="button" class="btn-secondary" onclick="window.abrirFechamentoMato && window.abrirFechamentoMato('${escapeHtml(item.id)}')"><i class="fa-solid fa-scale-balanced"></i> Fechamento</button>
-                <button type="button" class="btn-secondary" onclick="window.abrirContratoMapa('${escapeHtml(item.id)}')" ${item.contratoNome ? '' : 'disabled'}><i class="fa-solid fa-file-contract"></i> Contrato</button>
-                <button type="button" class="btn-danger" onclick="window.excluirMapaMato('${escapeHtml(item.id)}')"><i class="fa-solid fa-trash"></i></button>
-            </div>
-        </article>`;
-    }).join('') : '<div class="mapa-empty">Nenhum mato cadastrado ainda.</div>';
+    if (filtrados.length) lista.innerHTML = filtrados.map(linhaDoMato).join('');
+    else if (mapaMatos.length) lista.innerHTML = '<div class="mato-vazio"><p>Nenhum mato com esse filtro.</p></div>';
+    else if (situacaoCarga === 'carregando') lista.innerHTML = '<div class="mato-vazio"><p>Carregando...</p></div>';
+    else lista.innerHTML = '<div class="mato-vazio"><p>Nenhum mato cadastrado. Cadastre o primeiro para ele aparecer no mapa.</p><button type="button" class="fin-btn fin-btn-principal" onclick="window.novoMapaMato()">Cadastrar mato</button></div>';
+
+    renderDetalheMato();
+    document.dispatchEvent(new CustomEvent('mapa:render', { detail: { matos: filtrados, selecionado: matoSelecionado, minhaLocalizacao } }));
 }
 
-function atualizarPreviewMapa() {
-    const frame = document.getElementById('mapaPreviewFrame');
-    const empty = document.getElementById('mapaPreviewEmpty');
-    const resumoDistancia = document.getElementById('mapaDistanciaAtual');
-    if (!frame) return;
-    const destino = getFormData();
-    const temDestino = Boolean(queryMapa(destino));
-    const pontoExibido = temDestino ? destino : minhaLocalizacao;
-    const url = pontoExibido ? embedUrl(pontoExibido) : '';
-    if (url) {
-        frame.src = url;
-        frame.style.display = 'block';
-        if (empty) empty.style.display = 'none';
-    } else {
-        frame.removeAttribute('src');
-        frame.style.display = 'none';
-        if (empty) empty.style.display = 'grid';
-    }
+function selecionarMapaMato(id) {
+    matoSelecionado = id;
+    renderMapaMatos();
+    document.querySelector('#mapaMatosLista [aria-pressed="true"]')?.focus({ preventScroll: true });
+    if (window.innerWidth <= 1000) document.getElementById('mapaGeral')?.scrollIntoView({ block: 'start' });
+}
 
-    const distancia = temDestino ? calcularDistanciaKm(minhaLocalizacao, destino) : null;
-    if (resumoDistancia) {
-        if (Number.isFinite(distancia)) {
-            resumoDistancia.hidden = false;
-            resumoDistancia.innerHTML = `<i class="fa-solid fa-route"></i><span><strong>${escapeHtml(formatarDistancia(distancia))}</strong> em linha reta a partir da sua localizacao. Use Traçar rota para ver o caminho por estrada.</span>`;
-        } else if (!temDestino && minhaLocalizacao) {
-            resumoDistancia.hidden = false;
-            resumoDistancia.innerHTML = '<i class="fa-solid fa-location-crosshairs"></i><span>O mapa esta usando sua localizacao atual como ponto de partida.</span>';
-        } else {
-            resumoDistancia.hidden = true;
-            resumoDistancia.textContent = '';
-        }
-    }
+function mostrarErroForm(texto = '') {
+    const erro = document.getElementById('mapaFormErro');
+    if (erro) { erro.hidden = !texto; erro.textContent = texto; }
+}
+
+function abrirFormMato(titulo) {
+    const dialogo = document.getElementById('mapaFormDialog');
+    if (!dialogo) return;
+    document.getElementById('mapaTituloForm').textContent = titulo;
+    mostrarErroForm();
+    if (!dialogo.open) dialogo.showModal();
+    dialogo.scrollTop = 0;
+    formAlterado = false;
+    window.atualizarContratoMato?.(); // o mapa da janela só pode ser medido depois de abrir
+}
+
+function novoMapaMato() {
+    limparMapaMato();
+    abrirFormMato('Novo mato');
+}
+
+function fecharMapaMato() {
+    if (formAlterado && !confirm('Fechar sem salvar o que você preencheu?')) return;
+    formAlterado = false;
+    document.getElementById('mapaFormDialog')?.close();
 }
 
 function limparMapaMato() {
@@ -778,14 +804,18 @@ function limparMapaMato() {
     mapaContratoTemp = null;
     preencherContratoForm({});
     atualizarConversaoArea();
-    atualizarPreviewMapa();
+    ['mapaContratoDetalhe', 'mapaObsDetalhe'].forEach(id => { const d = document.getElementById(id); if (d) d.open = false; });
+    formAlterado = false;
 }
 
 function editarMapaMato(id) {
     const item = mapaMatos.find(mato => mato.id === id);
     if (!item) return;
+    limparMapaMato();
     preencherForm(item);
-    document.getElementById('view-mapa')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById('mapaContratoDetalhe').open = Boolean(item.precoMato || item.prazoCorte);
+    document.getElementById('mapaObsDetalhe').open = Boolean(item.email || item.observacoes);
+    abrirFormMato(`Editar ${item.nome || 'mato'}`);
 }
 
 async function excluirMapaMato(id) {
@@ -801,12 +831,13 @@ async function excluirMapaMato(id) {
             else await deleteDoc(doc(db, MAPA_COLLECTION, docId));
         }
         mapaMatos = mapaMatos.filter(mato => mato.id !== id);
+        if (matoSelecionado === id) matoSelecionado = null;
         salvarLocal();
         renderMapaMatos();
         document.dispatchEvent(new CustomEvent('mapa:updated'));
     } catch (error) {
         console.warn('Nao foi possivel excluir na nuvem agora:', error);
-        alert('Nao foi possivel excluir na nuvem. O cadastro foi mantido para evitar divergencia.');
+        alert('Não foi possível excluir na nuvem. O cadastro foi mantido.');
     }
 }
 
@@ -817,55 +848,18 @@ function abrirMapaMato(id, tipo = 'maps') {
     if (url) window.open(url, '_blank', 'noopener,noreferrer');
 }
 
-async function abrirMapaAtual(tipo = 'maps') {
-    const data = getFormData();
-    const temDestino = Boolean(queryMapa(data));
-    const janela = !temDestino && !minhaLocalizacao ? window.open('', '_blank') : null;
-    const alvo = temDestino ? data : (minhaLocalizacao || await obterMinhaLocalizacao());
-    const url = tipo === 'earth' ? earthUrl(alvo) : mapsUrl(alvo);
-    if (!url) {
-        janela?.close();
-        alert('Informe endereco ou coordenadas, ou permita o acesso a sua localizacao para abrir o mapa.');
-        return;
-    }
-    if (janela) janela.location.href = url;
-    else window.open(url, '_blank', 'noopener,noreferrer');
-}
-
-async function abrirRotaComItem(item) {
-    if (!queryMapa(item)) {
-        alert('Informe endereco ou coordenadas do mato para tracar a rota.');
-        return;
-    }
-
-    const janela = window.open('', '_blank');
-    const origem = minhaLocalizacao || await obterMinhaLocalizacao();
-    const url = rotaUrl(item, origem);
-    if (!url) {
-        janela?.close();
-        alert('Ative a localizacao deste aparelho para usar a rota ate o mato.');
-        return;
-    }
-    if (janela) janela.location.href = url;
-    else window.open(url, '_blank', 'noopener,noreferrer');
-}
-
 function abrirRotaMapaMato(id) {
-    const item = mapaMatos.find(mato => mato.id === id);
-    if (item) abrirRotaComItem(item);
-}
-
-function abrirRotaMapaAtual() {
-    abrirRotaComItem(getFormData());
+    const url = rotaUrl(mapaMatos.find(mato => mato.id === id));
+    if (url) window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 async function abrirContratoMapa(id) {
     try {
         const ok = await abrirContratoLocal(id);
-        if (!ok) alert('Contrato nao encontrado neste computador. Se ele foi cadastrado em outro navegador, sera preciso anexar novamente.');
+        if (!ok) alert('O arquivo do contrato não está neste computador. Se foi anexado em outro, anexe de novo aqui.');
     } catch (error) {
         console.warn('Falha ao abrir contrato:', error);
-        alert('Nao foi possivel abrir o contrato.');
+        alert('Não foi possível abrir o contrato.');
     }
 }
 
@@ -876,9 +870,9 @@ function bindMapa() {
         const label = document.getElementById('mapaContratoNome');
         if (label) label.textContent = mapaContratoTemp?.name || 'Nenhum contrato anexado';
     });
-    ['mapaEndereco', 'mapaLatitude', 'mapaLongitude', 'mapaNomeMato'].forEach(id => {
-        document.getElementById(id)?.addEventListener('change', atualizarPreviewMapa);
-    });
+    const dialogo = document.getElementById('mapaFormDialog');
+    ['input', 'change'].forEach(tipo => dialogo?.addEventListener(tipo, () => { formAlterado = true; mostrarErroForm(); }));
+    dialogo?.addEventListener('cancel', event => { event.preventDefault(); fecharMapaMato(); });
     ['mapaAreaValor', 'mapaAreaUnidade'].forEach(id => {
         document.getElementById(id)?.addEventListener('input', atualizarConversaoArea);
         document.getElementById(id)?.addEventListener('change', atualizarConversaoArea);
@@ -896,9 +890,10 @@ window.limparMapaMato = limparMapaMato;
 window.editarMapaMato = editarMapaMato;
 window.excluirMapaMato = excluirMapaMato;
 window.abrirMapaMato = abrirMapaMato;
-window.abrirMapaAtual = abrirMapaAtual;
 window.abrirRotaMapaMato = abrirRotaMapaMato;
-window.abrirRotaMapaAtual = abrirRotaMapaAtual;
+window.novoMapaMato = novoMapaMato;
+window.fecharMapaMato = fecharMapaMato;
+window.selecionarMapaMato = selecionarMapaMato;
 window.obterMinhaLocalizacao = obterMinhaLocalizacao;
 window.abrirContratoMapa = abrirContratoMapa;
 
@@ -906,15 +901,13 @@ document.addEventListener('DOMContentLoaded', () => {
     bindMapa();
     carregarEmpreiteirosMapa();
     carregarMapaMatos();
-    atualizarPreviewMapa();
     atualizarConversaoArea();
-    document.querySelectorAll('[data-target="view-mapa"]').forEach(link => {
-        link.addEventListener('click', () => {
-            if (localizacaoSolicitada || minhaLocalizacao) return;
-            setTimeout(() => obterMinhaLocalizacao({ silencioso: true }), 250);
-        });
-    });
     document.addEventListener('app:section-change', event => {
-        if (event.detail?.id === 'view-mapa') carregarMapaMatos();
+        if (event.detail?.id !== 'view-mapa') return;
+        carregarMapaMatos();
+        // só usa a localização sem pedir quando a pessoa já liberou antes
+        navigator.permissions?.query({ name: 'geolocation' })
+            .then(p => { if (p.state === 'granted' && !minhaLocalizacao) obterMinhaLocalizacao({ silencioso: true }); })
+            .catch(() => {});
     });
 });
