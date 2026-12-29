@@ -5,6 +5,7 @@ let doc = null;
 let setDoc = null;
 let validarSenhaOperacional = null;
 import { gerarCodigosEstoque } from './estoque-comando-core.mjs?v=1';
+import { minimoEstoque } from './dashboard-core.js?v=1';
 const estoqueFirebasePronto = import('./firebase-init.js').then(modulo => {
     auth = modulo.auth;
     db = modulo.db;
@@ -668,7 +669,7 @@ function renderizarEstoque() {
     // Filter by low stock toggle
     const chkAcabando = document.getElementById('chkEstoqueAcabando');
     if (chkAcabando && chkAcabando.checked) {
-        filtrados = filtrados.filter(item => item.quantidade <= (item.limite_alerta || 3));
+        filtrados = filtrados.filter(item => Number(item.quantidade || 0) <= minimoEstoque(item));
     }
     if (document.getElementById('chkEstoqueSemPreco')?.checked) {
         filtrados = filtrados.filter(item => pendenciasItemEstoque(item).length);

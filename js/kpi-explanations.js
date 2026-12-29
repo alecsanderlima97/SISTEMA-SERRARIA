@@ -25,8 +25,8 @@
         'dash-volume-sub': 'Soma do volume em m³ vendido de cavaco, pó de serra e outros subprodutos.',
         'dash-rendimento-serraria': 'Percentual estimado pela fórmula: madeira serrada vendida ÷ tora recebida × 100.',
         'dash-total-clientes': 'Quantidade de clientes ativos no cadastro.',
-        'dash-total-estoque': 'Quantidade de itens cujo saldo atual está abaixo do estoque mínimo cadastrado.',
-        'dash-despesas-mes': 'Soma das despesas financeiras lançadas no período selecionado.',
+        'dash-total-estoque': 'Quantidade de itens com saldo no estoque mínimo ou abaixo dele.',
+        'dash-despesas-mes': 'Contas do Financeiro com vencimento no período + salários proporcionais aos dias + horas extras + empreiteiros e descarregamento das cargas.',
         'dash-comparativo-financeiro': 'Resultado pela fórmula: faturamento total do período − despesas do período.',
 
         'frota-kpi-total': 'Quantidade total de veículos e máquinas cadastrados na frota.',
