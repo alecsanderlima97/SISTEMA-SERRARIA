@@ -344,7 +344,8 @@ function preencherForm(item = {}) {
 
 function queryMapa(item = getFormData()) {
     if (coordenadasValidas(item)) return `${item.latitude},${item.longitude}`;
-    return item.endereco || item.nome || '';
+    // null = localização negada: sem destino, quem chamou mostra o aviso
+    return item?.endereco || item?.nome || '';
 }
 
 function mapsUrl(item) {
