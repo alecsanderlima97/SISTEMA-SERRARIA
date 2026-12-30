@@ -62,3 +62,122 @@ export function compararArquivosComSistema(arquivos = [], documentos = []) {
 export function emailTotalmenteLancado(chavesValidas = [], concluidas = new Set()) {
     return chavesValidas.length > 0 && chavesValidas.every(chave => concluidas.has(chave));
 }
+
+const soDigitos = v => String(v ?? '').replace(/\D/g, '');
+const centavos = v => Math.round(Number(v || 0) * 100);
+
+// Chave de 44 digitos: da leitura ou do nome do arquivo (o DANFE costuma vir com ela no nome).
+export function chaveNotaFiscal(item = {}) {
+    const lida = soDigitos(item.ia?.chaveNfe);
+    if (lida.length === 44) return lida;
+    for (const doc of [item.documento, ...(item.documentosVinculados || [])]) {
+        const m = String(doc?.nome || '').match(/(?:^|\D)(\d{44})(?:\D|$)/);
+        if (m) return m[1];
+    }
+    return '';
+}
+
+export function notaVeioDoXml(item = {}) {
+    return /^XML/i.test(item.ia?.fonteVencimento || '');
+}
+
+// A mesma nota em dois arquivos: mesma chave ou, sem chave, mesmo CNPJ, numero e valor.
+export function mesmaNotaFiscal(a = {}, b = {}) {
+    const chaveA = chaveNotaFiscal(a), chaveB = chaveNotaFiscal(b);
+    if (chaveA && chaveB) return chaveA === chaveB;
+    const numero = i => soDigitos(i.ia?.numeroDocumento).replace(/^0+/, '');
+    const cnpj = i => soDigitos(i.ia?.cnpj);
+    return Boolean(numero(a) && cnpj(a).length === 14 && centavos(a.valor) > 0
+        && numero(a) === numero(b) && cnpj(a) === cnpj(b) && centavos(a.valor) === centavos(b.valor));
+}
+
+const temLigacao = i => Boolean(i.processoVinculoId || i.vinculoRomaneioId || i.entradaEstoqueEm);
+/**
+ * XML e PDF da mesma nota viram um registro so. Devolve { fica, sai } ou null quando nao da para juntar
+ * com seguranca (dois ja conferidos, ou os dois com vinculos). Valem os dados do XML; o que ja foi
+ * conferido por uma pessoa nao muda.
+ */
+export function unirXmlComPdf(a, b) {
+    if (!a || !b || a.id === b.id || notaVeioDoXml(a) === notaVeioDoXml(b) || !mesmaNotaFiscal(a, b)) return null;
+    const xml = notaVeioDoXml(a) ? a : b, pdf = xml === a ? b : a;
+    const peso = i => (i.conferenciaStatus !== 'pendente' ? 2 : 0) + (temLigacao(i) ? 1 : 0);
+    const [fica, sai] = peso(xml) > peso(pdf) ? [xml, pdf] : [pdf, xml];
+    if (sai.conferenciaStatus !== 'pendente' || temLigacao(sai)) return null;
+    const novo = { ...fica, ia: { ...(pdf.ia || {}), ...(xml.ia || {}) }, leituraErro: '', leituraFalhou: null };
+    if (fica.conferenciaStatus === 'pendente') {
+        ['tipo', 'descricao', 'valor', 'dataEmissao', 'situacaoDocumento', 'geraCobranca', 'pago', 'pagoEm'].forEach(c => { if (xml[c] !== undefined) novo[c] = xml[c]; });
+        if (xml.pagoOrigem) novo.pagoOrigem = xml.pagoOrigem;
+        novo.vencimento = '';
+    }
+    if (!novo.emailOrigem && sai.emailOrigem) novo.emailOrigem = sai.emailOrigem;
+    novo.documento = pdf.documento || xml.documento || null; // na tela abre o PDF; o XML fica anexado
+    novo.documentosVinculados = [...(fica.documentosVinculados || []), sai.documento, ...(sai.documentosVinculados || [])].filter(Boolean);
+    return { fica: novo, sai };
+}
+
+const diasEntre = (a, b) => (a && b ? Math.abs(new Date(`${a}T12:00:00`) - new Date(`${b}T12:00:00`)) / 864e5 : Infinity);
+/**
+ * De qual nota e o boleto? So liga sozinho quando ha UMA nota que serve no nivel mais forte.
+ * candidatas: { id, confianca, dias, valor, cobrado } — cobrado = soma dos boletos que ja estao na nota.
+ */
+export function notaDoBoleto(boleto = {}, candidatas = []) {
+    const cabe = c => !(centavos(c.valor) > 0) || centavos(c.cobrado) + centavos(boleto.valor) <= centavos(c.valor) * 1.05;
+    for (const nivel of ['alta', 'media', 'baixa']) {
+        const doNivel = candidatas.filter(c => c.confianca === nivel);
+        if (!doNivel.length) continue;
+        const servem = doNivel.filter(c => cabe(c) && (nivel === 'alta' || (c.dias ?? Infinity) <= 45));
+        return servem.length === 1 ? servem[0].id : '';
+    }
+    return '';
+}
+
+/**
+ * De qual conta e o comprovante? So liga sozinho quando ha UM candidato.
+ * comp e contas: { id, valor, cnpj, fornecedor, data, codigo, classe, pago } — data da conta ja paga = dia do pagamento.
+ */
+export function contaDoComprovante(comp = {}, contas = []) {
+    const porCodigo = comp.codigo ? contas.filter(c => c.codigo === comp.codigo) : [];
+    if (porCodigo.length === 1) return { certeza: 'certa', ids: [porCodigo[0].id], motivo: 'mesmo código do boleto' };
+    const mesmoFornecedor = c => (comp.cnpj && c.cnpj ? comp.cnpj === c.cnpj : Boolean(comp.fornecedor && comp.fornecedor === c.fornecedor));
+    const iguais = contas.filter(c => centavos(comp.valor) > 0 && centavos(c.valor) === centavos(comp.valor) && mesmoFornecedor(c)
+        && !(comp.codigo && c.codigo) && diasEntre(comp.data, c.data) <= (c.pago ? 3 : 45));
+    const boletos = iguais.filter(c => c.classe === 'boleto');
+    const candidatos = boletos.length ? boletos : iguais; // com boleto, a nota do mesmo valor vem junto pelo vinculo dela
+    if (!candidatos.length) return { certeza: 'nenhuma', ids: [], motivo: '' };
+    const motivo = 'mesmo fornecedor e valor';
+    if (candidatos.length === 1) return { certeza: 'certa', ids: [candidatos[0].id], motivo };
+    const porData = candidatos.map(c => ({ id: c.id, dias: diasEntre(comp.data, c.data) })).sort((a, b) => a.dias - b.dias);
+    // parcelas iguais: vale a que vence perto do pagamento, se a outra esta longe
+    if (porData[0].dias <= 5 && porData[1].dias >= 20) return { certeza: 'certa', ids: [porData[0].id], motivo: `${motivo}, vencimento mais próximo` };
+    return { certeza: 'duvida', ids: porData.slice(0, 3).map(c => c.id), motivo };
+}
+
+/**
+ * Qual cobranca do processo o comprovante quita. Uma nota pode ter varias parcelas: um comprovante baixa UMA.
+ * cobrancas: { id, valor, data, pago, comprovanteId }. diretaId = a que a pessoa escolheu.
+ */
+export function cobrancaQuitadaPeloComprovante(comp = {}, cobrancas = [], diretaId = '') {
+    const direta = cobrancas.find(c => c.id === diretaId);
+    if (direta) return direta.pago ? '' : direta.id;
+    if (cobrancas.some(c => c.pago && (c.comprovanteId === comp.id || centavos(c.valor) === centavos(comp.valor)))) return '';
+    const abertas = cobrancas.filter(c => !c.pago);
+    const iguais = abertas.filter(c => centavos(c.valor) === centavos(comp.valor));
+    if (iguais.length) return iguais.sort((a, b) => (diasEntre(comp.data, a.data) - diasEntre(comp.data, b.data)) || 0)[0].id;
+    return abertas.length === 1 ? abertas[0].id : '';
+}
+
+/**
+ * Qual arquivo o botao com o nome do tipo abre, e quais vieram junto.
+ * Vale o que esta escrito no botao: "Boleto" nunca abre o comprovante preso a ele.
+ */
+export function arquivoPrincipalDoLancamento(tipo = '', documentos = []) {
+    const nome = String(tipo || '').toUpperCase();
+    const classe = /COMPROVANTE|RECIBO/.test(nome) ? 'comprovante' : /BOLETO/.test(nome) ? 'boleto' : /NOTA|CUPOM|\bNF/.test(nome) ? 'nota' : 'outro';
+    const aceitas = { nota: ['nota_fiscal', 'xml'], boleto: ['boleto'], comprovante: ['comprovante'] }[classe] || [];
+    const cat = doc => String(doc?.categoria || 'outro').toLowerCase();
+    const principal = aceitas.map(c => documentos.find(doc => cat(doc) === c)).find(Boolean)
+        || documentos.find(doc => ['outro', 'auto'].includes(cat(doc)))
+        || (classe === 'outro' ? documentos.find(doc => cat(doc) !== 'comprovante') : null)
+        || null;
+    return { principal, outros: documentos.filter(doc => doc !== principal) };
+}

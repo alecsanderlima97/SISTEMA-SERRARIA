@@ -5,13 +5,13 @@
 //   distancia por estrada, frete estimado e historico de conversas
 // Tudo fica em prospeccao/{id}; a configuracao (serraria e frete) em prospeccao/_config.
 import { auth } from './firebase-init.js';
+import { hojeISO } from './data-local.js?v=1';
 
 const fmtR = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const fmtN = (v, d = 0) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toUpperCase();
 const urlSegura = u => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '');
-const hojeISO = () => new Date().toISOString().slice(0, 10);
 const CONFIG_ID = '_config';
 const FATOR_ESTRADA = 1.25; // linha reta x 1,25 ~ distancia por estrada (estimativa)
 

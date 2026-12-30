@@ -2,6 +2,7 @@
 // So le dados (cargas, Controle de Producao, romaneios, Fluxo de custo). Nao grava nada.
 import { custoRealMato } from './mato-custo-core.mjs?v=3';
 import { normMato, diasDeProducao, producaoPorMato, precoMedioVenda, fechamentoMato } from './mato-fechamento-core.mjs?v=1';
+import { hojeISO } from './data-local.js?v=1';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtN = (v, d = 2) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -52,7 +53,7 @@ function calcularTudo() {
     const { porMato, semDestino } = producaoPorMato({ entradas: entradasNorm, dias: diasDeProducao(relatorios, romaneios) });
     const precoGeral = precoMedioVenda(romaneios);
     const cfg = cfgCusto();
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = hojeISO();
     const linhas = matos.map(m => {
         const cargas = entradas.filter(e => pertence(e, m));
         const datas = cargas.map(e => e.data).filter(Boolean).sort();

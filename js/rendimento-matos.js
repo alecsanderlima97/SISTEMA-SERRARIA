@@ -4,14 +4,14 @@
 //   produzido no dia (saldo + vendido - inicio, por cubagem) vai para o mato daquele dia.
 // - Aproveitamento = madeira produzida / tora recebida do mato (estimativa; so conta dias com mato informado).
 // So le dados; nao grava nada.
+import { hojeISO } from './data-local.js?v=1';
 
 const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtN = (v, d = 2) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmtR = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const dataBR = d => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR') : '-');
-const hojeISO = () => new Date().toISOString().slice(0, 10);
-const diasAtras = n => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+const diasAtras = n => hojeISO(-n);
 
 const st = { inicio: diasAtras(90), fim: hojeISO(), ordem: 'aproveitamento', dados: null, erroProducao: '' };
 

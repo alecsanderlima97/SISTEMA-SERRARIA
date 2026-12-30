@@ -1,6 +1,7 @@
 // --- CONTROLE DE FROTAS & EQUIPAMENTOS JS ---
 // Arquitetura SaaS Premium com persistência de dados offline-first (localStorage)
 // Integrado com controle de estoque e consumo de insumos (diesel e lubrificantes)
+import { hojeISO } from './data-local.js?v=1';
 
 console.log("Módulo de Frotas carregado com sucesso. Inicializando...");
 
@@ -924,7 +925,7 @@ window.registrarRelatoFrota = async function(veiculoId) {
     if (!v) return;
     const relato = prompt('Relate o problema da maquina ' + v.modelo + ' (' + v.placa + '):');
     if (!relato || !relato.trim()) return;
-    const novo = { id: 'rel_' + Date.now(), veiculoId, data: new Date().toISOString().split('T')[0], hora: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), relato: relato.trim().toUpperCase(), status: 'ABERTO', criadoEm: new Date().toISOString() };
+    const novo = { id: 'rel_' + Date.now(), veiculoId, data: hojeISO(), hora: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }), relato: relato.trim().toUpperCase(), status: 'ABERTO', criadoEm: new Date().toISOString() };
     relatosFrota.unshift(novo);
     salvarBanco(KEYS.RELATOS, relatosFrota);
     await salvarDocFrota(FROTA_COLLECTIONS.RELATOS, novo);
@@ -1056,7 +1057,7 @@ window.abrirModalAbastecimento = function(veiculoId, tipoPadrao = 'DIESEL') {
 
     resetarEdicaoAbastecimento();
     document.getElementById('abastVeiculoId').value = v.id;
-    document.getElementById('abastData').value = new Date().toISOString().split('T')[0];
+    document.getElementById('abastData').value = hojeISO();
     document.getElementById('abastQtd').value = '';
     document.getElementById('abastPreco').value = '';
     document.getElementById('abastTotal').value = '';
@@ -1111,7 +1112,7 @@ window.cancelarEdicaoAbastecimento = function() {
     const veiculoId = document.getElementById('abastVeiculoId').value;
     const tipo = document.getElementById('abastTipo').value;
     resetarEdicaoAbastecimento();
-    document.getElementById('abastData').value = new Date().toISOString().split('T')[0];
+    document.getElementById('abastData').value = hojeISO();
     document.getElementById('abastQtd').value = '';
     document.getElementById('abastRequisicao').value = '';
     document.getElementById('abastHorimetro').value = obterUltimoHorimetro(veiculoId);
@@ -1339,7 +1340,7 @@ function obterUltimoHorimetro(veiculoId) {
 async function salvarAbastecimento() {
     if (abastEditandoId) return salvarEdicaoAbastecimento();
     const veiculoId = document.getElementById('abastVeiculoId').value;
-    const data = document.getElementById('abastData').value || new Date().toISOString().split('T')[0];
+    const data = document.getElementById('abastData').value || hojeISO();
     const tipo = document.getElementById('abastTipo').value || 'DIESEL';
     const qtd = parseFloat(document.getElementById('abastQtd').value) || 0;
     const preco = precoPorLitroFormulario();
@@ -1512,7 +1513,7 @@ window.abrirModalManutencao = function(veiculoId) {
     if (!v) return;
 
     document.getElementById('manutVeiculoId').value = v.id;
-    document.getElementById('manutData').value = new Date().toISOString().split('T')[0];
+    document.getElementById('manutData').value = hojeISO();
     document.getElementById('manutHorimetro').value = obterUltimoHorimetro(v.id);
     document.getElementById('manutObs').value = '';
     
@@ -1712,7 +1713,7 @@ window.removerPecaManutencaoTemp = function(id) {
 
 async function salvarManutencao() {
     const veiculoId = document.getElementById('manutVeiculoId').value;
-    const data = document.getElementById('manutData').value || new Date().toISOString().split('T')[0];
+    const data = document.getElementById('manutData').value || hojeISO();
     const tipo = document.getElementById('manutTipo').value || 'CORRETIVA';
     const horimetro = parseInt(document.getElementById('manutHorimetro').value) || 0;
     const obs = document.getElementById('manutObs').value.trim().toUpperCase();

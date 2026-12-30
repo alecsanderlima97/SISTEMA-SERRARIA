@@ -6,12 +6,21 @@ import {
 } from './financeiro-conferencia-core.mjs';
 
 import {
+    arquivoPrincipalDoLancamento,
+    chaveNotaFiscal,
+    cobrancaQuitadaPeloComprovante,
     compararArquivosComSistema,
+    contaDoComprovante,
     emailTotalmenteLancado,
     executarEmParalelo,
     identificadorProvaDuplicidade,
-    mesclarNuvemComLocal
-} from './financeiro-entrada-core.mjs';
+    mesclarNuvemComLocal,
+    notaDoBoleto,
+    notaVeioDoXml,
+    unirXmlComPdf
+} from './financeiro-entrada-core.mjs?v=3';
+import { destinoProdutoNota } from './nota-estoque-core.mjs?v=1';
+import { hojeISO } from './data-local.js?v=1';
 
 console.log("Modulo Financeiro: inicializando...");
 
@@ -532,10 +541,12 @@ function obterSugestoesVinculoFinanceiro(registro, lista = []) {
     const fornecedorAtual = chaveFornecedorVinculoFinanceiro(registro);
     const valorAtual = valorCentavosFinanceiro(registro.valor);
     const dataAtual = registro.dataEmissao || registro.emissao || registro.vencimento || '';
-    if (!fortesAtuais.size && !cnpjAtual && !fornecedorAtual) return [];
+    const emailAtual = registro.emailOrigem?.messageId || '';
+    if (!fortesAtuais.size && !cnpjAtual && !fornecedorAtual && !emailAtual) return [];
 
     return lista
-        .filter(item => item?.id && item.id !== registro.id)
+        .filter(item => item?.id && item.id !== registro.id && !(grupoAtual === 'COMPROVANTE' && item.comprovanteId)
+            && !(item.processoVinculoId && classeDocumentoFinanceiro(item) === 'comprovante')) // comprovante ja usado
         .map(item => {
             const grupoItem = grupoVinculoFinanceiro(item);
             if (grupoItem === grupoAtual || !gruposVinculaveis.has(grupoItem)) return null;
@@ -552,17 +563,26 @@ function obterSugestoesVinculoFinanceiro(registro, lista = []) {
             const dias = diferencaDiasFinanceiro(dataAtual, item.dataEmissao || item.emissao || item.vencimento || '');
             const envolveNota = grupoAtual === 'NOTA_FISCAL' || grupoItem === 'NOTA_FISCAL';
             const dataProxima = dias !== null && dias <= (envolveNota ? 120 : 45);
-            if (!identificadorComum && !mesmaNota && !(cnpjComum && mesmoValor && dataProxima) && !(fornecedorComum && mesmoValor && dataProxima)) return null;
+            const notaEBoleto = envolveNota && grupoAtual !== 'COMPROVANTE' && grupoItem !== 'COMPROVANTE';
+            // nota e boleto que chegaram no mesmo e-mail
+            const mesmoEmail = notaEBoleto && emailAtual && emailAtual === item.emailOrigem?.messageId;
+            // vencimento e valor iguais aos de uma parcela da nota
+            const [nota, cobranca] = grupoAtual === 'NOTA_FISCAL' ? [registro, item] : [item, registro];
+            const parcelaIgual = notaEBoleto && (cnpjComum || fornecedorComum) && (nota.ia?.parcelas || []).some(p => p.vencimento && p.vencimento === cobranca.vencimento
+                && valorCentavosFinanceiro(p.valor) === valorCentavosFinanceiro(cobranca.valor));
+            if (!identificadorComum && !mesmaNota && !mesmoEmail && !(cnpjComum && mesmoValor && dataProxima) && !(fornecedorComum && mesmoValor && dataProxima)) return null;
 
-            const confianca = (identificadorComum || (mesmaNota && (cnpjComum || mesmoValor))) ? 'alta' : (cnpjComum || mesmaNota ? 'media' : 'baixa');
+            const confianca = (identificadorComum || parcelaIgual || (mesmaNota && (cnpjComum || mesmoValor || mesmoEmail))) ? 'alta' : (cnpjComum || mesmaNota || mesmoEmail ? 'media' : 'baixa');
             return {
                 registroId: item.id,
                 tipo: item.tipo || 'DOCUMENTO',
                 descricao: item.descricao || 'Documento financeiro',
                 grupo: grupoItem,
                 confianca,
+                dias: mesmoEmail ? 0 : dias,
                 motivo: identificadorComum
                     ? `Identificador comum: ${identificadorComum.split(':')[0]}`
+                    : mesmoEmail ? 'chegaram no mesmo e-mail'
                     : `${cnpjComum ? 'CNPJ' : 'fornecedor'} + mesmo valor + data próxima`
             };
         })
@@ -1011,7 +1031,7 @@ async function salvarFinanceiroNuvem(item, silencioso = false) {
     }
 }
 
-async function excluirFinanceiroNuvem(id) {
+async function excluirFinanceiroNuvem(id, silencioso = false) {
     if (!window.FS || !id) return true;
     try {
         await window.FS.deleteDoc(FINANCEIRO_COLLECTION, id);
@@ -1020,7 +1040,7 @@ async function excluirFinanceiroNuvem(id) {
         return true;
     } catch (error) {
         console.error(`Falha ao excluir financeiro/${id} no Firestore.`, error);
-        alert('Não foi possível excluir na nuvem agora. O registro foi mantido localmente para evitar divergência. Tente novamente em alguns instantes.');
+        if (!silencioso) alert('Não foi possível excluir na nuvem agora. O registro foi mantido localmente para evitar divergência. Tente novamente em alguns instantes.');
         return false;
     }
 }
@@ -2981,20 +3001,25 @@ function dataPagamentoFinanceiro(valor) {
     return new Date(texto);
 }
 
+// Um gasto pode ter nota, boleto e comprovante marcados como pagos: soma só o que gera cobrança
+// e a nota paga à vista (que não tem boleto).
+function totalPagoNoMesFinanceiro(lista, referencia = new Date()) {
+    return lista.filter(item => {
+        if (!item.pago || !item.pagoEm) return false;
+        const notaAVista = item.situacaoDocumento === 'PAGO_A_VISTA' && classeDocumentoFinanceiro(item) === 'nota';
+        if (!notaAVista && !financeiroGeraCobranca(item)) return false;
+        const dia = dataPagamentoFinanceiro(item.pagoEm);
+        return dia.getMonth() === referencia.getMonth() && dia.getFullYear() === referencia.getFullYear();
+    }).reduce((total, item) => total + Number(item.valor || 0), 0);
+}
+
 function calcularKpisFinanceiro() {
     const lista = obterLancamentosFinanceiros();
     const agora = new Date();
-    const mes = agora.getMonth();
-    const ano = agora.getFullYear();
-
     const cobrancas = lista.filter(financeiroGeraCobranca);
     const vencidos = cobrancas.filter(estaVencido).reduce((acc, item) => acc + Number(item.valor || 0), 0);
     const aberto = cobrancas.filter(item => !item.pago).reduce((acc, item) => acc + Number(item.valor || 0), 0);
-    const pagoMes = lista.filter(item => {
-        if (!item.pago || !item.pagoEm) return false;
-        const dt = dataPagamentoFinanceiro(item.pagoEm);
-        return dt.getMonth() === mes && dt.getFullYear() === ano;
-    }).reduce((acc, item) => acc + Number(item.valor || 0), 0);
+    const pagoMes = totalPagoNoMesFinanceiro(lista, agora);
 
     document.getElementById('financeiroKpiVencidos').textContent = formatarMoeda(vencidos);
     document.getElementById('financeiroKpiAberto').textContent = formatarMoeda(aberto);
@@ -3086,6 +3111,44 @@ function obterMembrosProcessoVinculoFinanceiro(lista, processoId) {
         .filter(Boolean);
 }
 
+// Junta documentos no mesmo processo (e os processos em que ja estavam). Devolve todos os que mudaram.
+function ligarDocumentosFinanceiro(lista, documentos, automatico = false) {
+    const processos = [...new Set(documentos.map(reg => reg.processoVinculoId).filter(Boolean))];
+    const membros = new Set(documentos.map(reg => reg.id));
+    processos.forEach(processoId => obterMembrosProcessoVinculoFinanceiro(lista, processoId).forEach(membro => membros.add(membro)));
+    const processoVinculoId = processos[0] || `proc_fin_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const agora = new Date().toISOString();
+    const afetados = lista.filter(registro => membros.has(registro.id));
+    afetados.forEach(registro => {
+        registro.processoVinculoId = processoVinculoId;
+        registro.processoVinculoStatus = 'CONFIRMADO';
+        registro.processoVinculoMembros = [...membros];
+        registro.processoVinculoConfirmadoEm = agora;
+        if (automatico) registro.processoVinculoAutomatico = true;
+        registro.processoVinculoSugestao = [];
+        registro.atualizadoEm = agora;
+    });
+    return afetados;
+}
+
+// Da baixa na conta que o comprovante paga: uma parcela por comprovante. Nota sem boleto = paga a vista.
+function baixarPeloComprovanteFinanceiro(comprovante, afetados, diretaId = '', motivo = '') {
+    const cobrancas = afetados.filter(registro => registro !== comprovante && financeiroGeraCobranca(registro));
+    const quitadaId = cobrancaQuitadaPeloComprovante(
+        { id: comprovante.id, valor: comprovante.valor, data: comprovante.dataEmissao },
+        cobrancas.map(c => ({ id: c.id, valor: c.valor, data: c.vencimento, pago: c.pago, comprovanteId: c.comprovanteId })), diretaId);
+    const conta = cobrancas.length ? cobrancas.find(c => c.id === (quitadaId || diretaId)) : afetados.find(registro => financeiroEhNotaFiscal(registro));
+    if (!conta) return false;
+    conta.comprovanteId = comprovante.id;
+    if (conta.pago) return false;
+    conta.pago = true;
+    conta.pagoEm = comprovante.dataEmissao || comprovante.vencimento || hojeISO();
+    conta.pagoOrigem = `Comprovante: ${comprovante.descricao || 'pagamento'}${motivo ? ` (${motivo})` : ''}`;
+    conta.pagoPor = window.App?.userName || '';
+    if (!cobrancas.length) conta.situacaoDocumento = 'PAGO_A_VISTA';
+    return true;
+}
+
 window.confirmarVinculoFinanceiro = async function(id, alvoId) {
     const lista = obterLancamentosFinanceiros();
     const item = lista.find(registro => registro.id === id);
@@ -3105,40 +3168,16 @@ window.confirmarVinculoFinanceiro = async function(id, alvoId) {
     ].join('\n'));
     if (!ok) return false;
 
-    const processoIds = new Set([item.processoVinculoId, alvo.processoVinculoId].filter(Boolean));
-    const membros = new Set([item.id, alvo.id]);
-    processoIds.forEach(processoId => obterMembrosProcessoVinculoFinanceiro(lista, processoId).forEach(membro => membros.add(membro)));
-    const processoVinculoId = [...processoIds][0] || `proc_fin_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    const agora = new Date().toISOString();
-    const membrosFinais = Array.from(membros);
-    const afetados = lista.filter(registro => membros.has(registro.id));
-
-    afetados.forEach(registro => {
-        registro.processoVinculoId = processoVinculoId;
-        registro.processoVinculoStatus = 'CONFIRMADO';
-        registro.processoVinculoMembros = membrosFinais;
-        registro.processoVinculoConfirmadoEm = agora;
-        registro.processoVinculoSugestao = [];
-        registro.atualizadoEm = agora;
-    });
-
-    // comprovante no processo = o boleto foi pago
-    const comprovante = afetados.find(registro => classeDocumentoFinanceiro(registro) === 'comprovante');
-    let baixados = 0;
-    if (comprovante) {
-        const dataPagamento = comprovante.dataEmissao || comprovante.vencimento || agora.slice(0, 10);
-        afetados.filter(registro => registro !== comprovante && financeiroGeraCobranca(registro) && !registro.pago).forEach(registro => {
-            registro.pago = true;
-            registro.pagoEm = dataPagamento;
-            registro.pagoOrigem = `Comprovante: ${comprovante.descricao || 'pagamento'}`;
-            registro.pagoPor = window.App?.userName || '';
-            baixados++;
-        });
-    }
+    const afetados = ligarDocumentosFinanceiro(lista, [item, alvo]);
+    // comprovante no processo = a conta foi paga
+    const comprovante = [item, alvo, ...afetados].find(registro => classeDocumentoFinanceiro(registro) === 'comprovante');
+    const direta = comprovante === item ? alvo : (comprovante === alvo ? item : null);
+    const baixados = comprovante && baixarPeloComprovanteFinanceiro(comprovante, afetados, direta?.id || '') ? 1 : 0;
     salvarLancamentosFinanceiros(lista);
     await Promise.all(afetados.map(registro => salvarFinanceiroNuvem(registro)));
+    if (comprovante) await sugerirVinculosFinanceiroSilencioso().catch(() => 0); // tira a sugestao das outras contas
     renderFinanceiro();
-    alert(`Vínculo financeiro confirmado.${baixados ? ` ${baixados} boleto(s) marcado(s) como pago pelo comprovante.` : ''}`);
+    alert(`Vínculo financeiro confirmado.${baixados ? ` A conta foi marcada como paga pelo comprovante.` : ''}`);
     return true;
 };
 
@@ -3154,6 +3193,7 @@ window.desvincularProcessoFinanceiro = async function(id) {
     const agora = new Date().toISOString();
     afetados.forEach(registro => {
         registro.processoVinculoId = null;
+        registro.comprovanteId = null;
         registro.processoVinculoStatus = 'DESVINCULADO';
         registro.processoVinculoMembros = [];
         registro.processoVinculoDesvinculadoEm = agora;
@@ -3724,11 +3764,7 @@ function renderPrevisaoFinanceiro() {
     const atrasados = abertos.filter(i => i.vencimento < hojeIso);
     const proximos = abertos.filter(i => i.vencimento >= hojeIso && i.vencimento <= fimIso).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
     const soma = l => l.reduce((s, i) => s + Number(i.valor || 0), 0);
-    const pagoMes = obterLancamentosFinanceiros().filter(i => {
-        if (!i.pago || !i.pagoEm) return false;
-        const d = dataPagamentoFinanceiro(i.pagoEm);
-        return d.getMonth() === hoje.getMonth() && d.getFullYear() === hoje.getFullYear();
-    }).reduce((s, i) => s + Number(i.valor || 0), 0);
+    const pagoMes = totalPagoNoMesFinanceiro(obterLancamentosFinanceiros(), hoje);
     const totalProx = soma(proximos), totalAtr = soma(atrasados);
     // agrupa por semana (ou por dia quando o período é de 7 dias)
     const grupos = new Map();
@@ -3831,7 +3867,7 @@ window.renderFinanceiro = function() {
     if (btnMarcarPagos) btnMarcarPagos.style.display = 'none';
 
     if (lista.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:28px; color:var(--text-muted);">${busca || filtroClasse !== 'TODOS' || filtroStatus !== 'TODOS' ? 'Nada encontrado com esse filtro.' : (financeiroAbaTela === 'pagar' ? 'Nenhuma conta em aberto.' : 'Nenhum documento aqui ainda.')}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:28px; color:var(--text-muted);">${busca || filtroClasse !== 'TODOS' || filtroStatus !== 'TODOS' ? 'Nada encontrado com esse filtro.' : (financeiroAbaTela === 'pagar' ? 'Nenhuma conta em aberto.' : 'Nenhum documento aqui ainda.')}</td></tr>`;
         renderCaixaConferenciaFinanceiro();
         mostrarLembretesFinanceiros();
         return;
@@ -3849,10 +3885,19 @@ window.renderFinanceiro = function() {
     tbody.innerHTML = lista.map(item => {
         const status = obterStatusItem(item);
         const duplicado = idsDuplicados.has(item.id);
-        const anexos = normalizarDocumentosVinculadosFinanceiro(item).map(doc => {
-            const meta = FINANCEIRO_DOC_CATEGORIAS[doc.categoria] || FINANCEIRO_DOC_CATEGORIAS.outro;
-            return `<button type="button" class="financeiro-doc-chip" style="--doc-color:${meta.cor};" onclick="window.abrirAnexoFinanceiro('${escapeJsStringFinanceiro(item.id)}', 'vinculado', '${escapeJsStringFinanceiro(doc.id)}')" title="Abrir ${escapeHtmlFinanceiro(meta.label)}: ${escapeHtmlFinanceiro(doc.nome || 'documento')}"><i class="fa-solid ${meta.icone}"></i><span>${escapeHtmlFinanceiro(meta.label)}</span></button>`;
-        }).join('');
+        const documentosLinha = normalizarDocumentosVinculadosFinanceiro(item);
+        // com o PDF anexado, o XML fica so na marca "XML" e no menu do lancamento
+        const xmlOculto = documentosLinha.length > 1 && financeiroEhNotaFiscal(item) ? anexoXmlFinanceiro(item) : null;
+        // o tipo ja e o botao que abre o arquivo; so aparece outro botao quando ha outro documento junto
+        const { principal, outros } = arquivoPrincipalDoLancamento(item.tipo, documentosLinha.filter(doc => doc.id !== xmlOculto?.id));
+        const botaoArquivo = (doc, rotulo, classeCss = '') => {
+            const meta = FINANCEIRO_DOC_CATEGORIAS[rotulo && doc.categoria === 'xml' ? 'nota_fiscal' : doc.categoria] || FINANCEIRO_DOC_CATEGORIAS.outro;
+            return `<button type="button" class="financeiro-doc-chip${classeCss}" style="--doc-color:${meta.cor};" onclick="window.abrirAnexoFinanceiro('${escapeJsStringFinanceiro(item.id)}', 'vinculado', '${escapeJsStringFinanceiro(doc.id)}')" title="Abrir arquivo: ${escapeHtmlFinanceiro(doc.nome || 'documento')}"><i class="fa-solid ${meta.icone}" aria-hidden="true"></i><span>${escapeHtmlFinanceiro(rotulo || meta.label)}</span></button>`;
+        };
+        const documentoCelula = (principal
+            ? botaoArquivo(principal, item.tipo, ' fin-doc-principal')
+            : `<span class="financeiro-tipo-pill">${escapeHtmlFinanceiro(item.tipo || 'Documento')}</span>${outros.length ? '' : '<small>Sem arquivo</small>'}`)
+            + outros.map(doc => botaoArquivo(doc)).join('');
         const criadoEm = dataHoraBR(item.criadoEm);
         const atualizadoEm = dataHoraBR(item.atualizadoEm);
         const tooltipLancamento = `Lançado no sistema em: ${criadoEm}${atualizadoEm !== criadoEm ? ` | Última alteração: ${atualizadoEm}` : ''}`;
@@ -3884,16 +3929,16 @@ window.renderFinanceiro = function() {
         return `
             <tr class="financeiro-row ${duplicado ? 'financeiro-row-duplicado' : ''}" title="${escapeHtmlFinanceiro(tooltipLancamento)}" onclick="window.toggleFinanceiroLinha('${escapeJsStringFinanceiro(item.id)}', event)">
                 <td><input type="checkbox" class="financeiro-check" value="${escapeHtmlFinanceiro(item.id)}" onchange="window.atualizarSelecaoFinanceiro()"></td>
-                <td><span class="financeiro-tipo-pill">${escapeHtmlFinanceiro(item.tipo || 'Documento')}</span></td>
-                <td class="financeiro-descricao-cell"><strong>${escapeHtmlFinanceiro(item.descricao || 'Sem descrição')}</strong>${financeiroAbaTela !== 'entrada' && financeiroPrecisaConferir(item) ? '<span class="fin-tag-conferir">Ainda não conferido</span>' : ''}${duplicado ? '<span class="financeiro-duplicado-badge"><i class="fa-solid fa-copy"></i> Possível duplicado</span>' : ''}${item.ia ? `<small class="financeiro-ia-line"><i class="fa-solid fa-wand-magic-sparkles"></i> IA ${escapeHtmlFinanceiro(item.ia.confianca || 'media')}${item.ia.fornecedor ? ` - ${escapeHtmlFinanceiro(item.ia.fornecedor)}` : ''}</small>` : ''}${vinculoRomaneio}${vinculoResumo}<small>${escapeHtmlFinanceiro(item.observacao || '')}</small></td>
+                <td class="fin-doc-celula">${documentoCelula}${ehNota && (notaVeioDoXml(item) || anexoXmlFinanceiro(item)) ? ' <span class="fin-tag-xml" title="Dados lidos do XML da nota">XML</span>' : ''}</td>
+                <td class="financeiro-descricao-cell"><strong>${escapeHtmlFinanceiro(item.descricao || 'Sem descrição')}</strong>${financeiroAbaTela !== 'entrada' && financeiroPrecisaConferir(item) ? '<span class="fin-tag-conferir">Ainda não conferido</span>' : ''}${duplicado ? '<span class="financeiro-duplicado-badge"><i class="fa-solid fa-copy"></i> Possível duplicado</span>' : ''}${item.ia && !notaVeioDoXml(item) ? `<small class="financeiro-ia-line"><i class="fa-solid fa-wand-magic-sparkles"></i> IA ${escapeHtmlFinanceiro(item.ia.confianca || 'media')}${item.ia.fornecedor ? ` - ${escapeHtmlFinanceiro(item.ia.fornecedor)}` : ''}</small>` : ''}${vinculoRomaneio}${vinculoResumo}<small>${escapeHtmlFinanceiro(item.observacao || '')}</small></td>
                 <td>${dataBR(dataExibicao)}${ehNota ? '<small>Emissão fiscal</small>' : ''}</td>
                 <td><strong>${formatarMoeda(item.valor)}</strong></td>
                 <td><span class="financeiro-status-badge ${status.classe}">${status.label}</span></td>
-                <td>${anexos || '<span style="color:var(--text-muted);">-</span>'}</td>
                 <td class="financeiro-acoes orq-coluna-acoes-fixa">
                     ${financeiroPrecisaConferir(item) ? `<button type="button" class="fin-btn fin-btn-baixa" onclick="event.stopPropagation(); window.editarFinanceiro('${escapeJsStringFinanceiro(item.id)}')" aria-label="Conferir ${escapeHtmlFinanceiro(item.descricao || 'documento')}">Conferir</button>` : itemNaAbaFinanceiro(item, 'pagar') ? `<button type="button" class="fin-btn fin-btn-baixa" onclick="event.stopPropagation(); window.alternarPagoFinanceiro('${escapeJsStringFinanceiro(item.id)}')" aria-label="Dar baixa em ${escapeHtmlFinanceiro(item.descricao || 'documento')}">Dar baixa</button>` : ''}
                     <details class="financeiro-row-menu" onclick="event.stopPropagation()"><summary title="Ações do lançamento" aria-label="Ações do lançamento"><i class="fa-solid fa-ellipsis"></i></summary><div class="financeiro-row-menu-items">
                         ${vinculoAcao}
+                        ${xmlOculto ? `<button type="button" class="btn-icon" onclick="event.stopPropagation(); window.abrirAnexoFinanceiro('${escapeJsStringFinanceiro(item.id)}', 'vinculado', '${escapeJsStringFinanceiro(xmlOculto.id)}')"><i class="fa-solid fa-code" aria-hidden="true"></i> Abrir XML</button>` : ''}
                         <button type="button" class="btn-icon financeiro-acao-ia" onclick="event.stopPropagation(); window.analisarFinanceiroDocumento('${item.id}')" title="Ler documento automaticamente" aria-label="Ler documento automaticamente"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Ler de novo</button>
                         <button type="button" class="btn-icon financeiro-acao-editar" onclick="event.stopPropagation(); window.editarFinanceiro('${item.id}')" title="Editar lançamento" aria-label="Editar lançamento"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Editar</button>
                         <button type="button" class="btn-icon financeiro-acao-pago" onclick="event.stopPropagation(); window.alternarPagoFinanceiro('${item.id}')" title="Marcar como pago ou não pago" aria-label="Marcar como pago ou não pago"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> ${item.pago ? 'Desfazer pagamento' : 'Marcar como pago'}</button>
@@ -3952,6 +3997,7 @@ function registrarEntradaFinanceiro(entrada) {
 // Diz onde o documento esta AGORA, para ele nunca "sumir" sem explicacao.
 function situacaoEntradaFinanceiro(entrada, porId) {
     if (entrada.estado === 'repetido') return { classe: 'neutro', texto: 'Já estava no sistema' };
+    if (entrada.estado === 'unido') return { classe: 'ok', texto: 'Juntado: XML e PDF da mesma nota' };
     const item = porId.get(entrada.id);
     if (!item) return entrada.id
         ? { classe: 'neutro', texto: 'Foi excluído' }
@@ -3959,7 +4005,12 @@ function situacaoEntradaFinanceiro(entrada, porId) {
     if (entrada.estado === 'lendo' && financeiroFilaLeitura) return { classe: 'andamento', texto: 'Lendo…' };
     const classeDoc = classeDocumentoFinanceiro(item);
     if (item.leituraFalhou && precisaLeituraCaixaFinanceiro(item)) return { classe: 'erro', texto: `Leitura falhou: ${item.leituraFalhou.motivo || 'confira'}` };
-    if (classeDoc === 'comprovante') return { classe: 'ok', texto: 'Comprovante: guardado em Pagos' };
+    if (classeDoc === 'comprovante') {
+        const conta = item.processoVinculoId && [...porId.values()].find(reg => reg.comprovanteId === item.id);
+        if (conta) return { classe: 'ok', texto: `Comprovante ligado: ${nomeLegivelCaixaFinanceiro(conta) || 'conta'} paga` };
+        if (financeiroTemVinculoSugerido(item)) return { classe: 'aviso', texto: 'Comprovante: diga de qual conta é, em Entrada' };
+        return item.processoVinculoId ? { classe: 'ok', texto: 'Comprovante ligado' } : { classe: 'aviso', texto: 'Comprovante em Pagos, sem conta igual' };
+    }
     if (financeiroPrecisaConferir(item) && lancamentoJaExisteCaixaFinanceiro(item)) return { classe: 'aviso', texto: 'Parece repetido: confira em Entrada' };
     if (financeiroPrecisaConferir(item)) return { classe: 'aviso', texto: camposFaltandoFinanceiro(item).length ? `Conferir: falta ${camposFaltandoFinanceiro(item).join(', ')}` : 'Pronto para aprovar' };
     if (item.pago) return { classe: 'ok', texto: 'Aprovado e pago' };
@@ -4146,6 +4197,19 @@ function iniciarBuscaAutomaticaEmailFinanceiro() {
     setTimeout(() => buscarEmailAutomaticoFinanceiro().catch(() => {}), 4000);
 }
 
+// Resultado de uma acao, sem travar a tela.
+function avisarFinanceiro(texto) {
+    document.getElementById('financeiroAvisoAcao')?.remove();
+    const aviso = document.createElement('div');
+    aviso.id = 'financeiroAvisoAcao';
+    aviso.className = 'fin-aviso-novo hide-on-print';
+    aviso.setAttribute('role', 'status');
+    aviso.innerHTML = `<span>${escapeHtmlFinanceiro(texto)}</span><button type="button" class="fin-aviso-fechar" aria-label="Fechar aviso">&times;</button>`;
+    aviso.querySelector('button').addEventListener('click', () => aviso.remove());
+    document.body.appendChild(aviso);
+    setTimeout(() => aviso.remove(), 8000);
+}
+
 // Aviso em qualquer tela do sistema quando chega documento novo.
 function avisarDocumentosEmailFinanceiro(qtd) {
     if (!qtd) return;
@@ -4260,13 +4324,26 @@ function anexoXmlFinanceiro(item = {}) {
         .find(doc => /\.xml$/i.test(doc?.nome || '') || /xml/i.test(doc?.tipo || '') || doc?.categoria === 'xml') || null;
 }
 
-function notaAguardandoEstoqueFinanceiro(item = {}) {
+function notaCompraSemEntradaFinanceiro(item = {}) {
     return financeiroEhNotaFiscal(item)
         && !item.vinculoRomaneioId
         && !item.entradaEstoqueEm
         && !item.entradaEstoqueIgnorada
-        && Boolean(anexoXmlFinanceiro(item))
-        && usuarioPodeAcessarEstoqueFinanceiro();
+        && notaTemProdutoEstoqueFinanceiro(item);
+}
+
+function notaAguardandoEstoqueFinanceiro(item = {}) {
+    return usuarioPodeAcessarEstoqueFinanceiro()
+        && (Boolean(anexoXmlFinanceiro(item)) || Boolean(item.estoquePendente) || financeiroPrecisaConferir(item))
+        && notaCompraSemEntradaFinanceiro(item);
+}
+
+// Nota so de servico, frete, energia, remessa ou madeira fica so no Financeiro. Nota de venda nossa tambem.
+function notaTemProdutoEstoqueFinanceiro(item = {}) {
+    if (nomeProprioFinanceiro(item.ia?.fornecedor || item.descricao || '')) return false;
+    const produtos = item.ia?.produtos || [];
+    if (!produtos.length) return Boolean(anexoXmlFinanceiro(item)) && !/NFS|CT-?E/i.test(item.ia?.fonteVencimento || '');
+    return produtos.some(produto => destinoProdutoNota(produto).destino === 'estoque');
 }
 
 // Documentos da caixa que ja tem lancamento igual salvo (mesmo arquivo, chave da NF-e etc.)
@@ -4423,6 +4500,21 @@ window.lerTodosCaixaFinanceiro = async function() {
     if (dups.length) await removerDuplicadosCaixaFinanceiro(dups);
 };
 
+// O XML nao aparece como documento separado: so a marca de que ele existe e foi usado na leitura.
+function selosNotaFinanceiro(item, boletosNota = []) {
+    if (!financeiroEhNotaFiscal(item)) return '';
+    const xml = notaVeioDoXml(item) || anexoXmlFinanceiro(item) ? ' <span class="fin-tag-xml" title="Dados lidos do XML da nota">XML</span>' : '';
+    return `${item.pago && !boletosNota.length ? ' · Paga à vista' : ''}${xml}`;
+}
+
+// Contas que o comprovante pode estar pagando (a nota que ja tem boleto nao conta: quem se paga e o boleto).
+function opcoesComprovanteFinanceiro(item) {
+    if (classeDocumentoFinanceiro(item) !== 'comprovante' || !financeiroTemVinculoSugerido(item)) return [];
+    const lista = obterLancamentosFinanceiros();
+    return item.processoVinculoSugestao.map(sg => lista.find(reg => reg.id === sg.registroId))
+        .filter(reg => reg && !boletosDaNotaFinanceiro(reg, lista).some(() => financeiroEhNotaFiscal(reg)));
+}
+
 function cartaoCaixaConferenciaFinanceiro(item) {
     const id = escapeJsStringFinanceiro(item.id);
     const faltando = camposFaltandoFinanceiro(item);
@@ -4430,23 +4522,28 @@ function cartaoCaixaConferenciaFinanceiro(item) {
     const sugestao = financeiroTemVinculoSugerido(item) ? item.processoVinculoSugestao[0] : null;
     const alvoSugestao = sugestao ? obterLancamentosFinanceiros().find(reg => reg.id === sugestao.registroId) : null;
     const ehNota = financeiroEhNotaFiscal(item);
-    const data = ehNota ? (item.dataEmissao ? `Emissão ${dataBR(item.dataEmissao)}` : 'Sem emissão') : (item.vencimento ? `Vence ${dataBR(item.vencimento)}` : 'Sem vencimento');
+    const data = ehNota ? (item.dataEmissao ? `Emissão ${dataBR(item.dataEmissao)}` : 'Sem emissão') : classeDocumentoFinanceiro(item) === 'comprovante' ? (item.dataEmissao ? `Pago em ${dataBR(item.dataEmissao)}` : 'Sem data') : (item.vencimento ? `Vence ${dataBR(item.vencimento)}` : 'Sem vencimento');
     const jaLancado = financeiroPrecisaConferir(item) ? lancamentoJaExisteCaixaFinanceiro(item) : null;
+    const boletosNota = ehNota ? boletosDaNotaFinanceiro(item) : [];
+    const paraEstoque = notaAguardandoEstoqueFinanceiro(item);
+    const contasComprovante = opcoesComprovanteFinanceiro(item);
     const estado = jaLancado
         ? `<span class="fin-caixa-tag vinculo">Já existe: ${escapeHtmlFinanceiro(jaLancado.descricao || jaLancado.tipo || 'registro')}${Number(jaLancado.valor) ? ` · ${formatarMoeda(jaLancado.valor)}` : ''}</span>`
         : item.leituraErro === 'senha' ? '<span class="fin-caixa-tag falta">PDF com senha: clique em Ler de novo e digite a senha</span>'
         : item.leituraFalhou && precisaLeituraCaixaFinanceiro(item) ? `<span class="fin-caixa-tag falha"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> Leitura falhou: ${escapeHtmlFinanceiro(item.leituraFalhou.motivo || '')}</span>`
         : financeiroPrecisaConferir(item)
         ? (pronto ? '<span class="fin-caixa-tag ok">Pronto para aprovar</span>' : `<span class="fin-caixa-tag falta">Falta: ${faltando.join(', ')}</span>`)
-        : (sugestao ? '<span class="fin-caixa-tag vinculo">Vínculo sugerido</span>' : '<span class="fin-caixa-tag vinculo">Nota de compra: dar entrada no estoque?</span>');
+        : (sugestao ? `<span class="fin-caixa-tag vinculo">${contasComprovante.length > 1 ? 'De qual conta é este comprovante?' : 'Vínculo sugerido'}</span>` : '<span class="fin-caixa-tag vinculo">Nota de compra: dar entrada no estoque?</span>');
     const botoes = [];
     if (jaLancado) botoes.push(`<button type="button" class="btn-primary" onclick="window.tirarRepetidosCaixaFinanceiro('${id}')">Tirar da caixa</button>`);
-    if (pronto && !jaLancado) botoes.push(`<button type="button" class="btn-primary" onclick="window.aprovarConferenciaFinanceiro('${id}')">Aprovar</button>`);
-    if (sugestao && alvoSugestao) botoes.push(`<button type="button" class="btn-secondary" onclick="window.confirmarVinculoFinanceiro('${id}', '${escapeJsStringFinanceiro(sugestao.registroId)}')">Vincular a ${escapeHtmlFinanceiro((alvoSugestao.tipo || 'documento').toLowerCase())}</button>`);
+    if (pronto && !jaLancado) botoes.push(`<button type="button" class="btn-primary" onclick="window.aprovarConferenciaFinanceiro('${id}')">${boletosProntosDaNotaFinanceiro(item).length ? 'Aprovar nota e boleto' : 'Aprovar'}</button>`);
+    if (pronto && !jaLancado && ehNota && !item.pago && !boletosNota.length && !(item.ia?.parcelas || []).length) botoes.push(`<button type="button" class="btn-secondary" onclick="window.aprovarNotaPagaAVistaFinanceiro('${id}')">Foi paga à vista</button>`);
+    if (contasComprovante.length > 1) contasComprovante.forEach(conta => botoes.push(`<button type="button" class="btn-secondary" onclick="window.confirmarVinculoFinanceiro('${id}', '${escapeJsStringFinanceiro(conta.id)}')">${financeiroEhNotaFiscal(conta) ? `Nota de ${dataBR(conta.dataEmissao)}` : `Vence ${dataBR(conta.vencimento)}`}</button>`));
+    else if (sugestao && alvoSugestao) botoes.push(`<button type="button" class="btn-secondary" onclick="window.confirmarVinculoFinanceiro('${id}', '${escapeJsStringFinanceiro(sugestao.registroId)}')">Vincular a ${escapeHtmlFinanceiro((alvoSugestao.tipo || 'documento').toLowerCase())}</button>`);
     if (anexoPrincipalCaixaFinanceiro(item)) botoes.push(`<button type="button" class="btn-secondary" onclick="window.abrirArquivoCaixaFinanceiro('${id}')" title="Ver o PDF ou a imagem"><i class="fa-regular fa-file-lines" aria-hidden="true"></i> Ver arquivo</button>`);
     if (financeiroPrecisaConferir(item) && !pronto) botoes.push(`<button type="button" class="btn-secondary" onclick="window.analisarFinanceiroDocumento('${id}')">Ler de novo</button>`);
-    if (notaAguardandoEstoqueFinanceiro(item)) {
-        botoes.push(`<button type="button" class="btn-secondary" onclick="window.darEntradaEstoqueNotaFinanceiro('${id}')">Entrada no estoque</button>`);
+    if (paraEstoque && !financeiroPrecisaConferir(item)) {
+        botoes.unshift(`<button type="button" class="btn-primary" onclick="window.darEntradaEstoqueNotaFinanceiro('${id}')">Colocar no estoque</button>`);
         botoes.push(`<button type="button" class="btn-secondary" onclick="window.ignorarEntradaEstoqueFinanceiro('${id}')">Não é do estoque</button>`);
     }
     botoes.push(`<button type="button" class="btn-secondary" onclick="window.editarFinanceiro('${id}')"><i class="fa-solid fa-pen-to-square" aria-hidden="true"></i> Editar</button>`);
@@ -4455,7 +4552,10 @@ function cartaoCaixaConferenciaFinanceiro(item) {
         <div class="fin-caixa-item${pronto ? ' is-pronto' : ''}">
             <div class="fin-caixa-info">
                 <strong title="${escapeHtmlFinanceiro(anexoPrincipalCaixaFinanceiro(item)?.nome || item.descricao || '')}">${escapeHtmlFinanceiro(nomeLegivelCaixaFinanceiro(item) || 'Sem descrição')}</strong>
-                <small>${escapeHtmlFinanceiro(item.tipo || 'Documento')} · ${data}${sugestao && alvoSugestao ? ` · combina com ${escapeHtmlFinanceiro(alvoSugestao.descricao || alvoSugestao.tipo || '')} (${escapeHtmlFinanceiro(sugestao.confianca || 'baixa')})` : ''}</small>
+                <small>${escapeHtmlFinanceiro(item.tipo || 'Documento')}${ehNota && item.ia?.numeroDocumento ? ` ${escapeHtmlFinanceiro(item.ia.numeroDocumento)}` : ''} · ${data}${selosNotaFinanceiro(item, boletosNota)}${sugestao && alvoSugestao ? ` · combina com ${escapeHtmlFinanceiro(alvoSugestao.descricao || alvoSugestao.tipo || '')} (${escapeHtmlFinanceiro(sugestao.confianca || 'baixa')})` : ''}</small>
+                ${boletosNota.map(b => `<small class="fin-caixa-junto"><i class="fa-solid fa-link" aria-hidden="true"></i> Boleto ${formatarMoeda(b.valor)}, vence ${b.vencimento ? dataBR(b.vencimento) : '(sem data)'}${b.pago ? ', pago' : ''}</small>`).join('')}
+                ${ehNota && !item.pago && !boletosNota.length && item.ia?.parcelas?.length ? `<small class="fin-caixa-junto"><i class="fa-regular fa-clock" aria-hidden="true"></i> Falta o boleto: vence ${item.ia.parcelas.slice(0, 3).map(p => dataBR(p.vencimento)).join(', ')}</small>` : ''}
+                ${paraEstoque && financeiroPrecisaConferir(item) ? '<small class="fin-caixa-junto"><i class="fa-solid fa-boxes-stacked" aria-hidden="true"></i> Ao aprovar, pergunta o que entra no estoque</small>' : ''}
                 ${estado}
             </div>
             <div class="fin-caixa-valor">${formatarMoeda(item.valor)}</div>
@@ -4472,7 +4572,9 @@ function renderCaixaConferenciaFinanceiro() {
     const notasEstoque = lista.filter(item => !financeiroPrecisaConferir(item) && !financeiroTemVinculoSugerido(item) && notaAguardandoEstoqueFinanceiro(item));
     financeiroIndiceConferidos = indiceConferidosFinanceiro(lista);
     const prontos = conferir.filter(item => !camposFaltandoFinanceiro(item).length && !lancamentoJaExisteCaixaFinanceiro(item));
-    const todosItens = [...prontos, ...conferir.filter(item => !prontos.includes(item)), ...vinculos, ...notasEstoque];
+    // boleto pronto aparece dentro do cartao da nota dele
+    const juntos = new Set(prontos.flatMap(item => boletosProntosDaNotaFinanceiro(item, lista)).map(item => item.id));
+    const todosItens = [...prontos.filter(item => !juntos.has(item.id)), ...conferir.filter(item => !prontos.includes(item)), ...vinculos, ...notasEstoque];
     const falhas = lista.filter(item => item.leituraFalhou && precisaLeituraCaixaFinanceiro(item));
     if (!falhas.length) financeiroCaixaSoFalhas = false;
     const itens = financeiroCaixaSoFalhas ? falhas : todosItens;
@@ -4514,23 +4616,39 @@ window.aprovarConferenciaFinanceiro = async function(id, renderizar = true) {
         alert(`Falta preencher: ${faltando.join(', ')}. Use Editar.`);
         return false;
     }
-    item.conferenciaStatus = 'conferido';
-    item.conferidoEm = new Date().toISOString();
-    item.conferidoPor = window.App?.userName || '';
-    item.atualizadoEm = new Date().toISOString();
+    const agora = new Date().toISOString();
+    const paraEstoque = notaAguardandoEstoqueFinanceiro(item);
+    const aprovados = [item, ...boletosProntosDaNotaFinanceiro(item, lista)];
+    aprovados.forEach(reg => Object.assign(reg, { conferenciaStatus: 'conferido', conferidoEm: agora, conferidoPor: window.App?.userName || '', atualizadoEm: agora }));
+    if (notaCompraSemEntradaFinanceiro(item)) item.estoquePendente = true; // quem aprova pode nao ter acesso ao Estoque
     salvarLancamentosFinanceiros(lista);
-    await salvarFinanceiroNuvem(item);
-    if (renderizar) renderFinanceiro();
+    await Promise.all(aprovados.map(reg => salvarFinanceiroNuvem(reg)));
+    if (renderizar) {
+        renderFinanceiro();
+        if (paraEstoque) await window.darEntradaEstoqueNotaFinanceiro(id);
+    }
     return true;
 };
+
+// Boletos ligados a nota, completos e ainda por conferir: aprovam junto com ela.
+function boletosProntosDaNotaFinanceiro(nota, lista = obterLancamentosFinanceiros()) {
+    if (!financeiroEhNotaFiscal(nota)) return [];
+    return boletosDaNotaFinanceiro(nota, lista).filter(item => financeiroPrecisaConferir(item) && !camposFaltandoFinanceiro(item).length && !lancamentoJaExisteCaixaFinanceiro(item));
+}
 
 window.aprovarProntosFinanceiro = async function() {
     financeiroIndiceConferidos = null;
     const prontos = obterLancamentosFinanceiros().filter(item => financeiroPrecisaConferir(item) && !camposFaltandoFinanceiro(item).length && !lancamentoJaExisteCaixaFinanceiro(item));
     if (!prontos.length) return;
     if (!confirm(`Aprovar ${prontos.length} documento(s) com fornecedor, valor e data já identificados?`)) return;
+    const notasEstoque = prontos.filter(notaAguardandoEstoqueFinanceiro).map(item => item.id);
     for (const item of prontos) await window.aprovarConferenciaFinanceiro(item.id, false);
     renderFinanceiro();
+    // uma nota por vez; fechar a janela para por aqui e as outras continuam na caixa
+    for (const [i, id] of notasEstoque.entries()) {
+        const acao = await window.darEntradaEstoqueNotaFinanceiro(id, notasEstoque.length > 1 ? `${i + 1} de ${notasEstoque.length}` : '');
+        if (acao !== 'lancar' && acao !== 'ignorar') break;
+    }
 };
 
 // Recalcula sugestoes de vinculo sem perguntar (so sugestoes; nada e juntado sozinho).
@@ -4562,18 +4680,57 @@ function textoDeDataUrlFinanceiro(dataUrl = '') {
     return new TextDecoder('utf-8').decode(bytes);
 }
 
-window.darEntradaEstoqueNotaFinanceiro = async function(id) {
+async function dadosNotaParaEstoqueFinanceiro(item) {
+    const nota = {
+        chave: chaveNotaFiscal(item), numero: String(item.ia?.numeroDocumento || '').split('/')[0], serie: item.ia?.serie || '', cnpj: item.ia?.cnpj || '',
+        emitente: item.ia?.fornecedor || item.descricao || '', dataEmissao: item.dataEmissao || '', valor: Number(item.valor || 0),
+        doXml: notaVeioDoXml(item), produtos: item.ia?.produtos || [], financeiroId: item.id
+    };
+    if (nota.produtos.length) return nota;
+    const xml = anexoXmlFinanceiro(item);
+    const anexo = xml ? await hidratarAnexoFinanceiro(xml) : null;
+    return anexo?.dados && window.lerXmlNotaEstoque ? { ...window.lerXmlNotaEstoque(textoDeDataUrlFinanceiro(anexo.dados)), financeiroId: item.id } : nota;
+}
+
+// Mostra os produtos da nota e, com o ok da pessoa, coloca no estoque. Devolve o que ela decidiu.
+window.darEntradaEstoqueNotaFinanceiro = async function(id, posicao = '') {
     const item = obterLancamentosFinanceiros().find(reg => reg.id === id);
-    const anexo = item ? await hidratarAnexoFinanceiro(anexoXmlFinanceiro(item)) : null;
-    if (!anexo?.dados) {
-        alert('O XML desta nota não está neste aparelho. Importe o XML aqui ou abra a nota no aparelho onde ela foi importada.');
-        return;
-    }
-    if (typeof window.abrirNotaFiscalNoEstoque !== 'function') {
+    if (!item) return '';
+    if (typeof window.entrarNotaNoEstoque !== 'function') {
         alert('O módulo de estoque ainda não carregou. Tente novamente em instantes.');
-        return;
+        return '';
     }
-    window.abrirNotaFiscalNoEstoque(textoDeDataUrlFinanceiro(anexo.dados), anexo.nome || 'nfe.xml', id);
+    try {
+        const nota = await dadosNotaParaEstoqueFinanceiro(item);
+        if (!nota.produtos.length) {
+            alert('Não encontrei os itens desta nota. Use "Ler de novo" ou importe o XML dela.');
+            return '';
+        }
+        const r = await window.entrarNotaNoEstoque(nota, { posicao });
+        if (r.acao === 'ignorar') await window.ignorarEntradaEstoqueFinanceiro(id);
+        if (r.acao === 'lancar') {
+            await window.marcarEntradaEstoqueFinanceiro(id);
+            renderFinanceiro();
+            avisarFinanceiro(r.lancados
+                ? `${r.lancados} ${r.lancados === 1 ? 'item entrou' : 'itens entraram'} no estoque.${r.repetidos ? ` ${r.repetidos} já tinha(m) entrado antes.` : ''}`
+                : 'Esta nota já tinha entrado no estoque. Nada foi somado de novo.');
+        }
+        return r.acao;
+    } catch (error) {
+        console.error('Entrada da nota no estoque falhou:', error);
+        alert(error.message || 'Não foi possível colocar a nota no estoque agora.');
+        return '';
+    }
+};
+
+// Nota em papel ou so em PDF, paga na hora da compra: aprova ja como paga e segue para o estoque.
+window.aprovarNotaPagaAVistaFinanceiro = async function(id) {
+    const lista = obterLancamentosFinanceiros();
+    const item = lista.find(reg => reg.id === id);
+    if (!item) return;
+    Object.assign(item, { situacaoDocumento: 'PAGO_A_VISTA', pago: true, pagoEm: item.dataEmissao || hojeISO(), pagoOrigem: 'Informado: paga à vista', pagoPor: window.App?.userName || '' });
+    salvarLancamentosFinanceiros(lista);
+    await window.aprovarConferenciaFinanceiro(id);
 };
 
 window.ignorarEntradaEstoqueFinanceiro = async function(id) {
@@ -4846,7 +5003,7 @@ window.revisarComprovantesFinanceiro = async function() {
 };
 
 // ===================== Conferência de boletos (e-mail x sistema) =====================
-function hojeIsoFinanceiro() { return new Date().toISOString().slice(0, 10); }
+function hojeIsoFinanceiro() { return hojeISO(); }
 function boletoAbertoFinanceiro(item) {
     return classeDocumentoFinanceiro(item) === 'boleto' && !item.pago;
 }
@@ -4878,7 +5035,7 @@ window.abrirConferenciaBoletosFinanceiro = async function() {
 
     const lista = obterLancamentosFinanceiros();
     const hoje = hojeIsoFinanceiro();
-    const em7 = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+    const em7 = hojeISO(7);
     const abertos = lista.filter(boletoAbertoFinanceiro);
     const vencidos = abertos.filter(i => i.vencimento && i.vencimento < hoje);
     const proximos = abertos.filter(i => i.vencimento && i.vencimento >= hoje && i.vencimento <= em7);
@@ -5109,7 +5266,13 @@ window.analisarFinanceiroDocumento = async function(id, silencioso = false, semE
     const lista = obterLancamentosFinanceiros();
     const item = lista.find(reg => reg.id === id);
     if (!item) return false;
-    const anexo = await hidratarAnexoFinanceiro(item.documento || normalizarDocumentosVinculadosFinanceiro(item).find(doc => doc.categoria !== 'comprovante'));
+    const xmlNota = anexoXmlFinanceiro(item);
+    const anexoXml = xmlNota ? await hidratarAnexoFinanceiro(xmlNota) : null;
+    if (notaVeioDoXml(item) && !anexoXml?.dados) {
+        if (!silencioso) alert('Esta nota já foi lida pelo XML, que é mais exato que o PDF. Para ler de novo, abra no aparelho onde o XML foi importado.');
+        return silencioso;
+    }
+    const anexo = anexoXml?.dados ? anexoXml : await hidratarAnexoFinanceiro(item.documento || normalizarDocumentosVinculadosFinanceiro(item).find(doc => doc.categoria !== 'comprovante'));
     if (!anexo?.dados) {
         if (!silencioso) alert('Este documento não possui arquivo local carregado para leitura. Abra ou anexe o PDF novamente para analisar.');
         return false;
@@ -5147,6 +5310,7 @@ window.analisarFinanceiroDocumento = async function(id, silencioso = false, semE
             atualizado.geraCobranca = false;
             atualizado.vencimento = '';
             atualizado.situacaoDocumento = 'PAGO_A_VISTA';
+            atualizado.dataEmissao = dados.dataEmissao || dados.emissao || item.dataEmissao || ''; // dia do pagamento
             atualizado.conferenciaStatus = 'conferido';
             atualizado.pastaFinanceira = 'comprovantes';
             atualizado.subpastaFinanceira = /SICREDI/.test(normalizarTexto(`${item.descricao} ${dados.banco || ''}`)) ? 'SICREDI' : 'OUTROS COMPROVANTES';
@@ -5173,7 +5337,7 @@ window.analisarFinanceiroDocumento = async function(id, silencioso = false, semE
         const mudancas = Object.fromEntries(Object.entries(atualizado).filter(([campo, valor]) => valor !== item[campo]));
         Object.assign(item, registroAtual, mudancas, { atualizadoEm: new Date().toISOString() });
         listaAtual[indiceAtual] = item;
-        if (item.tipo === 'COMPROVANTE' && !duplicado) setTimeout(() => vincularComprovanteAutomaticoFinanceiro(item.id).catch(() => 0), 0);
+        if (item.tipo === 'COMPROVANTE' && !duplicado && !silencioso) setTimeout(() => vincularComprovanteAutomaticoFinanceiro(item.id).catch(() => 0), 0);
         salvarLancamentosFinanceiros(listaAtual);
         await salvarFinanceiroNuvem(item, silencioso);
         if (!silencioso) renderFinanceiro();
@@ -5200,11 +5364,12 @@ async function analisarFinanceiroImportados(ids = []) {
     if (!ids.length) return;
     if (financeiroFilaLeitura) {
         financeiroFilaLeitura.ids.push(...ids);
+        financeiroFilaLeitura.lote.push(...ids);
         financeiroFilaLeitura.total += ids.length;
         renderStatusEntradaFinanceiro();
         return;
     }
-    const fila = { ids: [...ids], total: ids.length, feitos: 0 };
+    const fila = { ids: [...ids], lote: [...ids], total: ids.length, feitos: 0 };
     financeiroFilaLeitura = fila;
     const pedirSenhaAntes = financeiroPedirSenhaPdf;
     financeiroPedirSenhaPdf = false; // leitura automatica nao interrompe a pessoa; o cartao avisa que falta a senha
@@ -5232,9 +5397,15 @@ async function analisarFinanceiroImportados(ids = []) {
         financeiroFilaLeitura = null;
     }
     try {
-        await sugerirVinculosFinanceiroSilencioso();
+        // so mexe no que chegou agora ou ainda esta para conferir; o historico so muda em "Reorganizar"
+        const lote = new Set(fila.lote);
+        const emEntrada = reg => lote.has(reg.id) || financeiroPrecisaConferir(reg);
+        await unirXmlComPdfFinanceiro(emEntrada);
+        await vincularNotasBoletosFinanceiro(emEntrada);
         const comprovantes = obterLancamentosFinanceiros().filter(item => !item.processoVinculoId && classeDocumentoFinanceiro(item) === 'comprovante');
-        for (const item of comprovantes) await vincularComprovanteAutomaticoFinanceiro(item.id);
+        let ligados = 0;
+        for (const item of comprovantes) ligados += await vincularComprovanteAutomaticoFinanceiro(item.id, emEntrada);
+        if (ligados) await sugerirVinculosFinanceiroSilencioso();
     } catch (error) { console.warn('Sugestao automatica de vinculos falhou:', error); }
     renderFinanceiro();
 }
@@ -5735,7 +5906,6 @@ function injetarEstilosFinanceiro() {
         #financeiroListaBody .financeiro-col-data { width:80px; }
         #financeiroListaBody .financeiro-col-valor { width:84px; }
         #financeiroListaBody .financeiro-col-status { width:78px; }
-        #financeiroListaBody .financeiro-col-anexos { width:84px; }
         #financeiroListaBody .financeiro-col-acoes { width:156px; }
         .financeiro-table th { text-align:left; color:#475569; font-size:0.68rem; text-transform:uppercase; padding:9px 7px; border-bottom:1px solid #c9bba7; background:#efe7d8; overflow:hidden; }
         .financeiro-table td { padding:9px 7px; border-bottom:1px solid var(--fin-line); vertical-align:middle; font-size:.82rem; color:#0f172a; overflow:hidden; transition:background .16s ease, box-shadow .16s ease, transform .16s ease; }
@@ -6182,32 +6352,43 @@ window.reorganizarFinanceiro = async function() {
     alert(`${alterados.length} documento(s) reorganizado(s).${vinculados ? ` ${vinculados} nota(s) ligada(s) ao boleto da mesma compra.` : ''} Para voltar como estava, use "Desfazer reorganização".`);
 };
 
-// Liga sozinho nota <-> boleto quando a confianca e alta (mesmo numero de nota + CNPJ/valor, ou chave/linha digitavel).
-// Nao mexe em pagamento. Comprovante -> boleto continua pedindo confirmacao (porque da baixa).
-async function vincularNotasBoletosFinanceiro() {
+// XML e PDF da mesma nota viram um lancamento so: valem os dados do XML e os dois arquivos ficam anexados.
+async function unirXmlComPdfFinanceiro(emEntrada = () => true) {
+    let unidos = 0;
+    const idsXml = obterLancamentosFinanceiros().filter(item => financeiroEhNotaFiscal(item) && notaVeioDoXml(item)).map(item => item.id);
+    for (const id of idsXml) {
+        const lista = obterLancamentosFinanceiros();
+        const xml = lista.find(item => item.id === id);
+        const juncao = xml && lista.reduce((achou, item) => achou || (financeiroEhNotaFiscal(item) && (emEntrada(xml) || emEntrada(item)) ? unirXmlComPdf(xml, item) : null), null);
+        if (!juncao) continue;
+        const fica = { ...juncao.fica, documentosVinculados: combinarDocumentosFinanceiro(juncao.fica.documentosVinculados), atualizadoEm: new Date().toISOString() };
+        // primeiro grava o que fica; se a nuvem falhar, os dois continuam e a proxima leitura tenta de novo
+        if (!(await salvarFinanceiroNuvem(fica, true))) continue;
+        if (!(await excluirFinanceiroNuvem(juncao.sai.id, true))) { await salvarFinanceiroNuvem(lista.find(item => item.id === fica.id), true); continue; }
+        salvarLancamentosFinanceiros(obterLancamentosFinanceiros().filter(item => item.id !== juncao.sai.id).map(item => (item.id === fica.id ? fica : item)));
+        registrarEntradaFinanceiro({ id: juncao.sai.id, estado: 'unido', destino: fica.id });
+        unidos++;
+    }
+    return unidos;
+}
+
+// Liga sozinho cada boleto a nota dele: chave, numero da nota, parcela, mesmo e-mail ou CNPJ/razao social com o mesmo valor.
+// Se mais de uma nota servir, fica como sugestao. Nao mexe em pagamento. Vinculo desfeito pela pessoa nao volta.
+async function vincularNotasBoletosFinanceiro(emEntrada = () => true) {
     try { await sugerirVinculosFinanceiroSilencioso(); } catch (_) { return 0; }
     const lista = obterLancamentosFinanceiros();
-    const porId = new Map(lista.map(reg => [reg.id, reg]));
-    const agora = new Date().toISOString();
+    const notas = lista.filter(item => grupoVinculoFinanceiro(item) === 'NOTA_FISCAL' && item.processoVinculoStatus !== 'DESVINCULADO');
     const alterados = new Set();
     let ligados = 0;
-    lista.forEach(item => {
-        if (item.processoVinculoId || grupoVinculoFinanceiro(item) !== 'NOTA_FISCAL') return;
-        const sug = (item.processoVinculoSugestao || []).find(sg => sg.confianca === 'alta' && grupoVinculoFinanceiro(porId.get(sg.registroId) || {}) === 'BOLETO');
-        const alvo = sug && porId.get(sug.registroId);
-        if (!alvo) return;
-        const processoVinculoId = alvo.processoVinculoId || `proc_fin_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-        const membros = new Set([item.id, alvo.id, ...(alvo.processoVinculoMembros || [])]);
-        [item, alvo].forEach(reg => {
-            reg.processoVinculoId = processoVinculoId;
-            reg.processoVinculoStatus = 'CONFIRMADO';
-            reg.processoVinculoMembros = [...membros];
-            reg.processoVinculoConfirmadoEm = agora;
-            reg.processoVinculoAutomatico = true;
-            reg.processoVinculoSugestao = [];
-            reg.atualizadoEm = agora;
-            alterados.add(reg);
+    lista.filter(item => !item.processoVinculoId && item.processoVinculoStatus !== 'DESVINCULADO' && grupoVinculoFinanceiro(item) === 'BOLETO').forEach(boleto => {
+        const candidatas = obterSugestoesVinculoFinanceiro(boleto, notas).map(sg => {
+            const nota = notas.find(item => item.id === sg.registroId);
+            const cobrado = boletosDaNotaFinanceiro(nota, lista).reduce((soma, b) => soma + Number(b.valor || 0), 0);
+            return { id: nota.id, confianca: sg.confianca, dias: sg.dias, valor: nota.valor, cobrado };
         });
+        const nota = notas.find(item => item.id === notaDoBoleto(boleto, candidatas));
+        if (!nota || !(emEntrada(nota) || emEntrada(boleto))) return;
+        ligarDocumentosFinanceiro(lista, [nota, boleto], true).forEach(reg => alterados.add(reg));
         ligados++;
     });
     if (alterados.size) {
@@ -6216,6 +6397,11 @@ async function vincularNotasBoletosFinanceiro() {
         await salvarVariosFinanceiroNuvem([...alterados]);
     }
     return ligados;
+}
+
+function boletosDaNotaFinanceiro(nota, lista = obterLancamentosFinanceiros()) {
+    if (!nota?.processoVinculoId) return [];
+    return lista.filter(item => item.processoVinculoId === nota.processoVinculoId && item.id !== nota.id && financeiroGeraCobranca(item));
 }
 
 window.desfazerReorganizacaoFinanceiro = async function() {
@@ -6492,34 +6678,33 @@ window.abrirFornecedoresFinanceiro = function() {
 window.fecharFornecedoresFinanceiro = function() { document.getElementById('finFornOverlay')?.remove(); };
 
 
-// Comprovante com o MESMO codigo de barras/linha digitavel de um boleto: liga e da baixa sozinho
-// (certeza total). Outros casos ficam como sugestao para confirmar.
-async function vincularComprovanteAutomaticoFinanceiro(id) {
+// Comprovante importado: acha a conta que ele paga, liga (com a nota junto) e da baixa.
+// Mesmo codigo do boleto, ou mesmo CNPJ/razao social com o mesmo valor. Em duvida entre duas, pergunta.
+async function vincularComprovanteAutomaticoFinanceiro(id, emEntrada = () => true) {
     const lista = obterLancamentosFinanceiros();
     const comp = lista.find(reg => reg.id === id);
-    if (!comp || comp.processoVinculoId) return 0;
-    const sug = (comp.processoVinculoSugestao || []).find(sg => sg.confianca === 'alta' && /linha|barcode/.test(sg.motivo || ''));
-    const boleto = sug && lista.find(reg => reg.id === sug.registroId);
-    if (!boleto || classeDocumentoFinanceiro(boleto) !== 'boleto') return 0;
-    const agora = new Date().toISOString();
-    const processoVinculoId = boleto.processoVinculoId || `proc_fin_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    const membros = new Set([comp.id, boleto.id, ...(boleto.processoVinculoMembros || [])]);
-    const afetados = lista.filter(reg => membros.has(reg.id));
-    afetados.forEach(reg => {
-        reg.processoVinculoId = processoVinculoId;
-        reg.processoVinculoStatus = 'CONFIRMADO';
-        reg.processoVinculoMembros = [...membros];
-        reg.processoVinculoConfirmadoEm = agora;
-        reg.processoVinculoSugestao = [];
-        reg.atualizadoEm = agora;
-    });
-    if (!boleto.pago) {
-        boleto.pago = true;
-        boleto.pagoEm = comp.dataEmissao || agora.slice(0, 10);
-        boleto.pagoOrigem = `Comprovante: ${comp.descricao || 'pagamento'} (mesmo código do boleto)`;
-    }
+    if (!comp || comp.processoVinculoId || comp.processoVinculoStatus === 'DESVINCULADO') return 0;
+    const codigo = reg => chavesFortesVinculoFinanceiro(reg).find(chave => chave.startsWith('barcode:')) || '';
+    const resumo = reg => ({ id: reg.id, valor: reg.valor, cnpj: cnpjFornecedorFinanceiro(reg), fornecedor: chaveFornecedorVinculoFinanceiro(reg), codigo: codigo(reg) });
+    const contas = lista.filter(reg => {
+        if (reg.id === id || reg.comprovanteId) return false;
+        const classe = classeDocumentoFinanceiro(reg);
+        return classe === 'nota' ? !reg.vinculoRomaneioId && !boletosDaNotaFinanceiro(reg, lista).length : classe !== 'comprovante';
+    }).map(reg => ({
+        ...resumo(reg),
+        classe: classeDocumentoFinanceiro(reg) === 'nota' ? 'nota' : 'boleto',
+        pago: Boolean(reg.pago),
+        data: String((reg.pago && reg.pagoEm) || reg.vencimento || reg.dataEmissao || '').slice(0, 10)
+    }));
+    const achado = contaDoComprovante({ ...resumo(comp), data: String(comp.dataEmissao || '').slice(0, 10) }, contas);
+    if (achado.certeza !== 'certa') return 0;
+    const conta = lista.find(reg => reg.id === achado.ids[0]);
+    const mesmoCodigo = codigo(comp) && codigo(comp) === codigo(conta);
+    if (!mesmoCodigo && !emEntrada(comp) && !emEntrada(conta)) return 0;
+    const afetados = ligarDocumentosFinanceiro(lista, [conta, comp], true);
+    baixarPeloComprovanteFinanceiro(comp, afetados, conta.id, achado.motivo);
     salvarLancamentosFinanceiros(lista);
-    await Promise.all(afetados.map(reg => salvarFinanceiroNuvem(reg).catch(() => false)));
+    await Promise.all(afetados.map(reg => salvarFinanceiroNuvem(reg, true).catch(() => false)));
     renderFinanceiro();
     return 1;
 }

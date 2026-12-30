@@ -2075,3 +2075,39 @@ body.orquestra-theme .frc-menu { background: #fffdf7; }
 .fin-pdf-visor-barra span { font-size: .8rem; color: #64748b; }
 .fin-pdf-visor-paginas { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 12px; color: #fff; }
 .fin-pdf-visor-paginas img { width: 100%; max-width: 900px; background: #fff; box-shadow: 0 4px 18px rgba(0,0,0,.35); }
+
+/* ===== Nota fiscal: selo do XML, boleto junto e entrada no estoque ===== */
+.fin-tag-xml { display: inline-block; padding: 1px 6px; border-radius: 6px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8 !important; font-size: .68rem; font-weight: 700; vertical-align: 1px; }
+#view-financeiro .financeiro-tipo-pill { max-width: none; white-space: normal; border-radius: 8px; line-height: 1.15; text-align: center; }
+#financeiroCaixaConferencia .fin-caixa-junto i { width: 16px; color: #1d4ed8; }
+.est-ultima-compra { display: block; margin-top: 3px; font-size: .74rem; font-weight: 500; color: #475569 !important; }
+.ne-caixa { width: min(760px, 100%); grid-template-rows: auto auto auto minmax(0, 1fr) auto auto; }
+.ne-caixa h3 small { font-size: .8rem; font-weight: 600; color: #64748b !important; }
+.ne-caixa h3:focus { outline: none; }
+.ne-avisos { display: grid; gap: 6px; }
+.fin-baixa-caixa .ne-aviso { padding: 8px 10px; border-radius: 8px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e !important; font-size: .84rem; }
+.fin-baixa-caixa .ne-erro { color: #b91c1c !important; font-weight: 600; }
+.ne-item { display: grid; gap: 10px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 10px; }
+.ne-topo { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 10px; align-items: center; cursor: pointer; margin: 0 !important; }
+.ne-topo input { width: 18px !important; height: 18px !important; min-height: 0 !important; margin: 0; accent-color: #1d4ed8; }
+.ne-topo b { display: block; color: #1f1c18 !important; font-size: .9rem; overflow-wrap: anywhere; }
+.ne-topo small { color: #64748b !important; }
+.ne-tag { font-style: normal; font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.ne-tag.ok { background: #dcfce7; color: #166534; }
+.ne-tag.aviso { background: #fef3c7; color: #92400e; }
+.ne-campos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.ne-campos > div { display: grid; gap: 4px; min-width: 0; }
+.ne-campos .ne-largo { grid-column: 1 / -1; }
+.ne-campos label { margin: 0; font-size: .74rem; font-weight: 600; color: #475569 !important; }
+.ne-campos input, .ne-campos select { width: 100%; min-height: 40px; }
+.fin-baixa-caixa .ne-entra { padding: 8px 10px; border-radius: 8px; background: #f1f5f9; font-size: .86rem; color: #1f1c18 !important; }
+.ne-entra small { display: block; margin-top: 2px; color: #475569 !important; }
+.ne-caixa footer .btn-primary { background: #0f766e !important; border-color: #0f766e !important; color: #fff !important; }
+.ne-caixa footer .btn-primary:disabled { opacity: .55; }
+@media (max-width: 560px) {
+  .ne-campos { grid-template-columns: 1fr 1fr; }
+  .ne-topo { grid-template-columns: 20px minmax(0, 1fr); }
+  .ne-tag { grid-column: 2; justify-self: start; }
+  .ne-caixa footer .btn-primary { order: -1; width: 100%; }
+  .ne-caixa footer button { flex: 1 1 auto; }
+}

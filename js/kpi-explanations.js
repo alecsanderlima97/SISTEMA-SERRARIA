@@ -36,7 +36,7 @@
 
         'financeiroKpiVencidos': 'Soma dos documentos não pagos com vencimento anterior à data atual.',
         'financeiroKpiAberto': 'Soma dos documentos ainda em aberto, considerando os registros financeiros não pagos.',
-        'financeiroKpiPagoMes': 'Soma dos documentos marcados como pagos cuja data de pagamento está no mês atual.',
+        'financeiroKpiPagoMes': 'Soma das contas pagas no mês atual, sem repetir a nota e o comprovante do mesmo gasto.',
         'financeiroKpiQtd': 'Quantidade de registros financeiros cadastrados no sistema.',
         'financeiroKpiDespesas': 'Soma das despesas financeiras do período utilizado pelos indicadores.',
 

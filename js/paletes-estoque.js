@@ -4,13 +4,14 @@
 //   paletes: [{ modeloId, nome, qtd (+ entra / - sai) }]
 // O saldo e a soma dos movimentos. A madeira e a mesma do Cadastro de Medidas (produtoId).
 import { db, auth, collection, addDoc, getDocs } from './firebase-init.js';
+import { hojeISO } from './data-local.js?v=1';
 
 const COL = 'paletes_movimentos';
 const fmt = (n, d = 2) => Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
 const int = v => Math.max(0, Math.round(num(v)));
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => hojeISO();
 const TIPOS = { entrada: 'Compra de madeira', transferencia: 'Transferência do pátio', montagem: 'Montagem', venda: 'Venda (romaneio)', estorno_venda: 'Estorno de venda', ajuste: 'Ajuste' };
 
 let movimentos = [];

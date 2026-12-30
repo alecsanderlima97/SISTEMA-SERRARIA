@@ -1,5 +1,6 @@
 // Relatório de custos da frota: quem mais consome insumos (diesel/lubrificante), quem mais tem
 // manutenção e quem mais gasta com peças. Lê os dados já carregados pelo módulo de frotas.
+import { hojeISO } from './data-local.js?v=1';
 
 const RF = { periodo: '90', setor: 'TODOS', graficos: [] };
 const moeda = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -10,9 +11,24 @@ const CORES = { diesel: '#b45309', posto: '#2563eb', lub: '#7c3aed', pecas: '#dc
 function inicioPeriodo() {
     if (RF.periodo === 'TODOS') return '';
     if (RF.periodo === 'ANO') return `${new Date().getFullYear()}-01-01`;
-    return new Date(Date.now() - Number(RF.periodo) * 864e5).toISOString().slice(0, 10);
+    return hojeISO(-Number(RF.periodo));
 }
 const nomeVeiculo = v => v ? `${v.codigo ? v.codigo + ' · ' : ''}${v.modelo || 'Veículo'}${v.placa ? ` (${v.placa})` : ''}` : 'Veículo excluído';
+
+/**
+ * Consumo pelo horímetro/KM. O diesel do primeiro abastecimento com leitura (e o de antes dele)
+ * foi gasto antes dessa leitura, por isso fica de fora; o de depois da última também.
+ */
+export function consumoPorLeitura(abastecimentos) {
+    const lista = [...abastecimentos].sort((a, b) => String(a.data || '').localeCompare(String(b.data || '')) || Number(a.horimetro || 0) - Number(b.horimetro || 0));
+    const comLeitura = lista.map((a, i) => (Number(a.horimetro) > 0 ? i : -1)).filter(i => i >= 0);
+    const primeiro = comLeitura[0], ultimo = comLeitura[comLeitura.length - 1];
+    if (comLeitura.length < 2) return { rodado: 0, consumo: 0 };
+    const rodado = Number(lista[ultimo].horimetro) - Number(lista[primeiro].horimetro);
+    if (rodado <= 0) return { rodado: 0, consumo: 0 };
+    const litros = lista.slice(primeiro + 1, ultimo + 1).reduce((t, a) => t + Number(a.qtd || 0), 0);
+    return { rodado, consumo: litros / rodado };
+}
 
 function calcular() {
     const { frota = [], abastecimentos = [], manutencoes = [] } = window.obterDadosFrotaRelatorio?.() || {};
@@ -22,7 +38,7 @@ function calcular() {
     const doSetor = id => RF.setor === 'TODOS' || (porId.get(id)?.grupo || '') === RF.setor;
     const linhas = new Map();
     const linha = id => {
-        if (!linhas.has(id)) linhas.set(id, { id, v: porId.get(id), litrosDiesel: 0, rsDiesel: 0, rsPosto: 0, qtdLub: 0, rsLub: 0, manut: 0, corretivas: 0, preventivas: 0, rsPecas: 0, horas: [] });
+        if (!linhas.has(id)) linhas.set(id, { id, v: porId.get(id), litrosDiesel: 0, rsDiesel: 0, rsPosto: 0, qtdLub: 0, rsLub: 0, manut: 0, corretivas: 0, preventivas: 0, rsPecas: 0, diesel: [] });
         return linhas.get(id);
     };
     const meses = new Map();
@@ -35,7 +51,7 @@ function calcular() {
         if (a.tipo === 'LUBRIFICANTE') { l.qtdLub += Number(a.qtd || 0); l.rsLub += total; }
         else if (a.tipo === 'DIESEL_POSTO') { l.litrosDiesel += Number(a.qtd || 0); l.rsPosto += total; }
         else { l.litrosDiesel += Number(a.qtd || 0); l.rsDiesel += total; }
-        if (Number(a.horimetro) > 0 && a.tipo !== 'LUBRIFICANTE') l.horas.push(Number(a.horimetro));
+        if (a.tipo !== 'LUBRIFICANTE') l.diesel.push(a);
         mes(a.data).insumos += total;
     });
     manutencoes.filter(m => noPeriodo(m) && doSetor(m.veiculoId)).forEach(m => {
@@ -55,8 +71,7 @@ function calcular() {
     });
     const lista = [...linhas.values()].map(l => {
         const insumos = l.rsDiesel + l.rsPosto + l.rsLub;
-        const h = l.horas.length > 1 ? Math.max(...l.horas) - Math.min(...l.horas) : 0;
-        return { ...l, insumos, total: insumos + l.rsPecas, horasRodadas: h, litrosPorHora: h > 0 ? l.litrosDiesel / h : 0 };
+        return { ...l, insumos, total: insumos + l.rsPecas, consumo: consumoPorLeitura(l.diesel).consumo };
     }).sort((a, b) => b.total - a.total);
     return { lista, meses: [...meses.entries()].filter(([k]) => k !== 'sem data').sort(([a], [b]) => a.localeCompare(b)), pecas: [...pecasUsadas.values()].sort((a, b) => b.total - a.total) };
 }
@@ -68,10 +83,12 @@ function grafico(id, config) {
     if (!el || typeof window.Chart !== 'function') return;
     const cor = getComputedStyle(document.body).color || '#334155';
     const extraPlugins = config.options?.plugins || {};
+    // Na barra em pé o valor está em y; x é só a posição da barra.
+    const valorDica = c => { const v = config.options.indexAxis === 'y' ? c.parsed.x : c.parsed.y; return `${c.dataset.label}: ${config._fmt ? config._fmt(v) : moeda(v)}`; };
     config.options = Object.assign({ responsive: true, maintainAspectRatio: false, animation: false,
-        plugins: { legend: { labels: { color: cor, boxWidth: 12 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${config._fmt ? config._fmt(c.parsed.x ?? c.parsed.y) : moeda(c.parsed.x ?? c.parsed.y)}` } } },
+        plugins: { legend: { labels: { color: cor, boxWidth: 12 } }, tooltip: { callbacks: { label: valorDica } } },
         scales: { x: { stacked: Boolean(config._stack), ticks: { color: cor }, grid: { color: 'rgba(148,163,184,.15)' } }, y: { stacked: Boolean(config._stack), ticks: { color: cor }, grid: { color: 'rgba(148,163,184,.15)' } } } }, config.options || {});
-    config.options.plugins = Object.assign({ legend: { labels: { color: cor, boxWidth: 12 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${config._fmt ? config._fmt(c.parsed.x ?? c.parsed.y) : moeda(c.parsed.x ?? c.parsed.y)}` } } }, extraPlugins);
+    config.options.plugins = Object.assign({ legend: { labels: { color: cor, boxWidth: 12 } }, tooltip: { callbacks: { label: valorDica } } }, extraPlugins);
     if (config.options.indexAxis === 'y') {
         // nomes longos de veículo: corta no celular para o gráfico caber
         const max = window.innerWidth < 600 ? 14 : 34;
@@ -88,12 +105,10 @@ window.renderRelatorioFrota = function() {
     destruirGraficos();
     const { lista, meses, pecas } = calcular();
     const soma = k => lista.reduce((t, l) => t + Number(l[k] || 0), 0);
-    const top = lista.slice(0, 10);
-    const rot = top.map(l => nomeVeiculo(l.v));
     const maiorInsumo = [...lista].sort((a, b) => b.insumos - a.insumos)[0];
     const maisManut = [...lista].sort((a, b) => b.manut - a.manut)[0];
     const maisPecas = [...lista].sort((a, b) => b.rsPecas - a.rsPecas)[0];
-    const altura = Math.max(220, top.length * 34 + 60);
+    const altura = Math.max(220, Math.min(lista.length, 10) * 34 + 60);
     const botoesPeriodo = [['30', '30 dias'], ['90', '90 dias'], ['ANO', 'Este ano'], ['TODOS', 'Tudo']]
         .map(([v, t]) => `<button type="button" class="frel-chip${RF.periodo === v ? ' ativo' : ''}" aria-pressed="${RF.periodo === v}" onclick="window.frelPeriodo('${v}')">${t}</button>`).join('');
 
@@ -127,22 +142,22 @@ window.renderRelatorioFrota = function() {
     <div class="glass-panel frel-card">
         <h3>Ranking da frota</h3>
         <div class="frel-tabela-wrap"><table class="frel-tabela" data-no-column-resize="true">
-            <thead><tr><th>#</th><th>Veículo</th><th>Setor</th><th>Diesel (L)</th><th>L/hora</th><th>Insumos</th><th>Manut.</th><th>Peças</th><th>Custo total</th></tr></thead>
-            <tbody>${lista.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(nomeVeiculo(l.v))}</td><td>${esc(l.v?.grupo || '-')}</td><td>${num(l.litrosDiesel)}</td><td>${l.litrosPorHora ? num(l.litrosPorHora, 1) : '—'}</td><td>${moeda(l.insumos)}</td><td>${l.manut}${l.corretivas ? ` <small>(${l.corretivas} corr.)</small>` : ''}</td><td>${moeda(l.rsPecas)}</td><td><b>${moeda(l.total)}</b></td></tr>`).join('')}</tbody>
+            <thead><tr><th>#</th><th>Veículo</th><th>Setor</th><th>Diesel (L)</th><th>L por hora/km</th><th>Insumos</th><th>Manut.</th><th>Peças</th><th>Custo total</th></tr></thead>
+            <tbody>${lista.map((l, i) => `<tr><td>${i + 1}</td><td>${esc(nomeVeiculo(l.v))}</td><td>${esc(l.v?.grupo || '-')}</td><td>${num(l.litrosDiesel)}</td><td>${l.consumo ? num(l.consumo, l.consumo < 1 ? 2 : 1) : '—'}</td><td>${moeda(l.insumos)}</td><td>${l.manut}${l.corretivas ? ` <small>(${l.corretivas} corr.)</small>` : ''}</td><td>${moeda(l.rsPecas)}</td><td><b>${moeda(l.total)}</b></td></tr>`).join('')}</tbody>
         </table></div>
-        <p class="frel-nota">L/hora = litros de diesel ÷ horas rodadas pelo horímetro/KM informado nos abastecimentos do período.</p>
+        <p class="frel-nota">L por hora/km = diesel abastecido depois da primeira leitura ÷ horas ou km rodados entre a primeira e a última leitura do período.</p>
     </div>
     ${pecas.length ? `<div class="glass-panel frel-card"><h3>Peças que mais pesaram</h3><div class="frel-tabela-wrap"><table class="frel-tabela" data-no-column-resize="true">
         <thead><tr><th>Peça</th><th>Quantidade</th><th>Total</th></tr></thead>
         <tbody>${pecas.slice(0, 15).map(p => `<tr><td>${esc(p.nome)}</td><td>${num(p.qtd)}</td><td>${moeda(p.total)}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`}`;
 
     if (!lista.length) return;
-    const barraH = (id, datasets, extra = {}) => grafico(id, { type: 'bar', data: { labels: rot, datasets }, options: { indexAxis: 'y' }, ...extra });
-    barraH('frelInsumos', [
-        { label: 'Diesel (tanque)', data: top.map(l => l.rsDiesel), backgroundColor: CORES.diesel },
-        { label: 'Diesel (posto)', data: top.map(l => l.rsPosto), backgroundColor: CORES.posto },
-        { label: 'Lubrificante', data: top.map(l => l.rsLub), backgroundColor: CORES.lub }
-    ], { _stack: true });
+    const topInsumos = [...lista].sort((a, b) => b.insumos - a.insumos).slice(0, 10);
+    grafico('frelInsumos', { type: 'bar', _stack: true, data: { labels: topInsumos.map(l => nomeVeiculo(l.v)), datasets: [
+        { label: 'Diesel (tanque)', data: topInsumos.map(l => l.rsDiesel), backgroundColor: CORES.diesel },
+        { label: 'Diesel (posto)', data: topInsumos.map(l => l.rsPosto), backgroundColor: CORES.posto },
+        { label: 'Lubrificante', data: topInsumos.map(l => l.rsLub), backgroundColor: CORES.lub }
+    ] }, options: { indexAxis: 'y' } });
     const topPecas = [...lista].sort((a, b) => b.rsPecas - a.rsPecas).slice(0, 10);
     grafico('frelPecas', { type: 'bar', data: { labels: topPecas.map(l => nomeVeiculo(l.v)), datasets: [{ label: 'Peças', data: topPecas.map(l => l.rsPecas), backgroundColor: CORES.pecas }] }, options: { indexAxis: 'y', plugins: { legend: { display: false } } } });
     const topManut = [...lista].sort((a, b) => b.manut - a.manut).slice(0, 10);

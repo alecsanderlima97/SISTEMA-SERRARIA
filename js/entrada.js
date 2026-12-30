@@ -1,4 +1,5 @@
 import { db, auth, collection, addDoc, getDocs, doc, deleteDoc, updateDoc, onSnapshot } from './firebase-init.js';
+import { hojeISO } from './data-local.js?v=1';
 
 // ---- MÓDULO: ENTRADA DE MADEIRA E EMPREITEIROS ----
 
@@ -2551,7 +2552,7 @@ window.registrarPagamentoFechamentoExtracao = async function(id) {
     const pagamentos = Array.isArray(fechamento.pagamentos) ? [...fechamento.pagamentos] : [];
     pagamentos.push({
         id: `pag_${Date.now()}`,
-        data: new Date().toISOString().split('T')[0],
+        data: hojeISO(),
         dataHora: new Date().toISOString(),
         valor,
         forma,
@@ -2601,7 +2602,7 @@ window.quitarTodosFechamentosExtracaoPix = async function() {
     if (!ok) return;
 
     const usuario = getUsuarioAtualAuditoria();
-    const hoje = new Date().toISOString().split('T')[0];
+    const hoje = hojeISO();
     const atualizados = pendentes.map(f => {
         const saldo = Number(f.valorTotal || 0) - Number(f.valorPago || 0);
         const pagamentos = [...(Array.isArray(f.pagamentos) ? f.pagamentos : []), {

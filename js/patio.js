@@ -1,5 +1,6 @@
 import { db, auth, collection, addDoc, getDocs, doc, getDoc, deleteDoc, updateDoc, runTransaction } from './firebase-init.js';
 import { cargasDeTora, serradoPorDia } from './patio-toras-core.mjs?v=1';
+import { hojeISO } from './data-local.js?v=1';
 
 // ---- MÓDULO DE CONTROLE DE PÁTIO & ETIQUETAS ----
 
@@ -1558,7 +1559,7 @@ window.adicionarCubagemProducaoPatio = async function() {
     }
 
     const volumeUnidade = (esp / 100) * (larg / 100) * comp * pecas;
-    const dataRaw = producaoPatioRelatorioAtual.data || new Date().toISOString().slice(0, 10);
+    const dataRaw = producaoPatioRelatorioAtual.data || hojeISO();
     const novoItem = {
         id: Date.now().toString() + Math.random().toString(36).slice(2, 7),
         dataRaw,
@@ -3961,7 +3962,7 @@ window.aplicarFotoContagemPatio = async function(modo) {
         await sincronizarRelatorioProducaoPatioAtual();
         const itensAnteriores = clonarItensParaDesfazer(producaoPatioRelatorioAtual?.itens || []);
         if (modo === 'substituir') producaoPatioRelatorioAtual.itens = [];
-        const dataRaw = producaoPatioRelatorioAtual.data || new Date().toISOString().slice(0, 10);
+        const dataRaw = producaoPatioRelatorioAtual.data || hojeISO();
         itensNovos.forEach(({ linha, c, pecas }, idx) => {
             const volumeUnidade = (linha.espessura / 100) * (linha.largura / 100) * linha.comprimento * pecas;
             mesclarCubagemProducaoPatio({

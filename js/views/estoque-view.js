@@ -49,7 +49,6 @@
                             <button type="button" id="btnLerNotaFiscalEstoque" class="btn-primary" onclick="window.processarNotaFiscalEstoque()" style="height: 42px; padding: 10px 18px; display: inline-flex; align-items: center; gap: 8px;"><i class="fa-solid fa-magnifying-glass"></i> Ler nota</button>
                         </div>
                         <div id="statusNotaFiscalEstoque" class="estoque-nf-status" role="status" aria-live="polite" style="display: none; margin-top: 14px;"></div>
-                        <div id="previaNotaFiscalEstoque" style="display: none; margin-top: 20px;"></div>
                     </div>
                 </div>
 
