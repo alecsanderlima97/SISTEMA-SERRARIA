@@ -3,6 +3,7 @@
 // Three.js e carregado sob demanda, so quando o visualizador abre.
 
 import { historicoToras, lugaresDaPilha } from './patio-toras-core.mjs?v=1';
+import { LARGURA_PACOTE, alturaMaxima, maxPorFiada, melhorPacote, posicoesDaFiada, vaoDaFiadaCheia, vaoDoMeio } from './pacote-core.mjs?v=1';
 
 const THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
 const ORBIT_URL = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js';
@@ -59,26 +60,31 @@ const COR_CLASSE = { 1: 0x16a34a, 2: 0xeab308, 3: 0xdc2626 };
 // opts.regra = true: desenha as amarras pela regra (para calcular o padrao), ignorando p.am.
 // Senao, usa no maximo p.am amarras: primeiro o pezinho, depois as fiadas de amarra, depois o vao do meio.
 // Com 0 amarras o pacote fica todo grudado (sem pezinho e sem fiada de amarra).
+// Madeira mais comprida que 1,20 (ex.: 2,40): o pezinho e as amarras atravessadas sao pecas de 1,20, que nao
+// sao a medida do cliente. Entram no desenho e na altura (tipo 'apoio'), mas nao contam como peca nem m3.
 function tabuasDoPacote(p, origem = { x: 0, y: 0, z: 0 }, opts = {}) {
     const C = calc();
     const viga = C.ehViga(p);
     if (viga && Number(p.comp) <= 1.21) return vigaCurta(p, origem, opts);
     const e = p.esp / 100, l = p.larg / 100, L = p.comp;
-    const W = C.largPacote(p);
-    const vao = C.vaoMeio(p);
+    let W = C.largPacote(p);
     const folga = 0.0015; // separa visualmente as pecas
     const out = []; // {x,y,z, sx,sy,sz, tom, k (numero da peca), tipo}
-    let tipoAtual = 'amarra';
+    const semContar = L > 1.21;
+    let tipoAtual = semContar ? 'apoio' : 'amarra';
     const add = (x, y, z, sx, sy, sz, tom = 0) => out.push({ x: origem.x + x, y: origem.y + y, z: origem.z + z, sx, sy, sz, tom, k: out.length, tipo: tipoAtual });
     const porPonta = L < W - 0.01 ? 2 : 1;
     const posFileiras = viga ? 0 : Math.max(0, Math.floor((p.alt - 1) / 10));
     // orcamento de amarras
     let verba = viga || opts.regra ? Infinity : Math.max(0, Math.round(Number(p.am) || 0));
     const nPeRegra = viga ? 1 : 4;
-    const nPe = viga ? 1 : Math.min(nPeRegra, Math.floor(verba / 2));
-    if (!viga) verba -= nPe * 2;
-    const nFileiras = viga ? 0 : Math.min(posFileiras, Math.floor(verba / (2 * porPonta)));
-    if (!viga) verba -= nFileiras * 2 * porPonta;
+    const nPe = semContar ? nPeRegra : Math.min(nPeRegra, Math.floor(verba / 2));
+    if (!semContar) verba -= nPe * 2;
+    const nFileiras = semContar ? posFileiras : Math.min(posFileiras, Math.floor(verba / (2 * porPonta)));
+    if (!semContar) verba -= nFileiras * 2 * porPonta;
+    const meio = viga ? { vao: 0, pecas: [] } : vaoDoMeio({ l, e, cam: p.cam, blocos: nFileiras + 1, amarras: nFileiras === posFileiras ? verba : 0 });
+    const vao = meio.vao;
+    if (!viga && !nPe) W = Math.min(W, p.cam * l + vao); // sem pezinho, a largura e a das tabuas
 
     // pezinho: atravessado (ao longo de z) nas duas pontas; tabua: 4 pecas empilhadas, viga: 1 peca
     [0.04 + l / 2, L - 0.04 - l / 2].forEach(xc => {
@@ -86,28 +92,18 @@ function tabuasDoPacote(p, origem = { x: 0, y: 0, z: 0 }, opts = {}) {
     });
     let y = nPe * e;
 
-    // posicoes das tabuas na camada (com vao no meio quando 10 x 11 nao fecha 1,20)
-    const zs = [];
-    if (vao) {
-        const metade = Math.floor(p.cam / 2);
-        for (let c = 0; c < metade; c++) zs.push(c * l + l / 2);
-        const inicio2 = metade * l + vao;
-        for (let c = 0; c < p.cam - metade; c++) zs.push(inicio2 + c * l + l / 2);
-    } else {
-        const usado = p.cam * l, sobra = Math.max(0, W - usado) / 2;
-        for (let c = 0; c < p.cam; c++) zs.push(sobra + c * l + l / 2);
-    }
+    // o vao do meio so tem a largura das tabuinhas que vao nele; o que falta para 1,20 sai das beiradas
+    const zs = posicoesDaFiada(p.cam, l, vao, W);
     let yGrupoInicio = y;
-    let amarras = viga ? 0 : nPe * 2;
+    let amarras = semContar ? 0 : nPe * 2;
     let fileirasFeitas = 0;
     const camadasY = [];
-    // vao do meio: 4 tabuinhas em pe em cada bloco de 10 fiadas (contam como amarra)
+    // vao do meio: 4 tabuinhas em pe em cada bloco de 10 fiadas (contam como amarra);
+    // com menos amarras, divide por igual entre os blocos e o vao fecha junto
     const fecharVao = (yIni, yFim) => {
-        if (!vao) return;
-        const zIni = Math.floor(p.cam / 2) * l;
-        const n = Math.min(verba, 4); // sempre 4 por bloco (regra da serraria), mesmo com vao estreito
-        if (n <= 0) return;
-        verba -= n;
+        const n = meio.pecas[fileirasFeitas] || 0;
+        if (!vao || !n) return;
+        const zIni = zs[0] - l / 2 + Math.floor(p.cam / 2) * l;
         const passo = vao / n;
         for (let k = 0; k < n; k++) add(L / 2, (yIni + yFim) / 2, zIni + k * passo + passo / 2, L, (yFim - yIni) - folga, e - folga, 1);
         amarras += n;
@@ -122,12 +118,13 @@ function tabuasDoPacote(p, origem = { x: 0, y: 0, z: 0 }, opts = {}) {
                 add(xc + dir * (l + 0.004), yy + e / 2, W - L / 2, l - folga, e - folga, L, 2);
             }
         });
-        amarras += 2 * porPonta;
+        if (!semContar) amarras += 2 * porPonta;
     };
     for (let r = 0; r < p.alt; r++) {
         if (!viga && r > 0 && r % 10 === 0 && fileirasFeitas < nFileiras) {
             tipoAtual = 'amarra';
             fecharVao(yGrupoInicio, y);
+            if (semContar) tipoAtual = 'apoio';
             fileiraAmarra(y);
             fileirasFeitas++;
             y += e;
@@ -145,7 +142,7 @@ function tabuasDoPacote(p, origem = { x: 0, y: 0, z: 0 }, opts = {}) {
         for (let c = 0; c < Math.min(p.am, zs.length); c++) add(L / 2, y + e / 2, zs[c], L, e - folga, l - folga, 1);
         y += e;
     }
-    return { pecas: out, altura: y, largura: W, comprimento: L, amarras, camadasY, zs };
+    return { pecas: out, altura: y, largura: W, comprimento: L, amarras, camadasY, zs, z0: zs[0] - l / 2, z1: zs[zs.length - 1] + l / 2 };
 }
 
 // Pacote de viga de 1,20 (viga de 2,40 nao amarra): 1 pezinho em cada ponta, uma camada inteira
@@ -156,8 +153,10 @@ function tabuasDoPacote(p, origem = { x: 0, y: 0, z: 0 }, opts = {}) {
 function vigaCurta(p, origem, opts = {}) {
     const e = p.esp / 100, l = p.larg / 100, L = p.comp;
     const folga = 0.0015;
-    const vao = 1.2 - p.cam * l >= 0.03 ? 1.2 - p.cam * l : 0;
-    const W = vao ? 1.2 : Math.min(1.2, p.cam * l);
+    const sobra = LARGURA_PACOTE - p.cam * l;
+    const W = sobra >= 0.03 ? LARGURA_PACOTE : Math.min(LARGURA_PACOTE, p.cam * l);
+    // vao da fiada cheia; se a fiada cheia fecha 1,20 e tiraram viga, so o espaco de uma viga de cutelo
+    let vao = sobra >= 0.03 && p.cam > 1 ? vaoDaFiadaCheia(l) || Math.min(sobra, e + 0.006) : 0;
     const out = [];
     let tipo = 'amarra';
     const add = (x, y, z, sx, sy, sz, tom = 0) => out.push({ x: origem.x + x, y: origem.y + y, z: origem.z + z, sx, sy, sz, tom, k: out.length, tipo });
@@ -171,30 +170,25 @@ function vigaCurta(p, origem, opts = {}) {
     // pacote nao pode subir mais) as amarras vao no vao do meio, inclinadas, uma em cima da outra.
     const nMeioRegra = Math.max(1, Math.floor(L / l + 0.001));
     const modoVao = !opts.regra && vao > 0 && verba < nMeioRegra;
+    if (opts.regra && !vaoDaFiadaCheia(l)) vao = 0;
     const nMeio = !modoVao && p.alt >= 2 ? Math.min(nMeioRegra, verba) : 0;
     verba -= nMeio;
     const corte = Math.floor(p.alt / 2);
-    const zs = [];
-    if (vao) {
-        const metade = Math.floor(p.cam / 2);
-        for (let c = 0; c < metade; c++) zs.push(c * l + l / 2);
-        for (let c = 0; c < p.cam - metade; c++) zs.push(metade * l + vao + c * l + l / 2);
-    } else {
-        const sobra = Math.max(0, W - p.cam * l) / 2;
-        for (let c = 0; c < p.cam; c++) zs.push(sobra + c * l + l / 2);
-    }
+    if (verba <= 0) vao = 0; // sem amarra para o vao do meio: as duas metades encostam
+    const zs = posicoesDaFiada(p.cam, l, vao, W);
+    const zVao = zs[0] - l / 2 + Math.floor(p.cam / 2) * l + vao / 2;
     const camadasY = [];
+    const base0 = y;
     let yBloco = y;
     const fecharVao = (y0, y1) => {
         if (!vao || y1 <= y0) return;
-        const n = Math.min(3, verba);
+        const n = Math.min(3, nMeio && yBloco === base0 ? Math.ceil(verba / 2) : verba); // metade de baixo e metade de cima
         if (n <= 0) return;
         verba -= n; amarras += n;
         tipo = 'amarra';
         // vigas da mesma medida, de cutelo (em pe), uma em cima da outra dentro do vao
-        const zMeio = Math.floor(p.cam / 2) * l + vao / 2;
         const passoY = Math.min(l, (y1 - y0) / n);
-        for (let k = 0; k < n; k++) add(L / 2, y0 + passoY * k + passoY / 2, zMeio, L, passoY - folga, Math.min(e, vao) - folga, 1);
+        for (let k = 0; k < n; k++) add(L / 2, y0 + passoY * k + passoY / 2, zVao, L, passoY - folga, Math.min(e, vao) - folga, 1);
     };
     for (let r = 0; r < p.alt; r++) {
         if (r === corte && nMeio) {
@@ -218,16 +212,15 @@ function vigaCurta(p, origem, opts = {}) {
         for (let a = 0; a <= Math.PI / 2; a += 0.01) { if (e * Math.cos(a) + l * Math.sin(a) <= alvo) ang = a; else if (a > 0) break; }
         if (e > alvo) ang = 0;
         const vert = e * Math.sin(ang) + l * Math.cos(ang);
-        const zMeio = Math.floor(p.cam / 2) * l + vao / 2;
         const base = pe ? e : 0;
         const n = Math.min(verba, Math.max(0, Math.floor((y - base) / vert + 0.001)));
         tipo = 'amarra';
         for (let k = 0; k < n; k++) {
-            out.push({ x: origem.x + L / 2, y: origem.y + base + vert * k + vert / 2, z: origem.z + zMeio, sx: L - folga, sy: l - folga, sz: e - folga, tom: 1, k: out.length, tipo, rx: ang });
+            out.push({ x: origem.x + L / 2, y: origem.y + base + vert * k + vert / 2, z: origem.z + zVao, sx: L - folga, sy: l - folga, sz: e - folga, tom: 1, k: out.length, tipo, rx: ang });
         }
         verba -= n; amarras += n;
     } else fecharVao(yBloco, y);
-    return { pecas: out, altura: y, largura: W, comprimento: L, amarras, camadasY, zs };
+    return { pecas: out, altura: y, largura: W, comprimento: L, amarras, camadasY, zs, z0: zs[0] - l / 2, z1: zs[zs.length - 1] + l / 2 };
 }
 
 // etiqueta do pacote, no mesmo modelo da impressa no Controle de Producao (canto superior esquerdo da ponta)
@@ -287,13 +280,36 @@ function colarEtiqueta(dim, origem, p, lado = 1) {
     const mesh = new T.Mesh(geo, new T.MeshBasicMaterial({ map: texturaEtiqueta(p) }));
     const y = origem.y + dim.altura - alt / 2 - 0.012;
     const deslocX = dim.comprimento * 0.1 + 0.03 + larg / 2; // logo depois da fita da ponta
-    if (lado >= 0) mesh.position.set(origem.x + deslocX, y, origem.z + dim.largura + 0.004);
-    else mesh.position.set(origem.x + dim.comprimento - deslocX, y, origem.z - 0.004);
+    if (lado >= 0) mesh.position.set(origem.x + deslocX, y, origem.z + dim.z1 + 0.004);
+    else mesh.position.set(origem.x + dim.comprimento - deslocX, y, origem.z + dim.z0 - 0.004);
     cena.conteudo.add(mesh);
 }
 
 // amarras pela regra da serraria (pezinho + fiadas de amarra + tabuinhas do vao do meio)
 function amarrasPadrao(p) { return tabuasDoPacote(p, undefined, { regra: true }).amarras; }
+// pacote com mais madeira dentro de 1,20 de largura e da altura que deixa ir dois empilhados no caminhao
+function melhorConfiguracao(p, alturaCaminhao) {
+    const curta = Number(p.comp) <= 1.21, viga = calc().ehViga(p);
+    return melhorPacote(p, alturaMaxima(alturaCaminhao), (alt, cam) => {
+        const base = { ...p, alt, cam, am: 0 };
+        if (viga && !curta) return [{ am: 0, altura: tabuasDoPacote(base).altura }];
+        const regra = tabuasDoPacote(base, undefined, { regra: true });
+        const lista = [{ am: regra.amarras, altura: regra.altura }];
+        if (viga) { // viga grossa: sem a camada atravessada, so pezinho e vigas no vao do meio
+            const noVao = tabuasDoPacote({ ...base, am: 1 + Math.max(1, Math.floor(p.comp * 100 / p.larg + 0.001)) });
+            lista.push({ am: noVao.amarras, altura: noVao.altura });
+        }
+        return lista;
+    });
+}
+const textoConfig = c => `${c.alt} × ${c.cam}${c.am ? ` + ${c.am}` : ''}`;
+// o que passa do limite do caminhao, em texto
+function avisoPacote(p, alturaCaminhao) {
+    const limite = alturaMaxima(alturaCaminhao), altura = tabuasDoPacote(p).altura, max = maxPorFiada(p.larg / 100), avisos = [];
+    if (altura > limite + 0.001) avisos.push(`Altura ${fmt(altura, 2)} m passa do limite de ${fmt(limite, 2)} m (dois pacotes empilhados no caminhão).`);
+    if (p.cam > max) avisos.push(`Cabem no máximo ${max} por fiada em 1,20 m.`);
+    return avisos.join(' ');
+}
 window.amarrasPadraoPacote = p => (calc() ? amarrasPadrao(p) : 0);
 
 // numeros para contar: fiadas (1..alt) na quina da ponta e tabuas da fiada de cima (1..cam)
@@ -334,7 +350,7 @@ function numerarPacote(dim, off, p) {
     dim.camadasY.forEach((y, i) => {
         const sp = rotuloNumero(i + 1, (i + 1) % 10 === 0);
         sp.scale.set(h * 1.6, h, 1);
-        sp.position.set(xFace, off.y + y, off.z + dim.largura + h * 1.1);
+        sp.position.set(xFace, off.y + y, off.z + dim.z1 + h * 1.1);
         cena.conteudo.add(sp);
     });
     const yTopo = off.y + dim.altura + h * 0.9;
@@ -359,12 +375,13 @@ function numerarPacote(dim, off, p) {
 
 // fitas verdes (3) em volta do pacote
 function fitasDoPacote(dim, origem = { x: 0, y: 0, z: 0 }) {
+    const { z0 = 0, z1 = dim.largura } = dim; // onde comecam e terminam as tabuas (o patio manda so a caixa)
     const out = [];
     [0.1, 0.5, 0.9].forEach(f => {
         const x = origem.x + dim.comprimento * f;
-        out.push({ x, y: origem.y + dim.altura + 0.002, z: origem.z + dim.largura / 2, sx: 0.025, sy: 0.004, sz: dim.largura + 0.01 });
-        out.push({ x, y: origem.y + dim.altura / 2, z: origem.z - 0.003, sx: 0.025, sy: dim.altura, sz: 0.004 });
-        out.push({ x, y: origem.y + dim.altura / 2, z: origem.z + dim.largura + 0.003, sx: 0.025, sy: dim.altura, sz: 0.004 });
+        out.push({ x, y: origem.y + dim.altura + 0.002, z: origem.z + (z0 + z1) / 2, sx: 0.025, sy: 0.004, sz: z1 - z0 + 0.01 });
+        out.push({ x, y: origem.y + dim.altura / 2, z: origem.z + z0 - 0.003, sx: 0.025, sy: dim.altura, sz: 0.004 });
+        out.push({ x, y: origem.y + dim.altura / 2, z: origem.z + z1 + 0.003, sx: 0.025, sy: dim.altura, sz: 0.004 });
     });
     return out;
 }
@@ -672,15 +689,16 @@ function desenharPacote(p) {
     numerarPacote(dim, off, p);
     cotas({ x0: off.x, x1: off.x + dim.comprimento, y0: 0, y1: dim.altura, z0: off.z, z1: off.z + dim.largura });
     const tiradas = dim.pecas.filter(b => fora.has(b.k));
-    const tabFora = tiradas.filter(b => b.tipo === 'tabua').length, amFora = tiradas.length - tabFora;
-    const pecas = p.alt * p.cam + (p.am || 0) - tiradas.length;
+    const tabFora = tiradas.filter(b => b.tipo === 'tabua').length, amFora = tiradas.filter(b => b.tipo === 'amarra').length;
+    const pecas = p.alt * p.cam + (p.am || 0) - tabFora - amFora;
+    const apoios = dim.pecas.filter(b => b.tipo === 'apoio' && !fora.has(b.k)).length;
     colarEtiqueta(dim, off, { ...p, pecasTotal: pecas });
     if (!atual.manterCamera) enquadrar(0, dim.altura / 2, 0, Math.max(dim.comprimento, dim.altura, dim.largura) / 1.35, [0.8, 0.45, 1]);
     atual.manterCamera = false;
     atualizarBotoesPecas(sel.size, tiradas.length);
     const m3 = (p.esp / 100) * (p.larg / 100) * p.comp * pecas;
-    const menos = tiradas.length ? ` − ${tabFora ? `${tabFora} tábua(s)` : ''}${tabFora && amFora ? ' − ' : ''}${amFora ? `${amFora} amarra(s)` : ''}` : '';
-    return `Pacote ${C.ehViga(p) ? 'de viga ' : ''}(${p.alt}×${p.cam})${p.am ? ` + ${p.am}${C.ehViga(p) && p.comp > 1.21 ? ' pç' : ' am'}` : ''}${menos}: ${fmt(dim.comprimento, 2)} × ${fmt(dim.largura, 2)} × ${fmt(dim.altura, 2)} m · ${pecas} peças · ${fmt(m3, 3)} m³${!(C.ehViga(p) && p.comp > 1.21) && dim.amarras !== (p.am || 0) ? ` · desenho tem ${dim.amarras} am (o resto não cabe pela regra)` : ''}${sel.size ? ` · ${sel.size} selecionada(s)` : ''}`;
+    const menos = tabFora || amFora ? ` − ${tabFora ? `${tabFora} tábua(s)` : ''}${tabFora && amFora ? ' − ' : ''}${amFora ? `${amFora} amarra(s)` : ''}` : '';
+    return `Pacote ${C.ehViga(p) ? 'de viga ' : ''}(${p.alt}×${p.cam})${p.am ? ` + ${p.am}${C.ehViga(p) && p.comp > 1.21 ? ' pç' : ' am'}` : ''}${menos}: ${fmt(dim.comprimento, 2)} × ${fmt(dim.largura, 2)} × ${fmt(dim.altura, 2)} m · ${pecas} peças · ${fmt(m3, 3)} m³${!(C.ehViga(p) && p.comp > 1.21) && dim.amarras !== (p.am || 0) ? ` · desenho tem ${dim.amarras} am (o resto não cabe pela regra)` : ''}${apoios ? ` · pezinho e amarras de 1,20 (${apoios}) fora da conta` : ''}${sel.size ? ` · ${sel.size} selecionada(s)` : ''}`;
 }
 
 function atualizarBotoesPecas(nSel, nFora) {
@@ -1281,7 +1299,7 @@ function garantirModal() {
     modal.innerHTML = `
       <div class="v3d-caixa">
         <header class="v3d-topo">
-          <div><h3 id="v3dTitulo">Visualização 3D</h3><p id="v3dInfo"></p></div>
+          <div><h3 id="v3dTitulo">Visualização 3D</h3><p id="v3dInfo"></p><p id="v3dAlerta" class="v3d-alerta" role="status" hidden></p></div>
           <button type="button" class="v3d-fechar" aria-label="Fechar" onclick="window.fecharVisualizador3D()">×</button>
         </header>
         <div class="v3d-barra">
@@ -1300,6 +1318,7 @@ function garantirModal() {
             <label>Fiadas<input id="v3dPacAlt" type="number" min="1" step="1"></label>
             <label>Por fiada<input id="v3dPacCam" type="number" min="1" step="1"></label>
             <label><span id="v3dPacAmRot">Amarras</span><input id="v3dPacAm" type="number" min="0" step="1"></label>
+            <button type="button" class="v3d-pac-orig" id="v3dPacMelhor" title="Mais madeira dentro de 1,20 m de largura e da altura que deixa empilhar dois no caminhão" hidden></button>
             <button type="button" class="v3d-pac-orig" id="v3dPacOrig">Voltar ao cadastro</button>
             <button type="button" class="v3d-pac-orig v3d-pac-salvar" id="v3dPacSalvar" hidden>Salvar no cadastro</button>
             <button type="button" class="v3d-pac-orig v3d-peca-tirar" id="v3dPecaTirar" hidden>Tirar peças</button>
@@ -1390,6 +1409,15 @@ function garantirModal() {
         clearTimeout(esperaPac);
         esperaPac = setTimeout(() => { if (String(e.target.value).trim() !== '') lerPac(e); }, 250);
     }));
+    $('v3dPacMelhor').addEventListener('click', () => {
+        const m = atual.produto && melhorConfiguracao(atual.produto, atual.caminhao.alt);
+        if (!m) return;
+        atual.produto = { ...atual.produto, alt: m.alt, cam: m.cam, am: m.am };
+        atual.pecaSel = new Set(); atual.pecaFora = new Set();
+        atual.manterCamera = true;
+        desenhar();
+        $('v3dPacAlt').focus(); // o botao some quando ja esta no melhor
+    });
     $('v3dPecaTirar').addEventListener('click', () => {
         atual.pecaFora = atual.pecaFora || new Set();
         (atual.pecaSel || new Set()).forEach(k => atual.pecaFora.add(k));
@@ -1428,6 +1456,7 @@ function desenhar() {
     if (!modal || !cena) return;
     const abas = modal.querySelector('.v3d-abas');
     const vistas = document.getElementById('v3dPalVistas');
+    document.getElementById('v3dAlerta').hidden = true;
     const lista = document.getElementById('v3dLista');
     if (lista) lista.hidden = atual.modo !== 'montar' && atual.modo !== 'patio';
     if (atual.modo !== 'patio' && cena.scene) ajustarSombra(12);
@@ -1516,6 +1545,13 @@ function desenhar() {
     document.getElementById('v3dPacCam').value = atual.produto.cam;
     document.getElementById('v3dPacAm').value = atual.produto.am || 0;
     document.getElementById('v3dPacAmRot').textContent = calc().ehViga(atual.produto) && atual.produto.comp > 1.21 ? 'Peças a mais' : 'Amarras';
+    const melhor = atual.aba === 'tabua' ? null : melhorConfiguracao(atual.produto, atual.caminhao.alt);
+    const btMelhor = document.getElementById('v3dPacMelhor');
+    btMelhor.hidden = !melhor || (melhor.alt === atual.produto.alt && melhor.cam === atual.produto.cam && melhor.am === (atual.produto.am || 0));
+    if (melhor) btMelhor.textContent = `Usar o melhor: ${textoConfig(melhor)}`;
+    const alerta = document.getElementById('v3dAlerta');
+    alerta.textContent = atual.aba === 'tabua' ? '' : avisoPacote(atual.produto, atual.caminhao.alt);
+    alerta.hidden = !alerta.textContent;
     const o = atual.produtoOriginal;
     const mudou = !!o && !(o.alt === atual.produto.alt && o.cam === atual.produto.cam && (o.am || 0) === (atual.produto.am || 0));
     document.getElementById('v3dPacOrig').hidden = !mudou;

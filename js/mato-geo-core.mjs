@@ -1,6 +1,6 @@
 // Mato no mapa: leitura de KML do Google Earth, área do contorno e parcelas do contrato (cálculo puro).
 
-const R_TERRA = 6378137; // metros (WGS84)
+const R_TERRA = 6371010; // raio médio em metros, o mesmo do Google Earth (com o do equador a área saía 0,22% maior)
 export const HA_POR_ALQUEIRE_PAULISTA = 2.42;
 
 /** Lê o texto de um KML e devolve os polígonos [[{lat,lng}...], ...] e o nome do primeiro Placemark. */
@@ -46,6 +46,13 @@ export function areaContorno(poligonos = []) {
     const m2 = poligonos.reduce((t, pol) => t + areaM2(pol), 0);
     const hectares = m2 / 10000;
     return { m2, hectares, alqueiresPaulista: hectares / HA_POR_ALQUEIRE_PAULISTA };
+}
+
+/** Área para mostrar: a do contorno quando o tamanho digitado veio dele; senão, a do tamanho digitado (em ha). */
+export function hectaresDoMato({ poligono, areaValor, areaUnidade }, hectaresDigitados) {
+    if (!(poligono?.length >= 3) || areaUnidade !== 'alqueire_paulista') return hectaresDigitados;
+    const area = areaContorno([poligono]);
+    return Number(area.alqueiresPaulista.toFixed(2)) === Number(areaValor) ? area.hectares : hectaresDigitados;
 }
 
 export function centroide(poligonos = []) {
