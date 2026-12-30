@@ -3,7 +3,9 @@
 export const LARGURA_PACOTE = 1.2;
 export const ALTURA_PACOTE = 1.2;
 const FOLGA = 0.004;
-const TOLERANCIA = 0.002; // variação de serra aceita na largura
+// No pátio, 10 x 11,5 leva 4 amarras em pé por bloco e fica com 1,22: até aí é pacote normal.
+export const LARGURA_MAXIMA = 1.22;
+const ARREDONDA = 0.0045; // o que ainda aparece como 1,22 na tela
 
 export const maxPorFiada = l => Math.max(1, Math.floor(LARGURA_PACOTE / l + 0.001));
 
@@ -30,10 +32,10 @@ export function vaoDoMeio({ l, e, cam, blocos, amarras, porBloco = 4 }) {
     return { vao: Math.max(vao, pecas[0] * e), pecas };
 }
 
-/** Quantas tabuinhas em pé (até 4) cabem no vão da fiada cheia sem o pacote passar de 1,20. */
-export const cabemNoVao = (l, e) => Math.min(4, Math.floor((vaoDaFiadaCheia(l) + TOLERANCIA) / e));
+/** Quantas tabuinhas em pé (até 4) vão no meio da fiada cheia sem o pacote passar da largura máxima. */
+export const cabemNoVao = (l, e) => Math.min(4, Math.floor((LARGURA_MAXIMA + ARREDONDA - maxPorFiada(l) * l) / e));
 
-export const passaDaLargura = largura => largura > LARGURA_PACOTE + TOLERANCIA + 1e-9;
+export const passaDaLargura = largura => largura > LARGURA_MAXIMA + ARREDONDA + 1e-9;
 
 /** Centro de cada tábua da fiada, com o pacote centrado no pezinho: o que falta sai das beiradas. */
 export function posicoesDaFiada(cam, l, vao, largura) {
@@ -45,7 +47,7 @@ export function posicoesDaFiada(cam, l, vao, largura) {
 export const alturaMaxima = alturaCaminhao => Math.min(ALTURA_PACOTE, alturaCaminhao > 0 ? alturaCaminhao / 2 : ALTURA_PACOTE);
 
 /**
- * Pacote com mais peças que cabe em 1,20 de largura e na altura máxima.
+ * Pacote com mais peças que cabe na largura e na altura máximas.
  * opcoes(alt, cam) devolve as montagens possíveis: [{ am, altura }], a preferida primeiro.
  */
 export function melhorPacote({ esp, larg }, alturaMax, opcoes) {
