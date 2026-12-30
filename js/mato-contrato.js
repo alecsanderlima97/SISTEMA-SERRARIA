@@ -1,6 +1,6 @@
 // Mapa > mato: importação do contorno (KML/KMZ do Google Earth), mapa com os contornos,
 // parcelas do contrato e valor do empreiteiro no mato. Cálculos em mato-geo-core.mjs.
-import { lerKml, areaContorno, centroide, simplificar, parcelasContrato, situacaoPrazoCorte } from './mato-geo-core.mjs?v=1';
+import { lerKml, areaContorno, centroide, simplificar, parcelasContrato, situacaoPrazoCorte } from './mato-geo-core.mjs?v=2';
 import { lerCoordenadas, lerReferencia, contornoCruzado } from './mapa-core.mjs?v=3';
 
 const $ = id => document.getElementById(id);
@@ -41,6 +41,9 @@ async function lerArquivoContorno(file) {
     return file.text();
 }
 
+// Os m² vêm primeiro para comparar com a medida do Google Earth.
+const textoArea = a => `${Math.round(a.m2).toLocaleString('pt-BR')} m² · ${nf(a.hectares)} ha · ${nf(a.alqueiresPaulista)} alqueires paulista`;
+
 // Contorno novo preenche a área em alqueire paulista e a localização pelo centro.
 function aplicarContorno(pontos, arquivo) {
     const area = areaContorno([pontos]);
@@ -66,7 +69,7 @@ async function importarContorno(file) {
         const maior = poligonos.reduce((a, b) => (areaContorno([b]).m2 > areaContorno([a]).m2 ? b : a));
         const area = aplicarContorno(simplificar(maior), file.name);
         if (nome && $('mapaNomeMato') && !$('mapaNomeMato').value.trim()) $('mapaNomeMato').value = nome.toUpperCase();
-        status.textContent = `${file.name}: ${nf(area.alqueiresPaulista)} alqueires paulista (${nf(area.hectares)} ha). Clique em Salvar mato.`;
+        status.textContent = `${file.name}: ${textoArea(area)}. Clique em Salvar mato.`;
         atualizar();
     } catch (err) {
         status.textContent = err.message || 'Não foi possível ler o arquivo.';
@@ -231,7 +234,7 @@ function textoDesenho() {
     $('mapaDesenhoDesfazer').disabled = !pontos.length;
     $('mapaLocalStatus').textContent = cruzado ? 'As linhas se cruzaram. Arraste um ponto ou desfaça o último.'
         : pontos.length < 3 ? `Clique em volta da área, ponto por ponto (${pontos.length} de no mínimo 3).`
-            : `${pontos.length} pontos · ${nf(areaContorno([pontos]).alqueiresPaulista)} alqueires paulista. Arraste os pontos para ajustar e clique em Concluir.`;
+            : `${pontos.length} pontos · ${textoArea(areaContorno([pontos]))}. Arraste os pontos para ajustar e clique em Concluir.`;
 }
 function encerrarDesenho() {
     if (!desenho) return;
@@ -251,7 +254,7 @@ function concluirDesenho() {
     const pontos = simplificar(desenho.pontos);
     encerrarDesenho();
     const area = aplicarContorno(pontos, '');
-    $('mapaKmlStatus').textContent = `Contorno desenhado: ${nf(area.alqueiresPaulista)} alqueires paulista (${nf(area.hectares)} ha).`;
+    $('mapaKmlStatus').textContent = `Contorno desenhado: ${textoArea(area)}.`;
     $('mapaLocalStatus').textContent = 'Área contornada. Clique em Salvar mato para guardar.';
     atualizar();
 }
@@ -329,7 +332,7 @@ function atualizar() {
     const status = $('mapaKmlStatus');
     if (status && tem && /Nenhum contorno/.test(status.textContent)) {
         const a = areaContorno([poligonoAtual()]);
-        status.textContent = `Contorno${$('mapaPoligono').dataset.arquivo ? ` (${$('mapaPoligono').dataset.arquivo})` : ''}: ${nf(a.alqueiresPaulista)} alqueires paulista (${nf(a.hectares)} ha)`;
+        status.textContent = `Contorno${$('mapaPoligono').dataset.arquivo ? ` (${$('mapaPoligono').dataset.arquivo})` : ''}: ${textoArea(a)}`;
     } else if (status && !tem) status.textContent = 'Nenhum contorno';
     renderParcelas();
     desenharMapa();

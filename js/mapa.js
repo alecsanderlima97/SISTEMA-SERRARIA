@@ -1,5 +1,5 @@
 import { db, collection, getDocs, addDoc, doc, updateDoc, deleteDoc } from './firebase-init.js';
-import { parcelasContrato, situacaoPrazoCorte } from './mato-geo-core.mjs?v=1';
+import { parcelasContrato, situacaoPrazoCorte, hectaresDoMato } from './mato-geo-core.mjs?v=2';
 import { custoRealMato, parcelasPagasMato } from './mato-custo-core.mjs?v=3';
 import { mesclarMatos, lerReferencia, resumoViagens } from './mapa-core.mjs?v=3';
 import { hojeISO } from './data-local.js?v=1';
@@ -101,9 +101,10 @@ function areaEmHectares(item = {}) {
 }
 
 function resumoConversaoArea(item = {}) {
-    const hectares = areaEmHectares(item);
-    if (!Number.isFinite(hectares)) return 'Esta unidade não tem conversão de área.';
-    return `${formatarNumero(hectares)} ha | ${formatarNumero(hectares / 2.42)} alq. paulista | ${formatarNumero(hectares / 4.84)} alq. mineiro`;
+    const digitados = areaEmHectares(item);
+    if (!Number.isFinite(digitados)) return 'Esta unidade não tem conversão de área.';
+    const hectares = hectaresDoMato(item, digitados);
+    return `${formatarNumero(hectares * 10000, 0)} m² | ${formatarNumero(hectares)} ha | ${formatarNumero(hectares / 2.42)} alq. paulista | ${formatarNumero(hectares / 4.84)} alq. mineiro`;
 }
 
 function entradaPertenceAoMato(entrada = {}, mato = {}) {
