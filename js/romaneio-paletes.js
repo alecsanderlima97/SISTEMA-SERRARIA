@@ -320,6 +320,27 @@ window.HistoricoPaletes = {
             </div></td></tr>`).join('');
     },
     async imprimir(id) { const r = historico.find(x => x.id === id); if (r) imprimir(r); },
+    relatorio(termo = '', inicio = '', fim = '') {
+        const R = window.Relatorio;
+        const itens = historico.filter(r => (!termo || `${r.cliente} ${r.numero}`.toLowerCase().includes(termo))
+            && (!inicio || String(r.data || '') >= inicio) && (!fim || (r.data && r.data <= fim)));
+        if (!itens.length) return alert('Nenhum romaneio de paletes neste período.');
+        const qtd = r => (r.itens || []).reduce((acc, i) => acc + int(i.qtd), 0);
+        const total = itens.reduce((acc, r) => acc + num(r.total), 0);
+        const paletes = itens.reduce((acc, r) => acc + qtd(r), 0);
+        const modelos = new Map();
+        itens.forEach(r => (r.itens || []).forEach(i => modelos.set(i.nome || 'Palete', (modelos.get(i.nome || 'Palete') || 0) + int(i.qtd))));
+        R.abrir({
+            titulo: 'Vendas de paletes', periodo: R.periodo(inicio, fim), filtros: [termo ? `Busca: ${termo}` : ''], arquivo: `vendas-paletes-${inicio}-${fim}`,
+            kpis: [{ rotulo: 'Romaneios', valor: itens.length }, { rotulo: 'Paletes', valor: R.numero(paletes, 0) }, { rotulo: 'Total', valor: R.moeda(total) }],
+            secoes: [
+                { titulo: 'Por modelo', colunas: ['Modelo', { t: 'Quantidade', num: true }], linhas: [...modelos.entries()].sort((a, b) => b[1] - a[1]).map(([nome, n]) => [nome, R.numero(n, 0)]), total: ['Total', R.numero(paletes, 0)] },
+                { titulo: 'Romaneios', colunas: ['Data', 'Romaneio', 'Cliente', 'Paletes', { t: 'Valor', num: true }],
+                    linhas: itens.map(r => [R.data(r.data), r.numero, r.cliente, (r.itens || []).map(i => `${int(i.qtd)} × ${i.nome}`).join(', '), R.moeda(num(r.total))]),
+                    total: [{ v: 'Total', colunas: 4 }, R.moeda(total)] }
+            ]
+        });
+    },
     async editar(id) {
         const r = historico.find(x => x.id === id);
         if (!r) return;

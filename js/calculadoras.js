@@ -850,7 +850,7 @@ function seloPagamentoSubproduto(venda = {}) {
     const detalhe = pago && dataBaixa && !Number.isNaN(dataBaixa.getTime())
         ? ` title="Pago em ${dataBaixa.toLocaleDateString('pt-BR')} as ${dataBaixa.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}${venda.pagamento?.usuario ? ` por ${venda.pagamento.usuario}` : ''}"`
         : ' title="Pagamento pendente"';
-    return `<span${detalhe} style="display:inline-flex; align-items:center; gap:5px; justify-content:center; min-width:82px; padding:4px 8px; border-radius:999px; font-size:11px; font-weight:900; border:1px solid ${pago ? 'rgba(34,197,94,.45)' : 'rgba(245,158,11,.45)'}; color:${pago ? '#4ade80' : '#fbbf24'}; background:${pago ? 'rgba(34,197,94,.12)' : 'rgba(245,158,11,.12)'};"><i class="fa-solid ${pago ? 'fa-circle-check' : 'fa-clock'}"></i>${pago ? 'Pago' : 'Pendente'}</span>`;
+    return `<span${detalhe} style="display:inline-flex; align-items:center; gap:5px; justify-content:center; min-width:82px; padding:4px 8px; border-radius:999px; font-size:11px; font-weight:900; border:1px solid ${pago ? 'rgba(34,197,94,.45)' : 'rgba(245,158,11,.45)'}; color:${pago ? '#15603a' : '#8a4b08'}; background:${pago ? 'rgba(34,197,94,.12)' : 'rgba(245,158,11,.12)'};"><i class="fa-solid ${pago ? 'fa-circle-check' : 'fa-clock'}"></i>${pago ? 'Pago' : 'Pendente'}</span>`;
 }
 
 function criarBotoesAcoesSubproduto(id, venda = {}) {
@@ -1034,54 +1034,47 @@ window.salvarFechamentoSubprodutos = async function() {
 };
 
 window.gerarRelatorioFechamentoSubprodutos = function() {
+    const R = window.Relatorio;
     const inicio = document.getElementById('subRelDataInicio')?.value || '';
     const fim = document.getElementById('subRelDataFim')?.value || '';
-    let itens = obterItensParaFechamentoSubprodutos();
+    const itens = obterItensParaFechamentoSubprodutos();
     if (!itens.length) {
-        alert('Selecione cargas ou informe um periodo com lancamentos.');
+        alert('Selecione cargas ou informe um período com lançamentos.');
         return;
     }
-    itens = itens.sort(ordenarSubprodutosConformeFiltro);
-    const resumo = {};
+    const valor = v => Number(v.total || 0);
+    const somar = lista => lista.reduce((acc, v) => acc + valor(v), 0);
+    const quantidade = lista => R.somarPorUnidade(lista, v => v.quantidade, v => v.unidade);
+    const pago = v => String(v.statusPagamento || '').toUpperCase() === 'PAGO';
+    const materiais = new Map();
     itens.forEach(v => {
-        const key = v.tipo || 'SEM MATERIAL';
-        if (!resumo[key]) resumo[key] = { qtd: 0, total: 0, viagens: 0, unidade: v.unidade || 'm3' };
-        resumo[key].qtd += Number(v.quantidade || 0);
-        resumo[key].total += Number(v.total || 0);
-        resumo[key].viagens += 1;
+        const nome = v.tipo || 'Sem material';
+        if (!materiais.has(nome)) materiais.set(nome, []);
+        materiais.get(nome).push(v);
     });
-    const linhas = itens.map(v => `
-        <tr>
-            <td>${v.data ? new Date(v.data + 'T12:00:00').toLocaleDateString('pt-BR') : '-'}</td>
-            <td><strong>${v.romaneio || '-'}</strong></td>
-            <td>${v.cliente || '-'}</td>
-            <td>${v.tipo || '-'}</td>
-            <td>${v.placaCaminhao || '-'}</td>
-            <td style="text-align:right;">${Number(v.quantidade || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} ${v.unidade || 'm3'}</td>
-            <td style="text-align:right;">R$ ${Number(v.valorUnitario || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-            <td style="text-align:right; font-weight:800;">R$ ${Number(v.total || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td>
-        </tr>
-    `).join('');
-    const resumoHtml = Object.entries(resumo).map(([tipo, r]) => `
-        <tr><td>${tipo}</td><td style="text-align:center;">${r.viagens}</td><td style="text-align:right;">${r.qtd.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} ${r.unidade}</td><td style="text-align:right;">R$ ${r.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td></tr>
-    `).join('');
-    const totalGeral = itens.reduce((acc, v) => acc + Number(v.total || 0), 0);
-    const quantidadeGeral = itens.reduce((acc, v) => acc + Number(v.quantidade || 0), 0);
-    const periodo = `${inicio ? new Date(inicio + 'T12:00:00').toLocaleDateString('pt-BR') : 'Inicio'} a ${fim ? new Date(fim + 'T12:00:00').toLocaleDateString('pt-BR') : 'Fim'}`;
-    const html = `
-        <div class="doc-header"><div><img src="logo.png" class="doc-logo" onerror="this.style.display='none'"><p>Serraria Vanmarte</p></div><div class="doc-title"><h1>Fechamento de Subprodutos</h1><p>${periodo}</p></div></div>
-        <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:14px 0 18px;">
-            <div style="padding:12px; border:1px solid #cbd5e1; border-radius:6px;"><small>CARREGAMENTOS</small><strong style="display:block; font-size:20px;">${itens.length}</strong></div>
-            <div style="padding:12px; border:1px solid #cbd5e1; border-radius:6px;"><small>QUANTIDADE TOTAL</small><strong style="display:block; font-size:20px;">${quantidadeGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>
-            <div style="padding:12px; border:1px solid #cbd5e1; border-radius:6px;"><small>VALOR TOTAL</small><strong style="display:block; font-size:20px;">R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</strong></div>
-        </div>
-        <h3>Resumo</h3>
-        <table class="doc-table"><thead><tr><th>Material</th><th>Viagens</th><th>Quantidade</th><th>Total</th></tr></thead><tbody>${resumoHtml}</tbody></table>
-        <h3>Carregamentos</h3>
-        <table class="doc-table"><thead><tr><th>Data</th><th>Rom.</th><th>Cliente</th><th>Material</th><th>Placa</th><th>Qtd</th><th>Valor Un.</th><th>Total</th></tr></thead><tbody>${linhas}</tbody></table>
-        <h2 style="text-align:right;">TOTAL GERAL: R$ ${totalGeral.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</h2>
-    `;
-    window.DocActions.printHtml({ title: `Fechamento Subprodutos - ${periodo}`, contentHtml: html });
+    const clientes = [...new Set(itens.map(v => v.cliente || ''))];
+    const total = somar(itens);
+    const aReceber = somar(itens.filter(v => !pago(v)));
+    R.abrir({
+        titulo: 'Fechamento de subprodutos',
+        periodo: R.periodo(inicio, fim),
+        filtros: [clientes.length === 1 && clientes[0] ? `Cliente: ${clientes[0]}` : '', subprodutosSelecionadosRelatorio.size ? 'Só as cargas marcadas' : ''],
+        arquivo: `fechamento-subprodutos-${inicio}-${fim}`,
+        kpis: [
+            { rotulo: 'Carregamentos', valor: itens.length },
+            { rotulo: 'Quantidade', valor: quantidade(itens) },
+            { rotulo: 'Total', valor: R.moeda(total) },
+            { rotulo: 'A receber', valor: R.moeda(aReceber), nota: `Recebido ${R.moeda(total - aReceber)}` }
+        ],
+        secoes: [
+            { titulo: 'Por material', colunas: ['Material', { t: 'Viagens', num: true }, { t: 'Quantidade', num: true }, { t: 'Valor', num: true }],
+                linhas: [...materiais.entries()].map(([nome, lista]) => [nome, lista.length, quantidade(lista), R.moeda(somar(lista))]),
+                total: ['Total', itens.length, quantidade(itens), R.moeda(total)] },
+            { titulo: 'Carregamentos', colunas: ['Data', 'Romaneio', 'Cliente', 'Material', 'Placa', { t: 'Quantidade', num: true }, { t: 'Valor un.', num: true }, { t: 'Total', num: true }],
+                linhas: itens.map(v => [R.data(v.data), { v: v.romaneio, forte: true }, { v: v.cliente, sub: pago(v) ? 'Pago' : '' }, v.tipo, v.placaCaminhao, quantidade([v]), R.moeda(v.valorUnitario), R.moeda(valor(v))]),
+                total: [{ v: 'Total', colunas: 5 }, quantidade(itens), '', R.moeda(total)] }
+        ]
+    });
 };
 
 if (btnCalcCavaco) {

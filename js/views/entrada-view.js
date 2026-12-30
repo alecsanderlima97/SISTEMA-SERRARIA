@@ -373,50 +373,35 @@
                             </div>
 
                             <!-- Painel de Relatório de Fechamento Consolidado -->
-                            <div id="panelRelatorioConsolidado" data-fechamento-aberto="false" style="display:none; order: -1; margin-top: 0; margin-bottom: 20px; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--panel-border); border-radius: 8px; padding: 15px;">
-                                <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed rgba(255,255,255,0.15); padding-bottom: 10px; margin-bottom: 10px;">
-                                    <h3 style="margin: 0; color: var(--accent-color); font-size: 1rem;"><i class="fa-solid fa-file-invoice-dollar"></i> Fechamento Financeiro de Extração</h3>
-                                    <div style="display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap;">
-                                        <span class="badge" style="background: var(--primary-color);" id="fechamentoQtdCargas">0 Cargas Selecionadas</span>
-                                        <span id="fechamentoEdicaoAviso" style="display:none; color:#facc15; font-size:.78rem; font-weight:800;">Editando fechamento</span>
-                                        <button type="button" id="btnCancelarEdicaoFechamento" class="btn-secondary" style="display:none; height:30px; padding:0 9px;" title="Cancelar edição do fechamento"><i class="fa-solid fa-xmark"></i></button>
+                            <div id="panelRelatorioConsolidado" data-fechamento-aberto="false" style="display:none; order: -1;">
+                                <div class="ent-fechamento-topo">
+                                    <h3><i class="fa-solid fa-file-invoice-dollar" aria-hidden="true"></i> Fechamento de extração</h3>
+                                    <span id="fechamentoQtdCargas" hidden></span>
+                                    <span id="fechamentoEdicaoAviso" style="display:none;">Editando fechamento</span>
+                                    <div class="orq-acoes">
+                                        <button type="button" id="btnCancelarEdicaoFechamento" class="btn-secondary" style="display:none;">Cancelar edição</button>
+                                        <button type="button" id="btnSalvarFechamentoExtracao" class="btn-secondary"><i class="fa-solid fa-folder-plus"></i> Salvar fechamento</button>
+                                        <button type="button" id="btnGerarRelatorioConsolidado" class="btn-primary"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> Ver relatório</button>
                                     </div>
                                 </div>
-                                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 15px;">
-                                    <div style="text-align: center; padding: 10px; background: rgba(255, 255, 255, 0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 6px;">
-                                        <div style="font-size: 0.8rem; color: #ccc;">Registros Selecionados</div>
-                                        <div id="fechamentoRegistrosTotal" style="font-size: 1.4rem; font-weight: bold; color: var(--accent-color); margin-top: 5px;">0</div>
-                                    </div>
-                                    <div style="text-align: center; padding: 10px; background: rgba(255, 255, 255, 0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 6px;">
-                                        <div style="font-size: 0.8rem; color: #ccc;">Volume Consolidado</div>
-                                        <div id="fechamentoVolumeTotal" style="font-size: 1.4rem; font-weight: bold; color: var(--accent-color); margin-top: 5px;">0,000 m³</div>
-                                    </div>
-                                    <div style="text-align: center; padding: 10px; background: rgba(255, 255, 255, 0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 6px;">
-                                        <div style="font-size: 0.8rem; color: #ccc;">Total a Pagar (Empreiteiros)</div>
-                                        <div id="fechamentoValorTotal" style="font-size: 1.4rem; font-weight: bold; color: #3498db; margin-top: 5px;">R\$ 0,00</div>
-                                    </div>
+                                <div class="orq-faixa">
+                                    <div><small>Cargas marcadas</small><strong id="fechamentoRegistrosTotal">0</strong></div>
+                                    <div><small>Volume</small><strong id="fechamentoVolumeTotal">0,00 m³</strong></div>
+                                    <div><small>Total a pagar</small><strong id="fechamentoValorTotal">R\$ 0,00</strong></div>
                                 </div>
-                                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 15px;">
-                                    <button type="button" id="btnGerarRelatorioConsolidado" class="btn-primary" style="width: 100%; background: var(--accent-color); color: #000; font-weight: bold; padding: 12px; font-size: 0.95rem; border-radius: 6px; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                                        <i class="fa-solid fa-file-lines"></i> Gerar Relatório de Fechamento
-                                    </button>
-                                    <button type="button" id="btnSalvarFechamentoExtracao" class="btn-primary" style="width: 100%; background: #16a34a; color: white; font-weight: bold; padding: 12px; font-size: 0.95rem; border-radius: 6px; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                                        <i class="fa-solid fa-folder-plus"></i> Salvar Fechamento
-                                    </button>
-                                </div>
-                                <div id="panelFechamentosSalvosExtracao" style="margin-top: 18px; border-top: 1px dashed rgba(255,255,255,0.15); padding-top: 14px;">
-                                    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
-                                        <h3 style="margin:0; color:#eab308; font-size:0.98rem;"><i class="fa-solid fa-folder-tree"></i> Pastas de Fechamentos Salvos</h3>
-                                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                            <select id="filtroFechamentoStatusExtracao" style="height:34px; border-radius:7px; background:#111827; color:white; border:1px solid var(--panel-border); padding:0 9px;">
+                                <div id="panelFechamentosSalvosExtracao">
+                                    <div class="ent-fechamento-topo">
+                                        <h3><i class="fa-solid fa-folder-tree" aria-hidden="true"></i> Fechamentos salvos</h3>
+                                        <div class="orq-acoes">
+                                            <select id="filtroFechamentoStatusExtracao" aria-label="Situação do fechamento">
                                                 <option value="TODOS">Todos</option>
                                                 <option value="ABERTO">Aberto</option>
                                                 <option value="PARCIAL">Parcial</option>
                                                 <option value="QUITADO">Quitado</option>
                                             </select>
-                                            <input type="text" id="buscaFechamentoExtracao" placeholder="Buscar pasta..." style="height:34px; width:170px; border-radius:7px; padding:0 10px;">
-                                            <button type="button" id="btnAtualizarFechamentosExtracao" class="btn-secondary" style="height:34px; padding:0 12px;"><i class="fa-solid fa-rotate"></i></button>
-                                            <button type="button" class="btn-primary" onclick="window.quitarTodosFechamentosExtracaoPix && window.quitarTodosFechamentosExtracaoPix()" style="height:34px; padding:0 12px;" title="Registra o pagamento do saldo de todos os fechamentos em aberto como PIX"><i class="fa-brands fa-pix" aria-hidden="true"></i> Quitar todos (PIX)</button>
+                                            <input type="search" id="buscaFechamentoExtracao" placeholder="Buscar empreiteiro" aria-label="Buscar empreiteiro">
+                                            <button type="button" id="btnAtualizarFechamentosExtracao" class="btn-secondary" title="Atualizar" aria-label="Atualizar fechamentos"><i class="fa-solid fa-rotate"></i></button>
+                                            <button type="button" class="btn-secondary" onclick="window.quitarTodosFechamentosExtracaoPix && window.quitarTodosFechamentosExtracaoPix()" title="Registra o pagamento do saldo de todos os fechamentos em aberto como PIX"><i class="fa-brands fa-pix" aria-hidden="true"></i> Quitar todos (PIX)</button>
                                         </div>
                                     </div>
                                     <div id="listaFechamentosSalvosExtracao" class="fechamentos-salvos-lista">
@@ -447,6 +432,14 @@
                                 </div>
                             </div>
                             
+                            <div class="ent-fechamento-topo">
+                                <div class="orq-faixa">
+                                    <div><small>Descarregamentos</small><strong id="descargaQtdTotal">0</strong></div>
+                                    <div><small>Volume</small><strong id="descargaVolumeTotal">0,00 m³</strong></div>
+                                    <div><small>Total da descarga</small><strong id="descargaValorTotal">R\$ 0,00</strong></div>
+                                </div>
+                                <div class="orq-acoes"><button type="button" id="btnGerarRelatorioDescarga" class="btn-primary"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> Ver relatório</button></div>
+                            </div>
                             <div class="table-container">
                                 <table>
                                     <thead>
@@ -466,26 +459,6 @@
                                         <!-- Preenchido via JS -->
                                     </tbody>
                                 </table>
-                            </div>
-
-                            <div style="margin-top: 20px; background: rgba(0, 0, 0, 0.25); border: 1px solid var(--panel-border); border-radius: 8px; padding: 15px;">
-                                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 15px;">
-                                    <div style="text-align: center; padding: 10px; background: rgba(255, 255, 255, 0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 6px;">
-                                        <div style="font-size: 0.8rem; color: #ccc;">Registros</div>
-                                        <div id="descargaQtdTotal" style="font-size: 1.4rem; font-weight: bold; color: var(--accent-color); margin-top: 5px;">0</div>
-                                    </div>
-                                    <div style="text-align: center; padding: 10px; background: rgba(255, 255, 255, 0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 6px;">
-                                        <div style="font-size: 0.8rem; color: #ccc;">Volume Total</div>
-                                        <div id="descargaVolumeTotal" style="font-size: 1.4rem; font-weight: bold; color: var(--accent-color); margin-top: 5px;">0,00 m³</div>
-                                    </div>
-                                    <div style="text-align: center; padding: 10px; background: rgba(255, 255, 255, 0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 6px;">
-                                        <div style="font-size: 0.8rem; color: #ccc;">Total Descarga</div>
-                                        <div id="descargaValorTotal" style="font-size: 1.4rem; font-weight: bold; color: #f59e0b; margin-top: 5px;">R\$ 0,00</div>
-                                    </div>
-                                </div>
-                                <button type="button" id="btnGerarRelatorioDescarga" class="btn-primary" style="width: 100%; margin-top: 15px; background: #f59e0b; color: #111827; font-weight: bold; padding: 12px; font-size: 0.95rem; border-radius: 6px; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                                    <i class="fa-solid fa-print"></i> Imprimir Relatório de Descarregamento
-                                </button>
                             </div>
                         </div>
                     </div>
