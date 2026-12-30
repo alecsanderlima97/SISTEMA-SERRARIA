@@ -36,6 +36,14 @@ test('lista do pátio: uma linha por lote, com total por classe e por cubagem', 
     assert.equal((html.match(/lp-subtotal/g) || []).length, 1, 'subtotal só na cubagem com mais de uma formação');
     assert.match(html, /1\.203<\/b><\/span><span class="lp-num lp-pecas">293\.220<\/span><span class="lp-num lp-m3">377,742</);
     assert.equal(lista([], op), '');
+    // cada lote diz a própria cubagem e o m³ do pacote; a soma vem depois dos lotes e se chama "Soma"
+    const linhas = html.split('<div class="lp-linha').slice(1);
+    const dosLotes = linhas.filter(linha => linha.includes('data-x='));
+    assert.ok(dosLotes.every(linha => /lp-medida">\d+,\d × \d+,\d × \d,\d\d</.test(linha) && linha.includes('lp-unidade">0,314<')));
+    assert.match(dosLotes[1], /20 × 12 \+ 4 am = 244 pç/);
+    const soma = linhas.findIndex(linha => linha.includes('lp-subtotal'));
+    assert.match(linhas[soma], /Soma 1,7 × 8,5 × 2,40<.*2 tipos de pacote/);
+    assert.ok(linhas[soma - 1].includes('data-x="b"') && linhas[soma - 2].includes('data-x="a"'));
 });
 
 test('faixa de totais: as três classes fecham com o total do pátio', () => {
@@ -59,6 +67,7 @@ test('o que saiu em romaneio não é descontado de novo do pátio', async () => 
     assert.match(box.innerHTML, /Já saiu em romaneio/);
     assert.match(box.innerHTML, />5 <span/);
     assert.match(box.innerHTML, /1,570 m³/);
+    assert.match(box.innerHTML, /1ª: 5 · 2ª: 0</);
     assert.doesNotMatch(box.innerHTML, /saldo/i);
 });
 

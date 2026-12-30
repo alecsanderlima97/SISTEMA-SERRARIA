@@ -1079,7 +1079,7 @@ window.editarCubagemProducaoPatio = function(id) {
 // espessura e largura decrescentes). Usa os mesmos dados e funcoes de acao da tabela (desktop).
 // ---------- Lista de lotes: a mesma no Fluxo do pátio e no Controle de produção ----------
 // Uma linha por lote, em colunas; no celular cada linha vira um bloco (padrao.css, "Lista de lotes").
-// Cubagem com mais de uma formação de pacote ganha antes uma linha com o total daquela madeira.
+// Toda linha mostra a cubagem. Quando a mesma cubagem tem mais de um tipo de pacote, vem depois deles uma linha "Soma".
 const LISTA_FLUXO_PATIO = {
     dado: 'data-fluxo-patio-id', selecionado: id => itensFluxoPatioSelecionados.has(id), idTodos: 'fluxoPatioSelecionarTodos',
     todos: 'window.selecionarTodosFluxoPatio', selecionar: 'window.toggleSelecionarItemFluxoPatio', mudar: 'window.alterarPacotesProducaoPatio',
@@ -1121,12 +1121,12 @@ function numerosLotePatio(total) {
     return `<span class="lp-num lp-pecas">${total.pecas.toLocaleString('pt-BR')}</span><span class="lp-num lp-m3">${m3ListaPatio(total.volume)}</span>`;
 }
 
-function linhaLotePatioHtml(item, op, { medida = medidaLotePatio(item), repetida = false } = {}) {
+function linhaLotePatioHtml(item, op, { medida = medidaLotePatio(item) } = {}) {
     const detalhes = obterDetalhesPacoteEtiqueta(item);
     const amarras = Number(detalhes.amarras) || 0;
     const pecasPacote = Number(detalhes.totalPecas || item.pecas) || 0;
     const formacao = detalhes.alturas && detalhes.largura
-        ? `${escapeHtmlPatio(detalhes.alturas)} × ${escapeHtmlPatio(detalhes.largura)}${amarras ? ` + ${amarras}` : ''} = ${pecasPacote.toLocaleString('pt-BR')} pç`
+        ? `${escapeHtmlPatio(detalhes.alturas)} × ${escapeHtmlPatio(detalhes.largura)}${amarras ? ` + ${amarras} am` : ''} = ${pecasPacote.toLocaleString('pt-BR')} pç`
         : `${pecasPacote.toLocaleString('pt-BR')} pç por pacote`;
     const pacotes = Number(item.pacotes) || 0;
     const volumePacote = Number(item.volumeUnidade) || (pacotes ? (Number(item.volume) || 0) / pacotes : 0);
@@ -1136,10 +1136,11 @@ function linhaLotePatioHtml(item, op, { medida = medidaLotePatio(item), repetida
     const usoHtml = op.etiqueta && uso && usoMs >= 0 && usoMs < 2 * 60 * 60 * 1000
         ? `<span class="lp-uso"><i class="fa-solid fa-truck-arrow-right" aria-hidden="true"></i> ${uso.pacotes || 0} pct no romaneio ${escapeHtmlPatio(uso.romaneio || '-')}${uso.cliente ? ` (${escapeHtmlPatio(uso.cliente)})` : ''}. Saldo: ${uso.saldo ?? pacotes} pct.</span>` : '';
     return `
-        <div class="lp-linha${marcado ? ' is-selected' : ''}${repetida ? ' lp-repetida' : ''}${op.editando?.(item.id) ? ' lp-editando' : ''}" ${op.dado}="${item.id}" oncontextmenu="${op.menu}(event, '${item.id}')">
+        <div class="lp-linha${marcado ? ' is-selected' : ''}${op.editando?.(item.id) ? ' lp-editando' : ''}" ${op.dado}="${item.id}" oncontextmenu="${op.menu}(event, '${item.id}')">
             <label class="lp-sel hide-on-print"><input type="checkbox" ${marcado ? 'checked' : ''} onchange="${op.selecionar}('${item.id}', this.checked)" aria-label="Selecionar ${medidaLotePatio(item)}"></label>
             <span class="lp-medida">${medida}</span>
-            <span class="lp-formacao" title="Altura × largura + amarras = peças por pacote. ${formatDecimalMockup(volumePacote)} m³ por pacote.">${formacao}${op.etiqueta && item.etiquetado ? ' <i class="fa-solid fa-tag lp-etiquetado" title="Etiqueta impressa" aria-label="Etiqueta impressa"></i>' : ''}</span>
+            <span class="lp-formacao" title="Altura × largura + amarras = peças por pacote.">${formacao}${op.etiqueta && item.etiquetado ? ' <span class="lp-etiquetado" title="Etiqueta impressa"><i class="fa-solid fa-tag" aria-hidden="true"></i> etiquetado</span>' : ''}</span>
+            <span class="lp-num lp-unidade">${m3ListaPatio(volumePacote)}</span>
             <span class="lp-qtd"><button type="button" class="hide-on-print" onclick="${op.mudar}('${item.id}', -1, this)" title="Tirar 1 pacote" aria-label="Tirar 1 pacote">−</button><b>${pacotes.toLocaleString('pt-BR')}</b><button type="button" class="hide-on-print" onclick="${op.mudar}('${item.id}', 1, this)" title="Adicionar 1 pacote" aria-label="Adicionar 1 pacote">+</button></span>
             ${numerosLotePatio({ pecas: pecasLotePatio(item), volume: Number(item.volume) || 0 })}
             <span class="lp-acoes hide-on-print">
@@ -1164,18 +1165,18 @@ function listaLotesPatioHtml(itens, op) {
     });
     const totalLinha = (classe, rotulo, sub, lista) => {
         const total = somarLotesPatio(lista);
-        return `<div class="lp-linha ${classe}"><span class="lp-medida">${rotulo}</span><span class="lp-formacao">${sub}</span><span class="lp-qtd"><b>${total.pacotes.toLocaleString('pt-BR')}</b></span>${numerosLotePatio(total)}</div>`;
+        return `<div class="lp-linha ${classe}"><span class="lp-medida">${rotulo}</span><span class="lp-formacao">${sub}</span><span class="lp-num lp-unidade"></span><span class="lp-qtd"><b>${total.pacotes.toLocaleString('pt-BR')}</b></span>${numerosLotePatio(total)}</div>`;
     };
     const blocos = [...classes.entries()].sort((a, b) => (a[0] || 99) - (b[0] || 99)).map(([numero, cubagens]) => `
         <section class="lp-classe fp-classe-n${numero}">
             ${totalLinha('lp-classe-tit', numero ? `${numero}ª classe` : 'Sem classe', '', [...cubagens.values()].flat())}
-            ${[...cubagens.values()].map(lotes => (lotes.length > 1 ? totalLinha('lp-subtotal', medidaLotePatio(lotes[0]), `${lotes.length} formações`, lotes) : '')
-                + lotes.map(item => linhaLotePatioHtml(item, op, { repetida: lotes.length > 1 })).join('')).join('')}
+            ${[...cubagens.values()].map(lotes => lotes.map(item => linhaLotePatioHtml(item, op)).join('')
+                + (lotes.length > 1 ? totalLinha('lp-subtotal', `Soma ${medidaLotePatio(lotes[0])}`, `${lotes.length} tipos de pacote`, lotes) : '')).join('')}
         </section>`);
     return `
         <div class="lp-linha lp-cab">
             <label class="lp-sel hide-on-print"><input type="checkbox" id="${op.idTodos}" onchange="${op.todos}(this.checked)" aria-label="Selecionar todos"><span>Selecionar todos</span></label>
-            <span class="lp-medida">Cubagem</span><span class="lp-formacao">Formação do pacote</span><span class="lp-qtd">Pacotes</span><span class="lp-num lp-pecas">Peças</span><span class="lp-num lp-m3">m³</span><span class="lp-acoes"></span>
+            <span class="lp-medida">Cubagem</span><span class="lp-formacao">Formação do pacote</span><span class="lp-num lp-unidade">m³ por pacote</span><span class="lp-qtd">Pacotes</span><span class="lp-num lp-pecas">Total de peças</span><span class="lp-num lp-m3">Total m³</span><span class="lp-acoes"></span>
         </div>${blocos.join('')}`;
 }
 
@@ -2334,10 +2335,11 @@ async function atualizarResumoProducaoRomaneios() {
     // O que sai em romaneio já é baixado da lista do pátio; por isso o total acima é o saldo e nada é descontado aqui.
     const fmtInt = n => (Number(n) || 0).toLocaleString('pt-BR');
     box.innerHTML = `
-        <div class="patio-kpi-card" title="1ª: ${fmtInt(vendidos.porClasse[1])} pct · 2ª: ${fmtInt(vendidos.porClasse[2])} pct · 3ª: ${fmtInt(vendidos.porClasse[3])} pct">
-            <span class="kpi-label">Já saiu em romaneio</span>
+        <div class="patio-kpi-card">
+            <span class="kpi-label">Já saiu em romaneio até hoje</span>
             <div class="kpi-value">${fmtInt(vendidos.totalPacotes)} <span class="kpi-un">pct</span></div>
             <small>${m3ListaPatio(vendidos.totalVolume)} m³</small>
+            <small class="patio-kpi-classes">${[1, 2, 3].filter(n => n < 3 || vendidos.porClasse[n]).map(n => `${n}ª: ${fmtInt(vendidos.porClasse[n])}`).join(' · ')}</small>
         </div>
     `;
 }
