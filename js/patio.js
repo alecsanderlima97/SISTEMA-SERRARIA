@@ -1141,11 +1141,11 @@ function linhaLotePatioHtml(item, op, { medida = medidaLotePatio(item) } = {}) {
             <span class="lp-medida">${medida}</span>
             <span class="lp-formacao" title="Altura × largura + amarras = peças por pacote.">${formacao}${op.etiqueta && item.etiquetado ? ' <span class="lp-etiquetado" title="Etiqueta impressa"><i class="fa-solid fa-tag" aria-hidden="true"></i> etiquetado</span>' : ''}</span>
             <span class="lp-num lp-unidade">${m3ListaPatio(volumePacote)}</span>
-            <span class="lp-qtd"><button type="button" class="hide-on-print" onclick="${op.mudar}('${item.id}', -1, this)" title="Tirar 1 pacote" aria-label="Tirar 1 pacote">−</button><b>${pacotes.toLocaleString('pt-BR')}</b><button type="button" class="hide-on-print" onclick="${op.mudar}('${item.id}', 1, this)" title="Adicionar 1 pacote" aria-label="Adicionar 1 pacote">+</button></span>
+            <span class="lp-qtd${pacotes ? ' lp-tem' : ''}"><button type="button" class="lp-tirar hide-on-print" onclick="${op.mudar}('${item.id}', -1, this)" title="Tirar 1 pacote" aria-label="Tirar 1 pacote">−</button><b>${pacotes.toLocaleString('pt-BR')}</b><button type="button" class="lp-somar hide-on-print" onclick="${op.mudar}('${item.id}', 1, this)" title="Adicionar 1 pacote" aria-label="Adicionar 1 pacote">+</button></span>
             ${numerosLotePatio({ pecas: pecasLotePatio(item), volume: Number(item.volume) || 0 })}
             <span class="lp-acoes hide-on-print">
-                <button type="button" onclick="${op.editar}('${item.id}')" title="Editar" aria-label="Editar"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
-                ${op.etiqueta ? `<button type="button" onclick="${op.etiqueta}('${item.id}')" title="Imprimir etiqueta" aria-label="Imprimir etiqueta"><i class="fa-solid fa-print" aria-hidden="true"></i></button>` : ''}
+                <button type="button" class="lp-editar" onclick="${op.editar}('${item.id}')" title="Editar" aria-label="Editar"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+                ${op.etiqueta ? `<button type="button" class="lp-imprimir" onclick="${op.etiqueta}('${item.id}')" title="Imprimir etiqueta" aria-label="Imprimir etiqueta"><i class="fa-solid fa-print" aria-hidden="true"></i></button>` : ''}
                 <button type="button" onclick="${op.menu}(event, '${item.id}')" title="Mais ações" aria-label="Mais ações" aria-haspopup="menu"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
             </span>
             ${usoHtml}

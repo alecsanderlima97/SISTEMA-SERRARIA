@@ -40,6 +40,10 @@ test('lista do pátio: uma linha por lote, com total por classe e por cubagem', 
     const linhas = html.split('<div class="lp-linha').slice(1);
     const dosLotes = linhas.filter(linha => linha.includes('data-x='));
     assert.ok(dosLotes.every(linha => /lp-medida">\d+,\d × \d+,\d × \d,\d\d</.test(linha) && linha.includes('lp-unidade">0,314<')));
+    // quantidade colorida só quando há pacote; tirar e somar têm cores próprias
+    const zerado = lista([lote('z', '1ª Classe', [1.7, 8.5, 2.4], 0)], op);
+    assert.ok(dosLotes.every(linha => /lp-qtd lp-tem"><button[^>]*lp-tirar.*<button[^>]*lp-somar/.test(linha)));
+    assert.ok(!zerado.includes('lp-tem'));
     assert.match(dosLotes[1], /20 × 12 \+ 4 am = 244 pç/);
     const soma = linhas.findIndex(linha => linha.includes('lp-subtotal'));
     assert.match(linhas[soma], /Soma 1,7 × 8,5 × 2,40<.*2 tipos de pacote/);

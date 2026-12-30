@@ -424,12 +424,19 @@ body:not(.dashboard-fluxo-patio-exclusivo) .orq-mais-menu > .btn-patio3d-operado
 :is(body.orquestra-theme, #z#z) .lp-qtd { display: grid; grid-template-columns: 28px 1fr 28px; align-items: center; text-align: center; font-variant-numeric: tabular-nums; }
 :is(body.orquestra-theme, #z#z) .lp-unidade { color: var(--pd-apoio); }
 :is(body.orquestra-theme, #z#z) .lp-qtd > b { font-weight: 700; }
+:is(body.orquestra-theme, #z#z) .lp-qtd:has(button) > b { display: grid; place-items: center; align-self: stretch; margin: 0 4px; border-radius: 6px; background: #eef1f5; color: var(--pd-apoio); }
+:is(body.orquestra-theme, #z#z) .lp-qtd.lp-tem > b { background: var(--pd-acao); color: #fff; }
+:is(body.orquestra-theme, #z#z) :is(.lp-classe-tit, .lp-subtotal) .lp-qtd > b { color: var(--pd-acao-forte); }
 :is(body.orquestra-theme, #z#z) :is(.lp-classe-tit, .lp-subtotal) .lp-qtd > b { grid-column: 2; }
 :is(body.orquestra-theme, #z#z) .lp-cab .lp-qtd { display: block; }
 :is(body.orquestra-theme, #z#z) .lp-acoes { display: flex; justify-content: flex-end; gap: 4px; }
-:is(body.orquestra-theme, #z#z) .lp-linha button { display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; width: 28px !important; min-width: 0 !important; height: 28px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 1px solid var(--pd-borda-botao) !important; border-radius: 6px !important; background: #fff !important; box-shadow: none !important; color: var(--pd-tinta) !important; font: 600 .9rem/1 Inter, sans-serif !important; cursor: pointer; transform: none !important; }
+:is(body.orquestra-theme, #z#z) .lp-linha button { display: inline-flex !important; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; width: 28px !important; min-width: 0 !important; height: 28px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 1px solid var(--lp-borda, #c3cbd5) !important; border-radius: 6px !important; background: var(--lp-cor, #eef1f5) !important; box-shadow: none !important; color: var(--lp-tinta, #475569) !important; font: 700 .9rem/1 Inter, sans-serif !important; cursor: pointer; transform: none !important; }
 :is(body.orquestra-theme, #z#z) .lp-linha button i { color: inherit !important; font-size: .78rem !important; }
-:is(body.orquestra-theme, #z#z) .lp-linha button:hover { border-color: var(--pd-acao) !important; background: #eef5f4 !important; }
+:is(body.orquestra-theme, #z#z) .lp-linha button:hover { border-color: currentColor !important; }
+:is(body.orquestra-theme, #z#z) .lp-tirar { --lp-cor: #fde8e8; --lp-borda: #f0b4b4; --lp-tinta: #b42318; }
+:is(body.orquestra-theme, #z#z) .lp-somar { --lp-cor: #dcf3e4; --lp-borda: #97d0ac; --lp-tinta: #11683a; }
+:is(body.orquestra-theme, #z#z) .lp-editar { --lp-cor: #e3edfd; --lp-borda: #adc6f0; --lp-tinta: #1d4fae; }
+:is(body.orquestra-theme, #z#z) .lp-imprimir { --lp-cor: #fdefd3; --lp-borda: #e5c583; --lp-tinta: #854d0e; }
 :is(body.orquestra-theme, #z#z) .lp-lista .lp-linha:not(.lp-classe-tit, .lp-subtotal, .lp-cab):hover { background: var(--pd-fundo); }
 :is(body.orquestra-theme, #z#z) .lp-lista .lp-linha:is(.is-selected, .lp-editando) { background: #e6f2f0 !important; }
 :is(body.orquestra-theme, #z#z) .lp-etiquetado { display: inline-block; margin-left: 4px; color: var(--pd-acao-forte); font-size: .76rem; }
