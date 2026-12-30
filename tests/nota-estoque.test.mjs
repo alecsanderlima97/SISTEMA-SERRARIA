@@ -79,6 +79,13 @@ test('pede atenção: PDF, nota antiga, diesel, nota que já entrou ou conta que
     assert.equal(prepararItensNota({ ...nota, produtos: [{ descricao: 'SERVICO DE TORNO' }] }, conhecido, opcoes).paraEstoque, 0);
 });
 
+test('diesel da nota vai para o tanque que já existe', () => {
+    const tanque = [{ id: 'est_09', nome: 'DIESEL COMUM', categoria: 'DIESEL' }];
+    assert.equal(casarProdutoComEstoque({ descricao: 'OLEO DIESEL B S10' }, CNPJ, tanque).item.id, 'est_09');
+    assert.equal(casarProdutoComEstoque({ descricao: 'GASOLINA COMUM ADITIVADA' }, CNPJ, tanque).item, null);
+    assert.equal(casarProdutoComEstoque({ descricao: 'OLEO MOTOR DIESEL 15W40' }, CNPJ, tanque).item, null);
+});
+
 test('lubrificante entra em litros, com preço médio, e o preço do galão acompanha', () => {
     const linha = { ...prepararItensNota(nota, [oleo]).linhas[0] };
     assert.deepEqual(conversaoLinhaNota(linha), { quantidade: 40, unitario: 20 });

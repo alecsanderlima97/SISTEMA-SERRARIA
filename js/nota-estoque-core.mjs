@@ -88,6 +88,10 @@ export function casarProdutoComEstoque(produto, cnpj, estoque = []) {
     const nome = normalizar(produto.descricao);
     const igual = estoque.find(i => normalizar(i.nome) === nome);
     if (igual) return { item: igual, certeza: 'certa', fator: 0 };
+    if (/DIESEL/.test(nome) && classificarProdutoNota(nome).categoria === 'DIESEL') { // qualquer diesel vai para o tanque que ja existe
+        const tanques = estoque.filter(i => i.categoria === 'DIESEL' && /DIESEL/.test(normalizar(i.nome)));
+        if (tanques.length === 1) return { item: tanques[0], certeza: 'parecido', fator: 0 };
+    }
     const parecido = estoque.map(item => ({ item, nota: semelhancaProduto(item.nome, nome) })).filter(x => x.nota >= 0.6).sort((a, b) => b.nota - a.nota)[0];
     return parecido ? { item: parecido.item, certeza: 'parecido', fator: 0 } : { item: null, certeza: 'novo', fator: 0 };
 }
