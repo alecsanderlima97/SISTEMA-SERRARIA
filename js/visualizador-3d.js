@@ -60,6 +60,8 @@ const COR_CLASSE = { 1: 0x16a34a, 2: 0xeab308, 3: 0xdc2626 };
 // opts.regra = true: desenha as amarras pela regra (para calcular o padrao), ignorando p.am.
 // Senao, usa no maximo p.am amarras: primeiro o pezinho, depois as fiadas de amarra, depois o vao do meio.
 // Com 0 amarras o pacote fica todo grudado (sem pezinho e sem fiada de amarra).
+// Madeira mais comprida que 1,20 (ex.: 2,40): o pezinho e as amarras atravessadas sao pecas de 1,20, que nao
+// sao a medida do cliente. Entram no desenho e na altura (tipo 'apoio'), mas nao contam como peca nem m3.
 function tabuasDoPacote(p, origem = { x: 0, y: 0, z: 0 }, opts = {}) {
     const C = calc();
     const viga = C.ehViga(p);
@@ -68,17 +70,18 @@ function tabuasDoPacote(p, origem = { x: 0, y: 0, z: 0 }, opts = {}) {
     let W = C.largPacote(p);
     const folga = 0.0015; // separa visualmente as pecas
     const out = []; // {x,y,z, sx,sy,sz, tom, k (numero da peca), tipo}
-    let tipoAtual = 'amarra';
+    const semContar = L > 1.21;
+    let tipoAtual = semContar ? 'apoio' : 'amarra';
     const add = (x, y, z, sx, sy, sz, tom = 0) => out.push({ x: origem.x + x, y: origem.y + y, z: origem.z + z, sx, sy, sz, tom, k: out.length, tipo: tipoAtual });
     const porPonta = L < W - 0.01 ? 2 : 1;
     const posFileiras = viga ? 0 : Math.max(0, Math.floor((p.alt - 1) / 10));
     // orcamento de amarras
     let verba = viga || opts.regra ? Infinity : Math.max(0, Math.round(Number(p.am) || 0));
     const nPeRegra = viga ? 1 : 4;
-    const nPe = viga ? 1 : Math.min(nPeRegra, Math.floor(verba / 2));
-    if (!viga) verba -= nPe * 2;
-    const nFileiras = viga ? 0 : Math.min(posFileiras, Math.floor(verba / (2 * porPonta)));
-    if (!viga) verba -= nFileiras * 2 * porPonta;
+    const nPe = semContar ? nPeRegra : Math.min(nPeRegra, Math.floor(verba / 2));
+    if (!semContar) verba -= nPe * 2;
+    const nFileiras = semContar ? posFileiras : Math.min(posFileiras, Math.floor(verba / (2 * porPonta)));
+    if (!semContar) verba -= nFileiras * 2 * porPonta;
     const meio = viga ? { vao: 0, pecas: [] } : vaoDoMeio({ l, e, cam: p.cam, blocos: nFileiras + 1, amarras: nFileiras === posFileiras ? verba : 0 });
     const vao = meio.vao;
     if (!viga && !nPe) W = Math.min(W, p.cam * l + vao); // sem pezinho, a largura e a das tabuas
@@ -92,7 +95,7 @@ function tabuasDoPacote(p, origem = { x: 0, y: 0, z: 0 }, opts = {}) {
     // o vao do meio so tem a largura das tabuinhas que vao nele; o que falta para 1,20 sai das beiradas
     const zs = posicoesDaFiada(p.cam, l, vao, W);
     let yGrupoInicio = y;
-    let amarras = viga ? 0 : nPe * 2;
+    let amarras = semContar ? 0 : nPe * 2;
     let fileirasFeitas = 0;
     const camadasY = [];
     // vao do meio: 4 tabuinhas em pe em cada bloco de 10 fiadas (contam como amarra);
@@ -115,12 +118,13 @@ function tabuasDoPacote(p, origem = { x: 0, y: 0, z: 0 }, opts = {}) {
                 add(xc + dir * (l + 0.004), yy + e / 2, W - L / 2, l - folga, e - folga, L, 2);
             }
         });
-        amarras += 2 * porPonta;
+        if (!semContar) amarras += 2 * porPonta;
     };
     for (let r = 0; r < p.alt; r++) {
         if (!viga && r > 0 && r % 10 === 0 && fileirasFeitas < nFileiras) {
             tipoAtual = 'amarra';
             fecharVao(yGrupoInicio, y);
+            if (semContar) tipoAtual = 'apoio';
             fileiraAmarra(y);
             fileirasFeitas++;
             y += e;
@@ -685,15 +689,16 @@ function desenharPacote(p) {
     numerarPacote(dim, off, p);
     cotas({ x0: off.x, x1: off.x + dim.comprimento, y0: 0, y1: dim.altura, z0: off.z, z1: off.z + dim.largura });
     const tiradas = dim.pecas.filter(b => fora.has(b.k));
-    const tabFora = tiradas.filter(b => b.tipo === 'tabua').length, amFora = tiradas.length - tabFora;
-    const pecas = p.alt * p.cam + (p.am || 0) - tiradas.length;
+    const tabFora = tiradas.filter(b => b.tipo === 'tabua').length, amFora = tiradas.filter(b => b.tipo === 'amarra').length;
+    const pecas = p.alt * p.cam + (p.am || 0) - tabFora - amFora;
+    const apoios = dim.pecas.filter(b => b.tipo === 'apoio' && !fora.has(b.k)).length;
     colarEtiqueta(dim, off, { ...p, pecasTotal: pecas });
     if (!atual.manterCamera) enquadrar(0, dim.altura / 2, 0, Math.max(dim.comprimento, dim.altura, dim.largura) / 1.35, [0.8, 0.45, 1]);
     atual.manterCamera = false;
     atualizarBotoesPecas(sel.size, tiradas.length);
     const m3 = (p.esp / 100) * (p.larg / 100) * p.comp * pecas;
-    const menos = tiradas.length ? ` − ${tabFora ? `${tabFora} tábua(s)` : ''}${tabFora && amFora ? ' − ' : ''}${amFora ? `${amFora} amarra(s)` : ''}` : '';
-    return `Pacote ${C.ehViga(p) ? 'de viga ' : ''}(${p.alt}×${p.cam})${p.am ? ` + ${p.am}${C.ehViga(p) && p.comp > 1.21 ? ' pç' : ' am'}` : ''}${menos}: ${fmt(dim.comprimento, 2)} × ${fmt(dim.largura, 2)} × ${fmt(dim.altura, 2)} m · ${pecas} peças · ${fmt(m3, 3)} m³${!(C.ehViga(p) && p.comp > 1.21) && dim.amarras !== (p.am || 0) ? ` · desenho tem ${dim.amarras} am (o resto não cabe pela regra)` : ''}${sel.size ? ` · ${sel.size} selecionada(s)` : ''}`;
+    const menos = tabFora || amFora ? ` − ${tabFora ? `${tabFora} tábua(s)` : ''}${tabFora && amFora ? ' − ' : ''}${amFora ? `${amFora} amarra(s)` : ''}` : '';
+    return `Pacote ${C.ehViga(p) ? 'de viga ' : ''}(${p.alt}×${p.cam})${p.am ? ` + ${p.am}${C.ehViga(p) && p.comp > 1.21 ? ' pç' : ' am'}` : ''}${menos}: ${fmt(dim.comprimento, 2)} × ${fmt(dim.largura, 2)} × ${fmt(dim.altura, 2)} m · ${pecas} peças · ${fmt(m3, 3)} m³${!(C.ehViga(p) && p.comp > 1.21) && dim.amarras !== (p.am || 0) ? ` · desenho tem ${dim.amarras} am (o resto não cabe pela regra)` : ''}${apoios ? ` · pezinho e amarras de 1,20 (${apoios}) fora da conta` : ''}${sel.size ? ` · ${sel.size} selecionada(s)` : ''}`;
 }
 
 function atualizarBotoesPecas(nSel, nFora) {

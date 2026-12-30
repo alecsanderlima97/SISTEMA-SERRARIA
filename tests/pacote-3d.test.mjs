@@ -61,7 +61,7 @@ test('melhor pacote: cabe em 1,20 x 1,20 e uma fiada a mais já não cabe', () =
     assert.ok(tabuas(tabua(61, 10, 42 + 6)).altura > 1.2);
     // madeira de 2,40: mesma base de 1,20 de largura, pacote com 2,40 de comprimento
     const longo = melhor(tabua(50, 8, 36, { comp: 2.4 }), 2.6);
-    assert.deepEqual([longo.alt, longo.cam], [60, 10]);
+    assert.deepEqual([longo.alt, longo.cam, longo.am], [60, 10, 24]);
     // caminhão mais baixo: dois empilhados têm de caber na altura dele
     assert.ok(melhor(tabua(50, 10, 36), 2).altura <= 1.001);
     // viga grossa: 11 fiadas + pezinho fecham 1,20, e todas as amarras contadas aparecem no desenho
@@ -92,4 +92,19 @@ test('fitas abraçam as tábuas; no pátio, que manda só a caixa do pacote, usa
     const caixa = fitas({ comprimento: 1.2, largura: 1.2, altura: 1 });
     assert.ok(caixa.every(f => [f.x, f.y, f.z, f.sx, f.sy, f.sz].every(Number.isFinite)));
     perto(caixa[0].sz, 1.21);
+});
+
+test('madeira de 2,40: pezinho e amarras de 1,20 aparecem, mas não contam como peça', () => {
+    const p = am => tabua(50, 10, am, { comp: 2.4 });
+    assert.equal(amarrasPadrao(p(0)), 20); // só as 4 tabuinhas em pé de cada bloco, que têm 2,40
+    for (const am of [20, 0]) {
+        const d = tabuas(p(am)), apoio = d.pecas.filter(b => b.tipo === 'apoio');
+        assert.equal(apoio.length, 16); // 8 do pezinho + 8 atravessadas
+        assert.ok(apoio.every(b => Math.abs(b.sz - 1.2) < 1e-9));
+        assert.equal(d.pecas.length - apoio.length, 500 + am);
+        assert.equal(d.amarras, am);
+        perto(d.altura, 0.986);
+    }
+    // na de 1,20 as amarras são a medida do cliente e continuam contando
+    assert.equal(tabuas(tabua(50, 10, 36)).pecas.filter(b => b.tipo === 'apoio').length, 0);
 });
