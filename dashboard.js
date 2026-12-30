@@ -1,4 +1,8 @@
 import { db, getDocs, collection } from './js/firebase-init.js';
+import {
+    normalizarDataISO, mesCompleto, salariosDoPeriodo, horasExtrasParaDespesa, despesasPorDia,
+    rotuloChave, maioresComOutros, resumoSerie, minimoEstoque, percentualDoMinimo
+} from './js/dashboard-core.js?v=1';
 
 let chartVendasInstance = null;
 let chartVolumeInstance = null;
@@ -195,15 +199,6 @@ function itemDentroPeriodo(item, periodo, camposData = null) {
     return !!data && data >= periodo.inicio && data <= periodo.fim;
 }
 
-function normalizarDataISO(item, camposData = null) {
-    const campos = camposData || ['data', 'dataCarregamento', 'dataCriacao', 'criadoEm', 'dataEmissao', 'vencimento'];
-    const raw = campos.map(campo => item?.[campo]).find(valor => valor !== undefined && valor !== null && valor !== '') || '';
-    if (!raw) return '';
-    if (typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
-    const date = raw?.toDate ? raw.toDate() : new Date(raw);
-    if (!date || isNaN(date.getTime())) return '';
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
 
 function formatDataBR(iso) {
     if (!iso) return '-';
@@ -290,14 +285,18 @@ function renderDashboardView(view) {
     }
 
     if (view === 'rendimento') {
-        renderLineChart('Rendimento no periodo', agruparRendimentoPorMes(), 'm3');
-        renderBarChart('Rendimento da serraria em m3', calcularRendimentoSerraria(), 'm3');
+        renderLineChart('Volumes por mês', agruparRendimentoPorMes(), 'm3', { categorias: true, frase: 'Tora recebida, madeira e subproduto vendidos em cada mês' });
+        const volumes = calcularRendimentoSerraria();
+        const toras = volumes['Toras recebidas'];
+        renderBarChart('Rendimento da serraria em m³', volumes, 'm3', {
+            frase: toras > 0 ? `Rendimento: ${(volumes['Madeira serrada vendida'] / toras * 100).toFixed(1).replace('.', ',')}% (madeira vendida ÷ tora recebida)` : 'Sem tora recebida no período'
+        });
         renderResumoRendimento();
         return;
     }
 
     if (view === 'financeiro') {
-        renderLineChart('Comparativo financeiro no periodo', agruparFaturamentoRealPorMes(), 'brl');
+        renderLineChart('Resultado por dia', agruparResultadoPorDia(), 'brl');
         renderBarChart('Despesas por origem', calcularDespesasDetalhadasPeriodo().porOrigem, 'brl');
         renderResumoFinanceiroDashboard();
         return;
@@ -306,15 +305,15 @@ function renderDashboardView(view) {
     if (view === 'despesas') {
         const detalhes = calcularDespesasDetalhadasPeriodo();
         renderBarChart('Despesas por origem', detalhes.porOrigem, 'brl');
-        renderLineChart('Despesas por dia', agruparDespesasPorMes(), 'brl');
+        renderLineChart('Despesas por dia', agruparDespesasPorDia(), 'brl');
         renderResumoDespesasDashboard(detalhes);
         return;
     }
 
     if (view === 'estoque') {
         const itens = getItensAlmoxarifadoAcabando();
-        renderBarChart('Itens acabando no estoque', agruparItensAcabando(itens), 'num');
-        renderLineChart('Itens abaixo do mínimo por categoria', itens.reduce((acc, i) => addGroup(acc, i.categoria || 'Sem categoria', 1), {}), 'num');
+        renderBarChart('Itens acabando: saldo em % do mínimo', agruparItensAcabando(itens), 'pct', { menores: true });
+        renderLineChart('Itens acabando por categoria', itens.reduce((acc, i) => addGroup(acc, i.categoria || 'Sem categoria', 1), {}), 'num', { categorias: true });
         renderResumoEstoqueAcabando(itens);
         return;
     }
@@ -329,25 +328,25 @@ function getItensAlmoxarifadoAcabando() {
         const itens = dashboardData.estoque.length
             ? dashboardData.estoque
             : JSON.parse(localStorage.getItem('orquestra_estoque') || '[]');
-        return itens.filter(item => {
-            const limite = item.limite_alerta !== undefined && item.limite_alerta !== null
-                ? Number(item.limite_alerta)
-                : (item.categoria === 'DIESEL' ? 1000 : item.categoria === 'LUBRIFICANTES' ? 40 : 3);
-            return (Number(item.quantidade) || 0) <= limite;
-        });
+        return itens.filter(item => (Number(item.quantidade) || 0) <= minimoEstoque(item));
     } catch (error) {
         console.warn('Nao foi possivel ler o estoque local do almoxarifado.', error);
         return [];
     }
 }
 
-function renderLineChart(label, dados, tipo = 'num') {
+// Datas viram linha, em ordem; categorias viram barras, na ordem recebida.
+// Se cada valor for um grupo ({ Toras, Madeira... }), sai uma barra por item do grupo, com legenda.
+const CORES_GRUPO = ['#b45309', '#047857', '#1d4ed8'];
+function renderLineChart(label, dados, tipo = 'num', { categorias = false, frase = '' } = {}) {
     const canvas = document.getElementById('chartVendasPeriodo');
     if (!canvas || typeof Chart === 'undefined') return;
-    setChartTitle('chartDashboardLineTitle', `${label} - ${getPeriodoLabel()}`, 'chart-line');
-    const entries = Object.entries(dados || {}).sort(([a], [b]) => a.localeCompare(b));
-    const hasData = entries.some(([, value]) => Number(value) > 0);
-    const labels = hasData ? entries.map(([key]) => abreviarLabel(key)) : ['Sem dados'];
+    setChartTitle('chartDashboardLineTitle', `${label} - ${getPeriodoLabel()}`, categorias ? 'chart-column' : 'chart-line');
+    const entries = Object.entries(dados || {});
+    if (!categorias) entries.sort(([a], [b]) => a.localeCompare(b));
+    const grupos = Object.keys(Object(entries[0]?.[1]));
+    const hasData = entries.some(([, value]) => (grupos.length ? Object.values(value).some(Number) : Number(value) !== 0));
+    const labels = hasData ? entries.map(([key]) => abreviarLabel(rotuloPeriodo(key))) : ['Sem dados'];
     const values = hasData ? entries.map(([, value]) => Number(value) || 0) : [0];
     const ctx = canvas.getContext('2d');
     const premiumTheme = isOrquestraThemeActive();
@@ -355,17 +354,23 @@ function renderLineChart(label, dados, tipo = 'num') {
     const gradient = ctx.createLinearGradient(0, 0, 0, 280);
     gradient.addColorStop(0, palette.fill);
     gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    setChartInsight(canvas, entries, tipo, hasData ? 'Evolucao do periodo' : 'Sem movimentacao registrada', premiumTheme);
+    setChartInsight(canvas, entries, tipo, hasData ? 'Evolução do período' : 'Sem movimentação registrada', premiumTheme, frase);
     if (chartVendasInstance) chartVendasInstance.destroy();
     chartVendasInstance = new Chart(ctx, {
-        type: 'line',
+        type: categorias ? 'bar' : 'line',
         data: {
             labels,
-            datasets: [{
+            datasets: grupos.length && hasData ? grupos.map((nome, i) => ({
+                label: nome,
+                data: entries.map(([, value]) => Number(value[nome]) || 0),
+                backgroundColor: CORES_GRUPO[i % CORES_GRUPO.length],
+                borderRadius: 4,
+                maxBarThickness: 46
+            })) : [{
                 label,
                 data: values,
                 borderColor: palette.main,
-                backgroundColor: gradient,
+                backgroundColor: categorias ? palette.soft : gradient,
                 pointBackgroundColor: '#ffffff',
                 pointBorderColor: palette.main,
                 pointBorderWidth: 2,
@@ -373,8 +378,11 @@ function renderLineChart(label, dados, tipo = 'num') {
                 pointHoverRadius: 6,
                 pointHoverBorderWidth: 3,
                 fill: true,
-                tension: 0.38,
-                borderWidth: 3
+                // Curva sem passar do valor real entre dois dias.
+                cubicInterpolationMode: 'monotone',
+                borderWidth: categorias ? 0 : 3,
+                borderRadius: 4,
+                maxBarThickness: 46
             }]
         },
         options: {
@@ -382,7 +390,7 @@ function renderLineChart(label, dados, tipo = 'num') {
             maintainAspectRatio: false,
             interaction: { mode: 'index', intersect: false },
             plugins: {
-                legend: { display: false },
+                legend: { display: grupos.length > 0 && hasData, labels: { color: premiumTheme ? '#475569' : '#9ca3af', boxWidth: 12, font: { size: 11, weight: 700 } } },
                 tooltip: {
                     backgroundColor: 'rgba(17, 24, 39, 0.96)',
                     titleColor: '#fffdf7',
@@ -392,22 +400,22 @@ function renderLineChart(label, dados, tipo = 'num') {
                     padding: 12,
                     displayColors: false,
                     callbacks: {
-                        title: (items) => entries[items?.[0]?.dataIndex]?.[0] || items?.[0]?.label || '',
-                        label: (item) => `${label}: ${formatChartValue(item.parsed.y, tipo)}`,
-                        afterBody: (items) => tooltipPercentual(items?.[0]?.parsed?.y, values)
+                        title: (items) => tituloDica(entries[items?.[0]?.dataIndex]?.[0]) || items?.[0]?.label || '',
+                        label: (item) => `${item.dataset.label}: ${formatChartValue(item.parsed.y, tipo)}`,
+                        afterBody: (items) => frase ? '' : tooltipPercentual(items?.[0]?.parsed?.y, values)
                     }
                 }
             },
             layout: { padding: { top: 10, right: 14, bottom: 8, left: 4 } },
             scales: {
                 x: {
-                    ticks: { color: premiumTheme ? '#64748b' : '#9ca3af', maxRotation: premiumTheme ? 0 : 35, minRotation: 0, autoSkip: true, padding: 8, font: { size: 11, weight: 700 } },
+                    ticks: { color: premiumTheme ? '#64748b' : '#9ca3af', maxRotation: premiumTheme && !categorias ? 0 : 35, minRotation: 0, autoSkip: !categorias || grupos.length > 0, autoSkipPadding: 14, padding: 8, font: { size: 11, weight: 700 } },
                     grid: { display: !premiumTheme, color: 'rgba(255,255,255,0.06)' },
                     border: { display: false }
                 },
                 y: {
                     beginAtZero: true,
-                    ticks: { color: premiumTheme ? '#64748b' : '#9ca3af', maxTicksLimit: 6, callback: value => formatChartValue(value, tipo), font: { size: 11, weight: 700 } },
+                    ticks: { color: premiumTheme ? '#64748b' : '#9ca3af', maxTicksLimit: 6, precision: tipo === 'num' ? 0 : undefined, callback: value => formatChartValue(value, tipo), font: { size: 11, weight: 700 } },
                     grid: { color: premiumTheme ? 'rgba(148, 126, 93, 0.18)' : 'rgba(255,255,255,0.06)', drawBorder: false },
                     border: { display: false }
                 }
@@ -416,20 +424,21 @@ function renderLineChart(label, dados, tipo = 'num') {
     });
 }
 
-function renderBarChart(label, dados, tipo = 'num') {
+function renderBarChart(label, dados, tipo = 'num', { menores = false, frase = '' } = {}) {
     const canvas = document.getElementById('chartVolumeEspessura');
     if (!canvas || typeof Chart === 'undefined') return;
     setChartTitle('chartDashboardBarTitle', `${label} - ${getPeriodoLabel()}`, 'chart-bar');
-    const entries = Object.entries(dados || {})
-        .sort((a, b) => (Number(b[1]) || 0) - (Number(a[1]) || 0))
-        .slice(0, 8);
-    const hasData = entries.some(([, value]) => Number(value) > 0);
-    const labels = hasData ? entries.map(([key]) => abreviarLabel(key)) : ['Sem dados'];
+    const todos = Object.entries(dados || {});
+    const entries = menores
+        ? todos.sort((a, b) => a[1] - b[1]).slice(0, 8)
+        : maioresComOutros(todos);
+    const hasData = menores ? entries.length > 0 : entries.some(([, value]) => Number(value) !== 0);
+    const labels = hasData ? entries.map(([key]) => quebrarLabel(abreviarLabel(rotuloPeriodo(key)), canvas)) : ['Sem dados'];
     const values = hasData ? entries.map(([, value]) => Number(value) || 0) : [0];
     const premiumTheme = isOrquestraThemeActive();
     const palette = premiumTheme ? getChartPalette(label, tipo) : { main: '#10b981', fill: 'rgba(16, 185, 129, 0.16)', soft: 'rgba(16, 185, 129, 0.78)' };
     const colors = labels.map((item, index) => getBarColor(item, palette, index));
-    setChartInsight(canvas, entries, tipo, hasData ? 'Ranking principal' : 'Sem movimentacao registrada', premiumTheme);
+    setChartInsight(canvas, menores ? todos : entries, tipo, hasData ? 'Ranking principal' : 'Sem movimentação registrada', premiumTheme, frase);
     if (chartVolumeInstance) chartVolumeInstance.destroy();
     chartVolumeInstance = new Chart(canvas.getContext('2d'), {
         type: 'bar',
@@ -463,9 +472,9 @@ function renderBarChart(label, dados, tipo = 'num') {
                     padding: 12,
                     displayColors: false,
                     callbacks: {
-                        title: (items) => entries[items?.[0]?.dataIndex]?.[0] || items?.[0]?.label || '',
+                        title: (items) => tituloDica(entries[items?.[0]?.dataIndex]?.[0]) || items?.[0]?.label || '',
                         label: (item) => `${label}: ${formatChartValue(item.parsed.x, tipo)}`,
-                        afterBody: (items) => tooltipPercentual(items?.[0]?.parsed?.x, values)
+                        afterBody: (items) => menores || frase ? '' : tooltipPercentual(items?.[0]?.parsed?.x, values)
                     }
                 }
             },
@@ -499,6 +508,13 @@ function abreviarLabel(label) {
     return texto.length > 34 ? `${texto.slice(0, 32)}...` : texto;
 }
 
+// No celular o nome comprido ocupa duas linhas em vez de ser cortado.
+function quebrarLabel(texto, canvas) {
+    if (texto.length <= 18 || (canvas.parentElement?.clientWidth || 999) > 420) return texto;
+    const corte = texto.lastIndexOf(' ', 18);
+    return corte > 0 ? [texto.slice(0, corte), texto.slice(corte + 1)] : texto;
+}
+
 function formatNumberChart(value) {
     const numero = Number(value) || 0;
     return numero.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
@@ -507,6 +523,7 @@ function formatNumberChart(value) {
 function formatChartValue(value, tipo = 'num') {
     if (tipo === 'brl') return formatBRL(value);
     if (tipo === 'm3') return formatM3(value);
+    if (tipo === 'pct') return `${Math.round(Number(value) || 0)}%`;
     return formatNumberChart(value);
 }
 
@@ -522,11 +539,11 @@ function marcarKpiAtivo(view) {
 
 function getChartPalette(label = '', tipo = 'num') {
     const lower = String(label).toLowerCase();
-    if (tipo === 'brl' || lower.includes('faturamento') || lower.includes('financeiro')) {
-        return { main: '#047857', fill: 'rgba(4, 120, 87, 0.22)', soft: 'rgba(4, 120, 87, 0.78)' };
-    }
     if (lower.includes('despesa')) {
         return { main: '#b91c1c', fill: 'rgba(185, 28, 28, 0.18)', soft: 'rgba(185, 28, 28, 0.78)' };
+    }
+    if (tipo === 'brl' || lower.includes('faturamento') || lower.includes('financeiro')) {
+        return { main: '#047857', fill: 'rgba(4, 120, 87, 0.22)', soft: 'rgba(4, 120, 87, 0.78)' };
     }
     if (lower.includes('tora') || lower.includes('entrada')) {
         return { main: '#b45309', fill: 'rgba(180, 83, 9, 0.18)', soft: 'rgba(180, 83, 9, 0.78)' };
@@ -551,12 +568,13 @@ function getBarColor(label, palette, index) {
 
 function tooltipPercentual(value, values) {
     const total = values.reduce((sum, item) => sum + (Number(item) || 0), 0);
-    if (!total) return '';
+    // Com valor negativo, "% do total" não quer dizer nada.
+    if (!total || values.some(item => Number(item) < 0)) return '';
     const percentual = ((Number(value) || 0) / total) * 100;
-    return `Participacao: ${percentual.toFixed(1).replace('.', ',')}% do total exibido`;
+    return `Participação: ${percentual.toFixed(1).replace('.', ',')}% do total exibido`;
 }
 
-function setChartInsight(canvas, entries, tipo, label, enabled = true) {
+function setChartInsight(canvas, entries, tipo, label, enabled = true, frase = '') {
     const box = canvas.closest('.chart-box');
     if (!box) return;
     let insight = box.querySelector('.dashboard-chart-insight');
@@ -569,17 +587,29 @@ function setChartInsight(canvas, entries, tipo, label, enabled = true) {
         insight.className = 'dashboard-chart-insight';
         box.querySelector('h3')?.insertAdjacentElement('afterend', insight);
     }
-    const validEntries = entries.filter(([, value]) => Number(value) > 0);
-    if (!validEntries.length) {
-        insight.innerHTML = `<span>${label}</span><strong>Nenhum dado para o periodo.</strong>`;
+    // Volumes de coisas diferentes (tora, madeira, cavaco) não se somam: usa a frase no lugar do total.
+    if (frase && entries.length) {
+        insight.innerHTML = `<span>${label}</span><strong>${escaparHtml(frase)}</strong>`;
         return;
     }
-    const total = validEntries.reduce((sum, [, value]) => sum + (Number(value) || 0), 0);
-    const top = [...validEntries].sort((a, b) => b[1] - a[1])[0];
+    if (tipo === 'pct') {
+        const critico = [...entries].sort((x, y) => x[1] - y[1])[0];
+        insight.innerHTML = critico
+            ? `<span>${label}</span><strong>${entries.length} item(ns) no mínimo ou abaixo</strong><em>Mais crítico: ${escaparHtml(abreviarLabel(critico[0]))} - ${formatChartValue(critico[1], tipo)}</em>`
+            : `<span>${label}</span><strong>Nenhum item acabando.</strong>`;
+        return;
+    }
+    const resumo = resumoSerie(entries);
+    if (!resumo) {
+        insight.innerHTML = `<span>${label}</span><strong>Nenhum dado para o período.</strong>`;
+        return;
+    }
+    const texto = ([chave, valor]) => `${escaparHtml(abreviarLabel(rotuloPeriodo(chave)))} (${formatChartValue(valor, tipo)})`;
     insight.innerHTML = `
         <span>${label}</span>
-        <strong>Total: ${formatChartValue(total, tipo)}</strong>
-        <em>Maior: ${abreviarLabel(top[0])} - ${formatChartValue(top[1], tipo)}</em>
+        <strong>Total: ${formatChartValue(resumo.total, tipo)}</strong>
+        <em>Maior: ${texto(resumo.maior)}</em>
+        ${resumo.temNegativo && resumo.menor !== resumo.maior ? `<em>Menor: ${texto(resumo.menor)}</em>` : ''}
     `;
 }
 
@@ -589,10 +619,21 @@ function getPeriodoLabel() {
 }
 
 function getDataKey(item) {
-    const iso = normalizarDataISO(item);
-    if (!iso) return 'Sem data';
-    const [, mes, dia] = iso.split('-');
-    return `${dia}/${mes}`;
+    return normalizarDataISO(item) || 'Sem data';
+}
+
+// O ano só aparece quando o período pega mais de um.
+function rotuloPeriodo(chave) {
+    const { inicio, fim } = getDashboardPeriodoSelecionado();
+    return rotuloChave(chave, inicio.slice(0, 4) !== fim.slice(0, 4));
+}
+
+function tituloDica(chave) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(chave || '') ? formatDataBR(chave) : (chave ? rotuloPeriodo(chave) : '');
+}
+
+function escaparHtml(texto) {
+    return String(texto).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 function addGroup(acc, key, value) {
@@ -668,11 +709,15 @@ function calcularRendimentoSerraria() {
 }
 
 function agruparRendimentoPorMes() {
-    const grupos = {};
-    dadosPeriodo('entradas').forEach(e => addGroup(grupos, `Toras ${getMesKey(e)}`, e.volume || 0));
-    dadosPeriodo('romaneios').forEach(r => addGroup(grupos, `Madeira ${getMesKey(r)}`, getVolumeRomaneio(r)));
-    dadosPeriodo('subprodutos').forEach(s => addGroup(grupos, `Subprodutos ${getMesKey(s)}`, getVolumeSubprodutoM3(s)));
-    return grupos;
+    const meses = {};
+    const somar = (nome, tipo, volume) => dadosPeriodo(nome).forEach(item => {
+        const mes = getMesKey(item);
+        addGroup(meses[mes] = meses[mes] || { Toras: 0, Madeira: 0, Subprodutos: 0 }, tipo, volume(item));
+    });
+    somar('entradas', 'Toras', e => e.volume || 0);
+    somar('romaneios', 'Madeira', getVolumeRomaneio);
+    somar('subprodutos', 'Subprodutos', getVolumeSubprodutoM3);
+    return Object.fromEntries(Object.entries(meses).sort(([a], [b]) => a.localeCompare(b)));
 }
 
 function obterLancamentosFinanceirosLocal() {
@@ -694,12 +739,9 @@ function getResumoFinanceiroLocal(inicio = null, fim = null) {
     return { despesas: detalhes.total, quantidade: detalhes.quantidade, detalhes };
 }
 
-function agruparDespesasPorMes() {
+function agruparDespesasPorDia() {
     const periodo = getDashboardPeriodoSelecionado();
-    const grupos = {};
-    obterFontesDespesasFinanceiras(periodo.inicio, periodo.fim)
-        .forEach(fonte => addGroup(grupos, getDataKey({ data: fonte.data }), fonte.valor));
-    return grupos;
+    return despesasPorDia(obterFontesDespesasFinanceiras(periodo.inicio, periodo.fim));
 }
 
 function calcularDespesasDetalhadasPeriodo() {
@@ -745,22 +787,25 @@ function obterFontesDespesasFinanceiras(inicio, fim) {
         });
     });
 
-    const folha = dashboardData.funcionarios
-        .filter(funcionario => funcionarioAtivoNoPeriodo(funcionario, inicio, fim))
-        .reduce((total, funcionario) => total + Number(funcionario.salario || 0), 0);
-    if (folha > 0) {
+    salariosDoPeriodo(dashboardData.funcionarios, inicio, fim).forEach(folha => {
+        const parcial = folha.dias < folha.diasMes ? `, ${folha.dias} de ${folha.diasMes} dias` : '';
         fontes.push({
-            id: `folha:${inicio || 'inicio'}:${fim || 'fim'}`,
+            id: `folha:${folha.mes}`,
             categoria: 'Pagamento funcionarios',
-            data: inicio || fim || '',
-            valor: folha,
+            data: folha.inicio,
+            inicio: folha.inicio,
+            fim: folha.fim,
+            valor: folha.valor,
             origem: 'funcionarios',
-            descricao: 'Salários dos funcionários ativos no mês'
+            descricao: `Salários dos funcionários ativos (${rotuloChave(folha.mes)}${parcial})`
         });
-    }
+    });
 
+    const cargasComDescarga = new Set(dashboardData.entradas
+        .filter(entrada => entrada.id && Number(entrada.totalDescarga || 0) > 0)
+        .map(entrada => String(entrada.id)));
     dashboardData.funcionarios.forEach(funcionario => {
-        (funcionario.horasExtras || []).forEach((horaExtra, indice) => {
+        horasExtrasParaDespesa(funcionario, cargasComDescarga).forEach((horaExtra, indice) => {
             const data = normalizarDataISO(horaExtra, ['data', 'dataHora', 'criadoEm']);
             if (!dentroPeriodo(data)) return;
             fontes.push({
@@ -820,13 +865,6 @@ function categoriaDespesaFinanceira(item = {}) {
     return 'Lançamentos financeiros';
 }
 
-function funcionarioAtivoNoPeriodo(funcionario = {}, inicio = getInicioMesAtual(), fim = getFimMesAtual()) {
-    if (funcionario.ativo === false || funcionario.status === 'INATIVO' || funcionario.status === 'DESLIGADO') return false;
-    const admissao = normalizarDataISO(funcionario, ['dataAdmissao', 'admissao']);
-    const desligamento = normalizarDataISO(funcionario, ['dataDemissao', 'desligamento']);
-    return (!admissao || admissao <= fim) && (!desligamento || desligamento >= inicio);
-}
-
 function calcularValorHoraExtra(func, he) {
     const salario = Number(func.salario || 0);
     const valorNormal = func.valorHeNormal !== undefined ? Number(func.valorHeNormal || 0) : (salario / 220) * 1.5;
@@ -845,11 +883,11 @@ function getFimMesAtual() {
     return new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).toISOString().slice(0, 10);
 }
 
-function agruparFaturamentoRealPorMes() {
+function agruparResultadoPorDia() {
     const grupos = {};
     dadosPeriodo('romaneios').forEach(r => addGroup(grupos, getDataKey(r), r.financeiro?.totalGeral || 0));
     dadosPeriodo('subprodutos').forEach(s => addGroup(grupos, getDataKey(s), s.total || 0));
-    const despesas = agruparDespesasPorMes();
+    const despesas = agruparDespesasPorDia();
     Object.keys(despesas).forEach(dia => {
         grupos[dia] = (grupos[dia] || 0) - despesas[dia];
     });
@@ -879,10 +917,7 @@ function renderResumoDespesasDashboard(detalhes) {
 }
 
 function getMesKey(item) {
-    const raw = item.data || item.dataCriacao || item.criadoEm || item.dataEmissao || '';
-    const date = raw ? new Date(raw) : null;
-    if (!date || isNaN(date.getTime())) return 'Sem data';
-    return date.toLocaleDateString('pt-BR', { month: '2-digit', year: '2-digit' });
+    return normalizarDataISO(item).slice(0, 7) || 'Sem data';
 }
 
 function renderResumoMadeira() {
@@ -912,12 +947,16 @@ function agruparSubprodutosPorMes() {
 }
 
 function agruparItensAcabando(itens) {
-    return itens.reduce((acc, item) => addGroup(acc, item.nome || item.descricao || 'Item', item.quantidade || 0), {});
+    return itens.reduce((acc, item) => {
+        const nome = item.nome || item.descricao || 'Item';
+        acc[nome] = Math.min(acc[nome] ?? Infinity, percentualDoMinimo(item));
+        return acc;
+    }, {});
 }
 
 function renderResumoEstoqueAcabando(itens) {
-    const lista = itens
-        .sort((a, b) => (Number(a.quantidade) || 0) - (Number(b.quantidade) || 0))
+    const lista = [...itens]
+        .sort((a, b) => percentualDoMinimo(a) - percentualDoMinimo(b))
         .slice(0, 8)
         .map(item => `${item.nome || item.descricao || 'Item'}: ${Number(item.quantidade) || 0}`)
         .join(' | ');
@@ -935,22 +974,22 @@ function renderResumoRendimento() {
     const subVendido = dados['Cavaco/Pó vendido'];
     const saldoSub = dados['Saldo subproduto estimado'];
     const percMadeira = toras > 0 ? (madeira / toras) * 100 : 0;
-    const percSub = toras > 0 ? ((subVendido + saldoSub) / toras) * 100 : 0;
+    const percSaldo = toras > 0 ? (saldoSub / toras) * 100 : 0;
     setResumo(
         `Madeira: ${percMadeira.toFixed(1).replace('.', ',')}%`,
         `Subproduto vendido: ${formatM3(subVendido)}`,
-        `Saldo subproduto estimado: ${formatM3(saldoSub)} (${percSub.toFixed(1).replace('.', ',')}%)`
+        `Saldo subproduto estimado: ${formatM3(saldoSub)} (${percSaldo.toFixed(1).replace('.', ',')}%)`
     );
 }
 
 function topEntry(obj, formatter) {
     const entry = Object.entries(obj).sort((a, b) => b[1] - a[1])[0];
-    return entry ? `${entry[0]} - ${formatter(entry[1])}` : '-';
+    return entry ? `${rotuloPeriodo(entry[0])} - ${formatter(entry[1])}` : '-';
 }
 
 function topList(obj, formatter) {
     const items = Object.entries(obj).sort((a, b) => b[1] - a[1]).slice(0, 3);
-    return items.length ? items.map(([k, v]) => `${k}: ${formatter(v)}`).join(' | ') : '-';
+    return items.length ? items.map(([k, v]) => `${rotuloPeriodo(k)}: ${formatter(v)}`).join(' | ') : '-';
 }
 
 const ROTULOS_RESUMO = {
@@ -960,7 +999,7 @@ const ROTULOS_RESUMO = {
     rendimento: ['Rendimento madeira', 'Rendimento subproduto', 'Base de cálculo'],
     financeiro: ['Faturamento', 'Despesas', 'Resultado'],
     despesas: ['Total de despesas', 'Maiores origens', 'Demais origens'],
-    estoque: ['Itens abaixo do mínimo', 'Mais críticos', 'O que fazer']
+    estoque: ['Itens no mínimo ou abaixo', 'Mais críticos', 'O que fazer']
 };
 
 function setResumo(maiorCarga, melhorDia, madeiras) {
@@ -975,11 +1014,15 @@ function renderRelatorioMensalDashboard() {
     const info = document.getElementById('dash-relatorio-mensal-info');
     if (!info) return;
     const periodo = getDashboardPeriodoSelecionado();
-    const mesAtual = periodo.mes || periodo.inicio.slice(0, 7);
+    const mesAtual = mesCompleto(periodo);
+    if (!mesAtual) {
+        info.textContent = 'O relatório é salvo por mês inteiro. Escolha um mês no filtro.';
+        return;
+    }
     const relatoriosLocais = JSON.parse(localStorage.getItem('orquestra_financeiro_relatorios_mensais') || '{}');
     const salvo = dashboardData.relatoriosFinanceiros.find(item => item.id === mesAtual || item.mes === mesAtual) || relatoriosLocais[mesAtual];
     if (salvo) {
-        info.textContent = `${mesAtual}: despesas ${formatBRL(salvo.despesas)} | comparativo ${formatBRL(salvo.comparativoFinanceiro || salvo.faturamentoReal || 0)}`;
+        info.textContent = `${mesAtual}: despesas ${formatBRL(salvo.despesas)} | comparativo ${formatBRL(salvo.comparativoFinanceiro ?? salvo.faturamentoReal ?? 0)}`;
         return;
     }
     info.textContent = `Periodo ${formatDataBR(periodo.inicio)} ate ${formatDataBR(periodo.fim)} ainda nao salvo.`;
@@ -987,7 +1030,11 @@ function renderRelatorioMensalDashboard() {
 
 window.visualizarRelatorioMensalDashboard = function() {
     const periodo = getDashboardPeriodoSelecionado();
-    const mesAtual = periodo.mes || periodo.inicio.slice(0, 7);
+    const mesAtual = mesCompleto(periodo);
+    if (!mesAtual) {
+        alert('O relatório é salvo por mês inteiro. Escolha um mês no filtro.');
+        return;
+    }
     const relatoriosLocais = JSON.parse(localStorage.getItem('orquestra_financeiro_relatorios_mensais') || '{}');
     const salvo = dashboardData.relatoriosFinanceiros.find(item => item.id === mesAtual || item.mes === mesAtual) || relatoriosLocais[mesAtual];
     if (!salvo) {
@@ -1005,7 +1052,12 @@ window.visualizarRelatorioMensalDashboard = function() {
 };
 window.salvarRelatorioMensalDashboard = async function() {
     const periodo = getDashboardPeriodoSelecionado();
-    const mesAtual = periodo.mes || periodo.inicio.slice(0, 7);
+    const mesAtual = mesCompleto(periodo);
+    if (!mesAtual) {
+        // Um período parcial gravaria por cima do mês inteiro.
+        alert('O relatório é salvo por mês inteiro. Escolha um mês no filtro.');
+        return;
+    }
     const resumo = getResumoFinanceiroLocal(periodo.inicio, periodo.fim);
     const romaneiosPeriodo = dashboardData.romaneios.filter(item => itemDentroPeriodo(item, periodo));
     const subprodutosPeriodo = dashboardData.subprodutos.filter(item => itemDentroPeriodo(item, periodo));
