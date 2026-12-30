@@ -4,7 +4,7 @@ import {
     casarProdutoComEstoque, classificarProdutoNota, conversaoLinhaNota, destinoProdutoNota, identidadeNotaEstoque,
     itemAposEntradaNota, litrosPorEmbalagem, numeroNota, prepararItensNota, semelhancaProduto, textoUltimaCompra, ultimaCompraItem
 } from '../js/nota-estoque-core.mjs';
-import { chaveNotaFiscal, cobrancaQuitadaPeloComprovante, contaDoComprovante, mesmaNotaFiscal, notaDoBoleto, unirXmlComPdf } from '../js/financeiro-entrada-core.mjs';
+import { arquivoPrincipalDoLancamento, chaveNotaFiscal, cobrancaQuitadaPeloComprovante, contaDoComprovante, mesmaNotaFiscal, notaDoBoleto, unirXmlComPdf } from '../js/financeiro-entrada-core.mjs';
 
 const CNPJ = '11222333000181';
 const CHAVE = '35261211222333000181550010000001231000001230';
@@ -173,4 +173,15 @@ test('última compra mostra data, fornecedor, quantidade e preço', () => {
     const mov = { itemId: 'x', tipo: 'ENTRADA', quantidade: 5, unitario: 7, data: '2026-08-01', observacao: 'Entrada por NF-e 55 serie 1 · CASA TESTE · codigo 9 · NCM -' };
     assert.equal(textoUltimaCompra(ultimaCompraItem({ id: 'x', categoria: 'PEÇAS' }, [mov])), '01/08/2026 · CASA TESTE · 5 UN · R$ 7,00 por UN');
     assert.equal(textoUltimaCompra(ultimaCompraItem({ id: 'y' }, [mov])), '');
+});
+
+test('o botão do tipo abre o próprio documento, nunca o comprovante preso a ele', () => {
+    const doc = (id, categoria) => ({ id, categoria });
+    const ids = r => [r.principal?.id || '', r.outros.map(d => d.id)];
+    assert.deepEqual(ids(arquivoPrincipalDoLancamento('BOLETO', [doc('c', 'comprovante'), doc('b', 'boleto')])), ['b', ['c']]);
+    assert.deepEqual(ids(arquivoPrincipalDoLancamento('BOLETO', [doc('c', 'comprovante')])), ['', ['c']]);
+    assert.deepEqual(ids(arquivoPrincipalDoLancamento('NOTA FISCAL', [doc('x', 'xml'), doc('n', 'nota_fiscal')])), ['n', ['x']]);
+    assert.deepEqual(ids(arquivoPrincipalDoLancamento('BOLETO', [doc('o', 'outro')])), ['o', []]);
+    assert.deepEqual(ids(arquivoPrincipalDoLancamento('ENERGIA ELETRICA', [doc('b', 'boleto')])), ['b', []]);
+    assert.deepEqual(ids(arquivoPrincipalDoLancamento('NOTA FISCAL', [])), ['', []]);
 });

@@ -6,6 +6,7 @@ import {
 } from './financeiro-conferencia-core.mjs';
 
 import {
+    arquivoPrincipalDoLancamento,
     chaveNotaFiscal,
     cobrancaQuitadaPeloComprovante,
     compararArquivosComSistema,
@@ -17,7 +18,7 @@ import {
     notaDoBoleto,
     notaVeioDoXml,
     unirXmlComPdf
-} from './financeiro-entrada-core.mjs?v=2';
+} from './financeiro-entrada-core.mjs?v=3';
 import { destinoProdutoNota } from './nota-estoque-core.mjs?v=1';
 import { hojeISO } from './data-local.js?v=1';
 
@@ -3866,7 +3867,7 @@ window.renderFinanceiro = function() {
     if (btnMarcarPagos) btnMarcarPagos.style.display = 'none';
 
     if (lista.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:28px; color:var(--text-muted);">${busca || filtroClasse !== 'TODOS' || filtroStatus !== 'TODOS' ? 'Nada encontrado com esse filtro.' : (financeiroAbaTela === 'pagar' ? 'Nenhuma conta em aberto.' : 'Nenhum documento aqui ainda.')}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:28px; color:var(--text-muted);">${busca || filtroClasse !== 'TODOS' || filtroStatus !== 'TODOS' ? 'Nada encontrado com esse filtro.' : (financeiroAbaTela === 'pagar' ? 'Nenhuma conta em aberto.' : 'Nenhum documento aqui ainda.')}</td></tr>`;
         renderCaixaConferenciaFinanceiro();
         mostrarLembretesFinanceiros();
         return;
@@ -3887,10 +3888,16 @@ window.renderFinanceiro = function() {
         const documentosLinha = normalizarDocumentosVinculadosFinanceiro(item);
         // com o PDF anexado, o XML fica so na marca "XML" e no menu do lancamento
         const xmlOculto = documentosLinha.length > 1 && financeiroEhNotaFiscal(item) ? anexoXmlFinanceiro(item) : null;
-        const anexos = documentosLinha.filter(doc => doc.id !== xmlOculto?.id).map(doc => {
-            const meta = FINANCEIRO_DOC_CATEGORIAS[doc.categoria] || FINANCEIRO_DOC_CATEGORIAS.outro;
-            return `<button type="button" class="financeiro-doc-chip" style="--doc-color:${meta.cor};" onclick="window.abrirAnexoFinanceiro('${escapeJsStringFinanceiro(item.id)}', 'vinculado', '${escapeJsStringFinanceiro(doc.id)}')" title="Abrir ${escapeHtmlFinanceiro(meta.label)}: ${escapeHtmlFinanceiro(doc.nome || 'documento')}"><i class="fa-solid ${meta.icone}"></i><span>${escapeHtmlFinanceiro(meta.label)}</span></button>`;
-        }).join('');
+        // o tipo ja e o botao que abre o arquivo; so aparece outro botao quando ha outro documento junto
+        const { principal, outros } = arquivoPrincipalDoLancamento(item.tipo, documentosLinha.filter(doc => doc.id !== xmlOculto?.id));
+        const botaoArquivo = (doc, rotulo, classeCss = '') => {
+            const meta = FINANCEIRO_DOC_CATEGORIAS[rotulo && doc.categoria === 'xml' ? 'nota_fiscal' : doc.categoria] || FINANCEIRO_DOC_CATEGORIAS.outro;
+            return `<button type="button" class="financeiro-doc-chip${classeCss}" style="--doc-color:${meta.cor};" onclick="window.abrirAnexoFinanceiro('${escapeJsStringFinanceiro(item.id)}', 'vinculado', '${escapeJsStringFinanceiro(doc.id)}')" title="Abrir arquivo: ${escapeHtmlFinanceiro(doc.nome || 'documento')}"><i class="fa-solid ${meta.icone}" aria-hidden="true"></i><span>${escapeHtmlFinanceiro(rotulo || meta.label)}</span></button>`;
+        };
+        const documentoCelula = (principal
+            ? botaoArquivo(principal, item.tipo, ' fin-doc-principal')
+            : `<span class="financeiro-tipo-pill">${escapeHtmlFinanceiro(item.tipo || 'Documento')}</span>${outros.length ? '' : '<small>Sem arquivo</small>'}`)
+            + outros.map(doc => botaoArquivo(doc)).join('');
         const criadoEm = dataHoraBR(item.criadoEm);
         const atualizadoEm = dataHoraBR(item.atualizadoEm);
         const tooltipLancamento = `Lançado no sistema em: ${criadoEm}${atualizadoEm !== criadoEm ? ` | Última alteração: ${atualizadoEm}` : ''}`;
@@ -3922,12 +3929,11 @@ window.renderFinanceiro = function() {
         return `
             <tr class="financeiro-row ${duplicado ? 'financeiro-row-duplicado' : ''}" title="${escapeHtmlFinanceiro(tooltipLancamento)}" onclick="window.toggleFinanceiroLinha('${escapeJsStringFinanceiro(item.id)}', event)">
                 <td><input type="checkbox" class="financeiro-check" value="${escapeHtmlFinanceiro(item.id)}" onchange="window.atualizarSelecaoFinanceiro()"></td>
-                <td><span class="financeiro-tipo-pill">${escapeHtmlFinanceiro(item.tipo || 'Documento')}</span>${ehNota && (notaVeioDoXml(item) || anexoXmlFinanceiro(item)) ? ' <span class="fin-tag-xml" title="Dados lidos do XML da nota">XML</span>' : ''}</td>
+                <td class="fin-doc-celula">${documentoCelula}${ehNota && (notaVeioDoXml(item) || anexoXmlFinanceiro(item)) ? ' <span class="fin-tag-xml" title="Dados lidos do XML da nota">XML</span>' : ''}</td>
                 <td class="financeiro-descricao-cell"><strong>${escapeHtmlFinanceiro(item.descricao || 'Sem descrição')}</strong>${financeiroAbaTela !== 'entrada' && financeiroPrecisaConferir(item) ? '<span class="fin-tag-conferir">Ainda não conferido</span>' : ''}${duplicado ? '<span class="financeiro-duplicado-badge"><i class="fa-solid fa-copy"></i> Possível duplicado</span>' : ''}${item.ia && !notaVeioDoXml(item) ? `<small class="financeiro-ia-line"><i class="fa-solid fa-wand-magic-sparkles"></i> IA ${escapeHtmlFinanceiro(item.ia.confianca || 'media')}${item.ia.fornecedor ? ` - ${escapeHtmlFinanceiro(item.ia.fornecedor)}` : ''}</small>` : ''}${vinculoRomaneio}${vinculoResumo}<small>${escapeHtmlFinanceiro(item.observacao || '')}</small></td>
                 <td>${dataBR(dataExibicao)}${ehNota ? '<small>Emissão fiscal</small>' : ''}</td>
                 <td><strong>${formatarMoeda(item.valor)}</strong></td>
                 <td><span class="financeiro-status-badge ${status.classe}">${status.label}</span></td>
-                <td>${anexos || '<span style="color:var(--text-muted);">-</span>'}</td>
                 <td class="financeiro-acoes orq-coluna-acoes-fixa">
                     ${financeiroPrecisaConferir(item) ? `<button type="button" class="fin-btn fin-btn-baixa" onclick="event.stopPropagation(); window.editarFinanceiro('${escapeJsStringFinanceiro(item.id)}')" aria-label="Conferir ${escapeHtmlFinanceiro(item.descricao || 'documento')}">Conferir</button>` : itemNaAbaFinanceiro(item, 'pagar') ? `<button type="button" class="fin-btn fin-btn-baixa" onclick="event.stopPropagation(); window.alternarPagoFinanceiro('${escapeJsStringFinanceiro(item.id)}')" aria-label="Dar baixa em ${escapeHtmlFinanceiro(item.descricao || 'documento')}">Dar baixa</button>` : ''}
                     <details class="financeiro-row-menu" onclick="event.stopPropagation()"><summary title="Ações do lançamento" aria-label="Ações do lançamento"><i class="fa-solid fa-ellipsis"></i></summary><div class="financeiro-row-menu-items">
@@ -5900,7 +5906,6 @@ function injetarEstilosFinanceiro() {
         #financeiroListaBody .financeiro-col-data { width:80px; }
         #financeiroListaBody .financeiro-col-valor { width:84px; }
         #financeiroListaBody .financeiro-col-status { width:78px; }
-        #financeiroListaBody .financeiro-col-anexos { width:84px; }
         #financeiroListaBody .financeiro-col-acoes { width:156px; }
         .financeiro-table th { text-align:left; color:#475569; font-size:0.68rem; text-transform:uppercase; padding:9px 7px; border-bottom:1px solid #c9bba7; background:#efe7d8; overflow:hidden; }
         .financeiro-table td { padding:9px 7px; border-bottom:1px solid var(--fin-line); vertical-align:middle; font-size:.82rem; color:#0f172a; overflow:hidden; transition:background .16s ease, box-shadow .16s ease, transform .16s ease; }

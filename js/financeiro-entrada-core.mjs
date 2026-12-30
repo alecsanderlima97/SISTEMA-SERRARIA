@@ -165,3 +165,19 @@ export function cobrancaQuitadaPeloComprovante(comp = {}, cobrancas = [], direta
     if (iguais.length) return iguais.sort((a, b) => (diasEntre(comp.data, a.data) - diasEntre(comp.data, b.data)) || 0)[0].id;
     return abertas.length === 1 ? abertas[0].id : '';
 }
+
+/**
+ * Qual arquivo o botao com o nome do tipo abre, e quais vieram junto.
+ * Vale o que esta escrito no botao: "Boleto" nunca abre o comprovante preso a ele.
+ */
+export function arquivoPrincipalDoLancamento(tipo = '', documentos = []) {
+    const nome = String(tipo || '').toUpperCase();
+    const classe = /COMPROVANTE|RECIBO/.test(nome) ? 'comprovante' : /BOLETO/.test(nome) ? 'boleto' : /NOTA|CUPOM|\bNF/.test(nome) ? 'nota' : 'outro';
+    const aceitas = { nota: ['nota_fiscal', 'xml'], boleto: ['boleto'], comprovante: ['comprovante'] }[classe] || [];
+    const cat = doc => String(doc?.categoria || 'outro').toLowerCase();
+    const principal = aceitas.map(c => documentos.find(doc => cat(doc) === c)).find(Boolean)
+        || documentos.find(doc => ['outro', 'auto'].includes(cat(doc)))
+        || (classe === 'outro' ? documentos.find(doc => cat(doc) !== 'comprovante') : null)
+        || null;
+    return { principal, outros: documentos.filter(doc => doc !== principal) };
+}
