@@ -181,3 +181,50 @@ export function arquivoPrincipalDoLancamento(tipo = '', documentos = []) {
         || null;
     return { principal, outros: documentos.filter(doc => doc !== principal) };
 }
+
+const RE_COMBUSTIVEL = /DIESEL|GASOLINA|ETANOL|COMBUSTIVEL/;
+const RE_TORA = /\b(?:TORAS?|TORETES?)\b/;
+const textoProduto = p => String(p?.descricao || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+// Emitente e numero da nota: a chave da NF-e vale mais que o texto lido do PDF.
+function emitenteNumeroNota(nota = {}) {
+    const chave = chaveNotaFiscal(nota);
+    return chave
+        ? { cnpj: chave.slice(6, 20), numero: Number(chave.slice(25, 34)) }
+        : { cnpj: soDigitos(nota.ia?.cnpj), numero: Number(soDigitos(nota.ia?.numeroDocumento)) || 0 };
+}
+export const dataNotaAVista = (nota = {}) => String(nota.dataEmissao || nota.emissao || nota.pagoEm || '').slice(0, 10);
+
+/**
+ * Notas pagas a vista que sao um gasto por si so. Fica de fora o que ja esta nas contas:
+ * boleto ligado a nota, abastecimento em posto lancado pela Frota e copia da mesma nota.
+ * Nota emitida pela propria serraria (venda) nunca e gasto.
+ */
+export function notasAVistaForaDasContas(notas = [], contas = [], cnpjProprio = '') {
+    const processos = new Set(contas.map(c => c.processoVinculoId).filter(Boolean));
+    const postos = contas.filter(c => c.origem === 'FROTAS_ABASTECIMENTO_POSTO');
+    const raizPropria = soDigitos(cnpjProprio).slice(0, 8);
+    const vistas = new Set();
+    return notas.filter(nota => {
+        const { cnpj, numero } = emitenteNumeroNota(nota);
+        if (nota.vinculoRomaneioId || (raizPropria && cnpj.slice(0, 8) === raizPropria)) return false;
+        if (processos.has(nota.processoVinculoId)) return false;
+        if (cnpj && numero) {
+            const identidade = `${cnpj}:${numero}:${centavos(nota.valor)}`;
+            if (vistas.has(identidade)) return false;
+            vistas.add(identidade);
+        }
+        const produtos = nota.ia?.produtos || [];
+        if (produtos.length && !produtos.some(p => RE_COMBUSTIVEL.test(textoProduto(p)))) return true;
+        const posto = postos.findIndex(c => centavos(c.valor) === centavos(nota.valor)
+            && Math.abs(new Date(`${c.vencimento}T12:00:00`) - new Date(`${dataNotaAVista(nota)}T12:00:00`)) <= 3 * 864e5);
+        if (posto < 0) return true;
+        postos.splice(posto, 1); // um abastecimento responde por uma nota
+        return false;
+    });
+}
+
+/** Nota so de tora: o gasto ja entra nas despesas pelas cargas recebidas no Patio. */
+export function notaSoDeTora(nota = {}) {
+    const produtos = nota.ia?.produtos || [];
+    return produtos.length > 0 && produtos.every(p => /^4403/.test(soDigitos(p.ncm)) || RE_TORA.test(textoProduto(p)));
+}

@@ -26,7 +26,7 @@
         'dash-rendimento-serraria': 'Percentual estimado pela fórmula: madeira serrada vendida ÷ tora recebida × 100.',
         'dash-total-clientes': 'Quantidade de clientes ativos no cadastro.',
         'dash-total-estoque': 'Quantidade de itens com saldo no estoque mínimo ou abaixo dele.',
-        'dash-despesas-mes': 'Contas do Financeiro com vencimento no período + salários proporcionais aos dias + horas extras + empreiteiros e descarregamento das cargas.',
+        'dash-despesas-mes': 'Contas do Financeiro com vencimento no período + compras pagas à vista + salários proporcionais aos dias + horas extras + empreiteiros e descarregamento das cargas.',
         'dash-comparativo-financeiro': 'Resultado pela fórmula: faturamento total do período − despesas do período.',
 
         'frota-kpi-total': 'Quantidade total de veículos e máquinas cadastrados na frota.',
@@ -38,7 +38,7 @@
         'financeiroKpiAberto': 'Soma dos documentos ainda em aberto, considerando os registros financeiros não pagos.',
         'financeiroKpiPagoMes': 'Soma das contas pagas no mês atual, sem repetir a nota e o comprovante do mesmo gasto.',
         'financeiroKpiQtd': 'Quantidade de registros financeiros cadastrados no sistema.',
-        'financeiroKpiDespesas': 'Soma das despesas financeiras do período utilizado pelos indicadores.',
+        'financeiroKpiDespesas': 'Soma das contas com vencimento no período e das compras pagas à vista.',
 
         'rhKpiFuncionarios': 'Quantidade de funcionários cadastrados. A competência selecionada altera os valores dos holerites, mas mantém o quadro completo de funcionários para mostrar também pendências.',
         'rhKpiFerias': 'Quantidade de funcionários em férias hoje, conforme as datas de início e fim cadastradas.',

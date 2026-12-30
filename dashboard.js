@@ -648,8 +648,22 @@ function getVolumeSubprodutoM3(s = {}) {
     return Number(s.quantidade) || 0;
 }
 
-// Mesma regra do modulo Financeiro: nota fiscal/XML nao gera cobranca (o boleto dela ja e lancado),
-// entao nao entra como despesa para nao contar a mesma compra duas vezes.
+// Mesma regra do modulo Financeiro: a nota com boleto nao entra (o boleto ja e lancado),
+// para nao contar a mesma compra duas vezes. A nota de compra paga a vista entra pela data dela.
+function lancamentosDeDespesaDashboard() {
+    const lista = obterLancamentosFinanceirosLocal();
+    return typeof window.lancamentosDeDespesaFinanceiro === 'function'
+        ? window.lancamentosDeDespesaFinanceiro(lista)
+        : lista.filter(lancamentoFinanceiroGeraDespesa);
+}
+function compraPagaAVista(item = {}) {
+    return item.situacaoDocumento === 'PAGO_A_VISTA' && !lancamentoFinanceiroGeraDespesa(item);
+}
+function dataDespesaFinanceira(item = {}) {
+    return normalizarDataISO(item, compraPagaAVista(item)
+        ? ['dataEmissao', 'emissao', 'pagoEm']
+        : ['vencimento', 'dataCompetencia', 'dataEmissao', 'data', 'criadoEm']);
+}
 function lancamentoFinanceiroGeraDespesa(item = {}) {
     if (typeof window.financeiroGeraCobranca === 'function') return window.financeiroGeraCobranca(item);
     if (item.geraCobranca === false) return false;
@@ -766,9 +780,7 @@ function calcularDespesasDetalhadas(inicio = getInicioMesAtual(), fim = getFimMe
 function obterFontesDespesasFinanceiras(inicio, fim) {
     const dentroPeriodo = data => Boolean(data) && (!inicio || data >= inicio) && (!fim || data <= fim);
     const fontes = [];
-    const lancamentos = obterLancamentosFinanceirosLocal().filter(item => lancamentoFinanceiroGeraDespesa(item) && dentroPeriodo(
-        normalizarDataISO(item, ['vencimento', 'dataCompetencia', 'dataEmissao', 'data', 'criadoEm'])
-    ));
+    const lancamentos = lancamentosDeDespesaDashboard().filter(item => dentroPeriodo(dataDespesaFinanceira(item)));
     const referenciasManuais = new Set();
 
     lancamentos.forEach(item => {
@@ -779,7 +791,7 @@ function obterFontesDespesasFinanceiras(inicio, fim) {
         fontes.push({
             id: `financeiro:${item.id || item.chave || `${item.vencimento || ''}:${item.valor || 0}:${item.descricao || ''}`}`,
             categoria: categoriaDespesaFinanceira(item),
-            data: normalizarDataISO(item, ['vencimento', 'dataCompetencia', 'dataEmissao', 'data', 'criadoEm']),
+            data: dataDespesaFinanceira(item),
             valor: Number(item.valor || 0),
             origem: 'financeiro',
             origemId: item.id || item.chave || '',
@@ -857,6 +869,7 @@ function obterFontesDespesasFinanceiras(inicio, fim) {
 }
 
 function categoriaDespesaFinanceira(item = {}) {
+    if (compraPagaAVista(item)) return 'Compras pagas à vista';
     const aba = String(item.aba || '').toLowerCase();
     if (aba === 'despesas-gerais') return 'Despesas gerais';
     if (aba === 'boletos') return 'Boletos aleatorios';

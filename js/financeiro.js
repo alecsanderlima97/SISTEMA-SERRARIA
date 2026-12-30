@@ -11,14 +11,17 @@ import {
     cobrancaQuitadaPeloComprovante,
     compararArquivosComSistema,
     contaDoComprovante,
+    dataNotaAVista,
     emailTotalmenteLancado,
     executarEmParalelo,
     identificadorProvaDuplicidade,
     mesclarNuvemComLocal,
     notaDoBoleto,
+    notaSoDeTora,
+    notasAVistaForaDasContas,
     notaVeioDoXml,
     unirXmlComPdf
-} from './financeiro-entrada-core.mjs?v=3';
+} from './financeiro-entrada-core.mjs?v=4';
 import { destinoProdutoNota } from './nota-estoque-core.mjs?v=1';
 import { hojeISO } from './data-local.js?v=1';
 
@@ -3001,17 +3004,38 @@ function dataPagamentoFinanceiro(valor) {
     return new Date(texto);
 }
 
+function notasPagasAVistaFinanceiro(lista, contas) {
+    const notas = lista.filter(item => item.situacaoDocumento === 'PAGO_A_VISTA' && classeDocumentoFinanceiro(item) === 'nota'
+        && !nomeProprioFinanceiro(item.ia?.fornecedor || item.descricao || ''));
+    return notasAVistaForaDasContas(notas, contas, window.dadosSerrariaEmitente?.cnpj);
+}
+
 // Um gasto pode ter nota, boleto e comprovante marcados como pagos: soma só o que gera cobrança
-// e a nota paga à vista (que não tem boleto).
+// e a nota de compra paga à vista (que não tem boleto).
 function totalPagoNoMesFinanceiro(lista, referencia = new Date()) {
-    return lista.filter(item => {
-        if (!item.pago || !item.pagoEm) return false;
-        const notaAVista = item.situacaoDocumento === 'PAGO_A_VISTA' && classeDocumentoFinanceiro(item) === 'nota';
-        if (!notaAVista && !financeiroGeraCobranca(item)) return false;
+    const pagos = lista.filter(item => item.pago && item.pagoEm);
+    const contas = pagos.filter(financeiroGeraCobranca);
+    return [...contas, ...notasPagasAVistaFinanceiro(pagos, contas)].filter(item => {
         const dia = dataPagamentoFinanceiro(item.pagoEm);
         return dia.getMonth() === referencia.getMonth() && dia.getFullYear() === referencia.getFullYear();
     }).reduce((total, item) => total + Number(item.valor || 0), 0);
 }
+
+// Despesas do Financeiro, usadas também no Início: as contas (pelo vencimento) e as compras pagas à vista (pela data da nota).
+function lancamentosDeDespesaFinanceiro(lista = []) {
+    const contas = lista.filter(financeiroGeraCobranca);
+    return [...contas, ...notasPagasAVistaFinanceiro(lista, contas).filter(nota => !notaSoDeTora(nota))];
+}
+function dataDespesaFinanceiro(item = {}) {
+    return financeiroGeraCobranca(item) ? item.vencimento : dataNotaAVista(item);
+}
+function despesasNoPeriodoFinanceiro(inicio, fim) {
+    return lancamentosDeDespesaFinanceiro(obterLancamentosFinanceiros()).filter(item => {
+        const data = dataDespesaFinanceiro(item);
+        return (!inicio || data >= inicio) && (!fim || data <= fim);
+    });
+}
+window.lancamentosDeDespesaFinanceiro = lancamentosDeDespesaFinanceiro;
 
 function calcularKpisFinanceiro() {
     const lista = obterLancamentosFinanceiros();
@@ -3041,13 +3065,12 @@ function fimMesAtual() {
 }
 
 function totalDespesasPorPeriodo(inicio, fim) {
-    return obterLancamentosFinanceiros()
-        .filter(item => financeiroGeraCobranca(item) && (!inicio || item.vencimento >= inicio) && (!fim || item.vencimento <= fim))
+    return despesasNoPeriodoFinanceiro(inicio, fim)
         .reduce((acc, item) => acc + Number(item.valor || 0), 0);
 }
 
 window.obterResumoFinanceiroLocal = function(inicio = inicioMesAtual(), fim = fimMesAtual()) {
-    const lista = obterLancamentosFinanceiros().filter(item => financeiroGeraCobranca(item) && (!inicio || item.vencimento >= inicio) && (!fim || item.vencimento <= fim));
+    const lista = despesasNoPeriodoFinanceiro(inicio, fim);
     return {
         inicio,
         fim,

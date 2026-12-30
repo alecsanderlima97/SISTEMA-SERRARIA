@@ -123,7 +123,8 @@ const NOTA_ORIGEM = {
     'Hora extra funcionarios': 'horas extras lançadas no RH, abertas e de meses fechados (sem o descarregamento, que tem linha própria)',
     'Valor a pagar empreiteiro': 'valor das cargas de tora recebidas no período',
     'Valor a pagar descarregamento': 'descarregamento das cargas de tora',
-    'Lançamentos financeiros': 'boletos/contas do Financeiro com vencimento no período (notas e comprovantes não entram, para não contar duas vezes)'
+    'Compras pagas à vista': 'notas fiscais pagas à vista, pela data da nota (nota de tora fica fora: já conta nas cargas)',
+    'Lançamentos financeiros': 'boletos/contas do Financeiro com vencimento no período (nota com boleto e comprovante não entram, para não contar duas vezes)'
 };
 function despesas(el, d) {
     const det = d.despesas;
