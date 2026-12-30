@@ -86,7 +86,8 @@
         return Promise.all([fontPromise, ...imagePromises]);
     }
 
-    async function gerarPdfBase64({ title, contentHtml, filename }) {
+    // layout (só nos relatórios padrão): largura da folha em px e orientação. Sem layout, o documento sai como sempre saiu.
+    async function gerarPdfBase64({ title, contentHtml, filename, layout = null }) {
         if (typeof window.html2pdf === 'undefined') {
             throw new Error('Biblioteca de PDF ainda nao carregou. Tente novamente em alguns segundos.');
         }
@@ -95,25 +96,29 @@
         wrapper.style.position = 'fixed';
         wrapper.style.left = '0';
         wrapper.style.top = '0';
-        wrapper.style.width = '1120px';
+        wrapper.style.width = `${layout?.largura || 1120}px`;
         wrapper.style.background = '#ffffff';
         wrapper.style.pointerEvents = 'none';
         wrapper.style.zIndex = '0';
-        wrapper.innerHTML = `<div class="doc-shell"><div class="doc-paper">${contentHtml}</div></div>${createBaseStyles()}`;
+        // O miolo precisa de um elemento próprio: a cópia do invólucro fixo não ocupa espaço e o PDF sairia em branco.
+        wrapper.innerHTML = layout ? `<div class="doc-folha">${contentHtml}</div>` : `<div class="doc-shell"><div class="doc-paper">${contentHtml}</div></div>${createBaseStyles()}`;
         document.body.appendChild(wrapper);
 
         try {
             await waitForDocumentAssets(wrapper);
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-            const paper = wrapper.querySelector('.doc-paper') || wrapper;
+            const paper = wrapper.querySelector('.doc-paper') || wrapper.querySelector('.doc-folha') || wrapper;
+            // Folha muito comprida passa do tamanho que o navegador desenha e sai em branco: reduz a escala.
+            const escala = layout ? Math.max(1, Math.min(2, 30000 / Math.max(1, wrapper.scrollHeight))) : 2;
             const worker = window.html2pdf().set({
-                margin: 8,
+                margin: layout ? [10, 10, 13, 10] : 8,
                 filename: `${sanitizeFileName(filename || title)}.pdf`,
                 image: { type: 'jpeg', quality: 0.98 },
-                html2canvas: { scale: 2, useCORS: true, allowTaint: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 },
-                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-                pagebreak: { mode: ['css', 'legacy'] }
+                html2canvas: { scale: escala, useCORS: true, allowTaint: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: layout?.orientacao || 'portrait' },
+                pagebreak: layout ? { mode: ['css', 'legacy'], avoid: ['tr', '.rel-junta', '.rel-graficos', '.rel-assinaturas'] } : { mode: ['css', 'legacy'] }
             }).from(paper).toPdf();
+            if (layout) await worker.get('pdf').then(pdf => numerarPaginas(pdf));
             const dataUri = await worker.outputPdf('datauristring');
             return String(dataUri || '').split(',').pop();
         } finally {
@@ -121,9 +126,21 @@
         }
     }
 
-    async function downloadPdf({ title, contentHtml, filename }) {
+    function numerarPaginas(pdf) {
+        const total = pdf.internal.getNumberOfPages();
+        const width = pdf.internal.pageSize.getWidth();
+        const height = pdf.internal.pageSize.getHeight();
+        pdf.setFontSize(8);
+        pdf.setTextColor(82, 96, 113);
+        for (let pagina = 1; pagina <= total; pagina += 1) {
+            pdf.setPage(pagina);
+            pdf.text(`Página ${pagina} de ${total}`, width - 10, height - 6, { align: 'right' });
+        }
+    }
+
+    async function downloadPdf({ title, contentHtml, filename, layout }) {
         const arquivo = `${sanitizeFileName(filename || title)}.pdf`;
-        const base64 = await gerarPdfBase64({ title, contentHtml, filename });
+        const base64 = await gerarPdfBase64({ title, contentHtml, filename, layout });
         const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
         const blob = new Blob([bytes], { type: 'application/pdf' });
         const link = document.createElement('a');
@@ -133,9 +150,9 @@
         URL.revokeObjectURL(link.href);
     }
 
-    async function sendWhatsApp({ title, contentHtml, filename, phone, message }) {
+    async function sendWhatsApp({ title, contentHtml, filename, phone, message, layout }) {
         try {
-            await downloadPdf({ title, contentHtml, filename });
+            await downloadPdf({ title, contentHtml, filename, layout });
         } catch (error) {
             console.error('Erro ao gerar PDF para WhatsApp:', error);
         }
