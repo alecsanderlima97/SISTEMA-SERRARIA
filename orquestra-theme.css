@@ -1634,17 +1634,14 @@ body.orquestra-theme .package-entry-total strong {
 }
 
 /* Mantem a lista do patio em areia, mas suavizada para combinar com o tema. */
-body.orquestra-theme #producaoPatioLista .fluxo-patio-row-areia,
 body.orquestra-theme .patio-lista-areia .patio-lista-row {
     background: #f1dfbd !important;
 }
 
-body.orquestra-theme #producaoPatioLista .fluxo-patio-row-areia td,
 body.orquestra-theme .patio-lista-areia .patio-lista-row td {
     color: #1f2933 !important;
 }
 
-body.orquestra-theme .fluxo-patio-head th,
 body.orquestra-theme .patio-lista-areia thead th {
     background: #d9bd8f !important;
     color: #1f2933 !important;
@@ -1673,36 +1670,12 @@ body.orquestra-theme #modalControleProducao label {
     text-shadow: none !important;
 }
 
-body.orquestra-theme #modalControleProducao .patio-header-actions {
-    margin-bottom: 18px !important;
-}
-
-body.orquestra-theme #modalControleProducao .patio-header-actions > div:last-child {
-    gap: 8px !important;
-}
-
-body.orquestra-theme #modalControleProducao .patio-header-actions button {
-    min-height: 32px !important;
-    padding: 7px 10px !important;
-    border-radius: 7px !important;
-    font-size: 0.78rem !important;
-    box-shadow: 0 4px 12px rgba(15,23,42,0.08) !important;
-}
-
 body.orquestra-theme #modalControleProducao .btn-patio-zerar,
 body.orquestra-theme #modalControleProducao .btn-patio-print,
 body.orquestra-theme #modalControleProducao .btn-patio-save {
     border: 1px solid #c9bba7 !important;
     background: #fff7e6 !important;
     color: #172033 !important;
-}
-
-body.orquestra-theme #modalControleProducao #btnImprimirEtiquetasFisicas,
-body.orquestra-theme #modalControleProducao #btnResumoProducaoPatio,
-body.orquestra-theme #modalControleProducao #btnImportarFluxoPatio,
-body.orquestra-theme #modalControleProducao #btnEtiquetasAvulsasPatio {
-    color: #ffffff !important;
-    border-color: transparent !important;
 }
 
 body.orquestra-theme #modalControleProducao .btn-patio-exit {
@@ -1743,7 +1716,6 @@ body.orquestra-theme #producaoPatioUltimaAlteracao.fluxo-patio-status i {
     color: #129451 !important;
 }
 
-body.orquestra-theme #modalControleProducao .patio-params-grid,
 body.orquestra-theme #modalControleProducao #cardCadastroLotePatio,
 body.orquestra-theme #modalControleProducao .glass-panel {
     background: #fffdf7 !important;
@@ -1780,7 +1752,6 @@ body.orquestra-theme #modalControleProducao .patio-kpi-card small {
     color: #64748b !important;
 }
 
-body.orquestra-theme #modalControleProducao .patio-especie-compacta label,
 body.orquestra-theme #modalControleProducao .hide-on-print label,
 body.orquestra-theme #modalControleProducao #patioSelecaoResumo {
     color: #475569 !important;
@@ -1795,14 +1766,6 @@ body.orquestra-theme #modalControleProducao .package-entry-total input {
     background: #f8faf8 !important;
     color: #047857 !important;
     border-color: #b9d9c6 !important;
-}
-
-body.orquestra-theme #modalControleProducao #btnLimparTudoPatio {
-    background: #fff7e6 !important;
-    border: 1px solid #e5c16d !important;
-    color: #7a5300 !important;
-    padding: 7px 10px !important;
-    border-radius: 7px !important;
 }
 
 body.orquestra-theme #modalControleProducao .table-container {
