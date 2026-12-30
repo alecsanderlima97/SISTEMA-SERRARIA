@@ -12,6 +12,7 @@ import {
     identificadorProvaDuplicidade,
     mesclarNuvemComLocal
 } from './financeiro-entrada-core.mjs';
+import { hojeISO } from './data-local.js?v=1';
 
 console.log("Modulo Financeiro: inicializando...");
 
@@ -2981,20 +2982,25 @@ function dataPagamentoFinanceiro(valor) {
     return new Date(texto);
 }
 
+// Um gasto pode ter nota, boleto e comprovante marcados como pagos: soma só o que gera cobrança
+// e a nota paga à vista (que não tem boleto).
+function totalPagoNoMesFinanceiro(lista, referencia = new Date()) {
+    return lista.filter(item => {
+        if (!item.pago || !item.pagoEm) return false;
+        const notaAVista = item.situacaoDocumento === 'PAGO_A_VISTA' && classeDocumentoFinanceiro(item) === 'nota';
+        if (!notaAVista && !financeiroGeraCobranca(item)) return false;
+        const dia = dataPagamentoFinanceiro(item.pagoEm);
+        return dia.getMonth() === referencia.getMonth() && dia.getFullYear() === referencia.getFullYear();
+    }).reduce((total, item) => total + Number(item.valor || 0), 0);
+}
+
 function calcularKpisFinanceiro() {
     const lista = obterLancamentosFinanceiros();
     const agora = new Date();
-    const mes = agora.getMonth();
-    const ano = agora.getFullYear();
-
     const cobrancas = lista.filter(financeiroGeraCobranca);
     const vencidos = cobrancas.filter(estaVencido).reduce((acc, item) => acc + Number(item.valor || 0), 0);
     const aberto = cobrancas.filter(item => !item.pago).reduce((acc, item) => acc + Number(item.valor || 0), 0);
-    const pagoMes = lista.filter(item => {
-        if (!item.pago || !item.pagoEm) return false;
-        const dt = dataPagamentoFinanceiro(item.pagoEm);
-        return dt.getMonth() === mes && dt.getFullYear() === ano;
-    }).reduce((acc, item) => acc + Number(item.valor || 0), 0);
+    const pagoMes = totalPagoNoMesFinanceiro(lista, agora);
 
     document.getElementById('financeiroKpiVencidos').textContent = formatarMoeda(vencidos);
     document.getElementById('financeiroKpiAberto').textContent = formatarMoeda(aberto);
@@ -3126,7 +3132,7 @@ window.confirmarVinculoFinanceiro = async function(id, alvoId) {
     const comprovante = afetados.find(registro => classeDocumentoFinanceiro(registro) === 'comprovante');
     let baixados = 0;
     if (comprovante) {
-        const dataPagamento = comprovante.dataEmissao || comprovante.vencimento || agora.slice(0, 10);
+        const dataPagamento = comprovante.dataEmissao || comprovante.vencimento || hojeISO();
         afetados.filter(registro => registro !== comprovante && financeiroGeraCobranca(registro) && !registro.pago).forEach(registro => {
             registro.pago = true;
             registro.pagoEm = dataPagamento;
@@ -3724,11 +3730,7 @@ function renderPrevisaoFinanceiro() {
     const atrasados = abertos.filter(i => i.vencimento < hojeIso);
     const proximos = abertos.filter(i => i.vencimento >= hojeIso && i.vencimento <= fimIso).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
     const soma = l => l.reduce((s, i) => s + Number(i.valor || 0), 0);
-    const pagoMes = obterLancamentosFinanceiros().filter(i => {
-        if (!i.pago || !i.pagoEm) return false;
-        const d = dataPagamentoFinanceiro(i.pagoEm);
-        return d.getMonth() === hoje.getMonth() && d.getFullYear() === hoje.getFullYear();
-    }).reduce((s, i) => s + Number(i.valor || 0), 0);
+    const pagoMes = totalPagoNoMesFinanceiro(obterLancamentosFinanceiros(), hoje);
     const totalProx = soma(proximos), totalAtr = soma(atrasados);
     // agrupa por semana (ou por dia quando o período é de 7 dias)
     const grupos = new Map();
@@ -4846,7 +4848,7 @@ window.revisarComprovantesFinanceiro = async function() {
 };
 
 // ===================== Conferência de boletos (e-mail x sistema) =====================
-function hojeIsoFinanceiro() { return new Date().toISOString().slice(0, 10); }
+function hojeIsoFinanceiro() { return hojeISO(); }
 function boletoAbertoFinanceiro(item) {
     return classeDocumentoFinanceiro(item) === 'boleto' && !item.pago;
 }
@@ -4878,7 +4880,7 @@ window.abrirConferenciaBoletosFinanceiro = async function() {
 
     const lista = obterLancamentosFinanceiros();
     const hoje = hojeIsoFinanceiro();
-    const em7 = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+    const em7 = hojeISO(7);
     const abertos = lista.filter(boletoAbertoFinanceiro);
     const vencidos = abertos.filter(i => i.vencimento && i.vencimento < hoje);
     const proximos = abertos.filter(i => i.vencimento && i.vencimento >= hoje && i.vencimento <= em7);
@@ -6515,7 +6517,7 @@ async function vincularComprovanteAutomaticoFinanceiro(id) {
     });
     if (!boleto.pago) {
         boleto.pago = true;
-        boleto.pagoEm = comp.dataEmissao || agora.slice(0, 10);
+        boleto.pagoEm = comp.dataEmissao || hojeISO();
         boleto.pagoOrigem = `Comprovante: ${comp.descricao || 'pagamento'} (mesmo código do boleto)`;
     }
     salvarLancamentosFinanceiros(lista);

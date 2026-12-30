@@ -2,6 +2,7 @@ import { db, collection, getDocs, addDoc, doc, updateDoc, deleteDoc } from './fi
 import { parcelasContrato, situacaoPrazoCorte } from './mato-geo-core.mjs?v=1';
 import { custoRealMato, parcelasPagasMato } from './mato-custo-core.mjs?v=3';
 import { mesclarMatos, lerReferencia, resumoViagens } from './mapa-core.mjs?v=3';
+import { hojeISO } from './data-local.js?v=1';
 
 const MAPA_KEY = 'orquestra_mapa_matos';
 const MAPA_COLLECTION = 'mapa_matos';
@@ -543,7 +544,7 @@ function renderResumoOperacional() {
 function resumoContratoCard(item) {
     const prazo = situacaoPrazoCorte(item.prazoCorte, new Date(), item.status);
     const parcelas = parcelasContrato({ valor: item.precoMato, parcelas: item.parcelas || 1, primeiroVencimento: item.primeiroVencimento, intervaloDias: item.intervaloDias || 30 });
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = hojeISO();
     const proxima = parcelas.find(p => p.vencimento >= hoje);
     const partes = [];
     if (item.precoMato) partes.push(`<span><i class="fa-solid fa-file-signature"></i> ${escapeHtml(formatarMoeda(item.precoMato))}${item.formaPagamento ? ` · ${escapeHtml(item.formaPagamento)}` : ''}${item.parcelas > 1 ? ` · ${item.parcelas}x` : ''}</span>`);
@@ -617,7 +618,7 @@ async function lancarParcelasMatoFinanceiro(id) {
         valor: p.valor,
         observacao: `Gerado pelo Mapa (contrato do mato). Forma de pagamento: ${item.formaPagamento || '-'}`,
         pago: jaPagas.has(p.numero),
-        pagoEm: jaPagas.has(p.numero) ? agora.slice(0, 10) : null,
+        pagoEm: jaPagas.has(p.numero) ? hojeISO() : null,
         documento: null,
         comprovante: null,
         origem: 'MAPA_MATO_PARCELA',

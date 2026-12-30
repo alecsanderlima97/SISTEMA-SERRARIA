@@ -3,6 +3,7 @@
 // e (2) cotações que o usuário registra (o que ouviu de cliente, fornecedor, concorrente ou viu em anúncio).
 // Nada é estimado ou inventado: sem dado, a tela mostra "sem lançamentos".
 // Cotações ficam em prospeccao/preco_* (tipoRegistro: 'cotacao_preco'), fora da Central de leads.
+import { hojeISO } from './data-local.js?v=1';
 
 const fmtR = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const fmtN = (v, d = 2) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -131,7 +132,7 @@ export function renderPrecosMercado(el, radarDados) {
     const cotacoesLista = st.cotacoes.filter(c => (dataDe(c.data)?.getTime() || 0) >= desde && (st.produto === 'TODOS' || c.produto === st.produto))
         .sort((a, b) => String(b.data).localeCompare(String(a.data)));
     const semPermissao = [!st.extras?.vendasSub && 'vendas de cavaco/pó', !st.extras?.entradas && 'entradas de tora'].filter(Boolean);
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = hojeISO();
 
     el.innerHTML = `
       <div class="pm-filtros">

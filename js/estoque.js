@@ -6,6 +6,7 @@ let setDoc = null;
 let validarSenhaOperacional = null;
 import { gerarCodigosEstoque } from './estoque-comando-core.mjs?v=1';
 import { minimoEstoque } from './dashboard-core.js?v=1';
+import { hojeISO } from './data-local.js?v=1';
 const estoqueFirebasePronto = import('./firebase-init.js').then(modulo => {
     auth = modulo.auth;
     db = modulo.db;
@@ -1223,7 +1224,7 @@ window.abrirModalReabastecerTanqueEstoque = function() {
     const unit = document.getElementById('tanqueReabUnitario');
     const obs = document.getElementById('tanqueReabObs');
 
-    if (data) data.value = new Date().toISOString().split('T')[0];
+    if (data) data.value = hojeISO();
     if (desc) desc.value = diesel?.nome || 'DIESEL COMUM';
     if (qtd) qtd.value = '';
     if (unit) unit.value = window.formatCurrencyValue ? window.formatCurrencyValue(Number(diesel?.unitario || 0)) : `R$ ${Number(diesel?.unitario || 0).toFixed(2)}`;
@@ -1249,7 +1250,7 @@ window.calcularTotalReabastecimentoTanqueEstoque = function() {
 };
 
 window.salvarReabastecimentoTanqueEstoque = async function() {
-    const data = document.getElementById('tanqueReabData')?.value || new Date().toISOString().split('T')[0];
+    const data = document.getElementById('tanqueReabData')?.value || hojeISO();
     const descricao = (document.getElementById('tanqueReabDescricao')?.value || 'DIESEL COMUM').trim().toUpperCase();
     const qtd = numeroDecimal(document.getElementById('tanqueReabQtd')?.value || 0);
     const unit = window.parseCurrencyValue
@@ -1324,7 +1325,7 @@ window.registrarMovimentacaoEstoque = async function({
     const nova = {
         id: 'mov_' + new Date().getTime() + '_' + Math.floor(Math.random() * 1000),
         tipo,
-        data: new Date().toISOString().split('T')[0],
+        data: hojeISO(),
         dataHora: new Date().toLocaleDateString('pt-BR') + ' ' + new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute:'2-digit'}),
         itemId,
         itemNome,
@@ -1438,9 +1439,7 @@ window.registrarSaidaEstoqueFrota = async function({
 };
 
 function getLimiteEstoque(item) {
-    return item.limite_alerta !== undefined && item.limite_alerta !== null
-        ? Number(item.limite_alerta)
-        : (item.categoria === 'DIESEL' ? 1000 : item.categoria === 'LUBRIFICANTES' ? 40 : 3);
+    return minimoEstoque(item);
 }
 
 function renderResumoEstoque() {
@@ -1567,7 +1566,7 @@ window.apagarMovimentacaoEstoque = async function(id) {
 
 window.abrirModalNovaMovimentacao = function() {
     document.getElementById('movTipo').value = 'SAÍDA';
-    document.getElementById('movData').value = new Date().toISOString().split('T')[0];
+    document.getElementById('movData').value = hojeISO();
     document.getElementById('movQtd').value = '';
     document.getElementById('movUnitario').value = '';
     document.getElementById('movDestino').value = '';
@@ -1690,7 +1689,7 @@ async function salvarNovaMovimentacaoManual(e) {
 
     const tipo = document.getElementById('movTipo').value;
     const itemId = document.getElementById('movItemId').value;
-    const data = document.getElementById('movData').value || new Date().toISOString().split('T')[0];
+    const data = document.getElementById('movData').value || hojeISO();
     const quantidade = parseFloat(document.getElementById('movQtd').value) || 0;
     const unitario = window.parseCurrencyValue(document.getElementById('movUnitario').value) || 0;
     const retiradoPor = (document.getElementById('movRetiradoPor')?.value || '').trim().toUpperCase();

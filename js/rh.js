@@ -1,4 +1,5 @@
 import { db, collection, addDoc, getDocs, doc, updateDoc, deleteDoc, getDoc } from './firebase-init.js';
+import { hojeISO } from './data-local.js?v=1';
 
 // --- MÓDULO DE GESTÃO DE PESSOAS (RH) ---
 
@@ -981,7 +982,7 @@ window.abrirModalHE = (id) => {
     const dataInput = document.getElementById('he-data');
     if (dataInput) {
         // Pré-preencher data de hoje
-        const hoje = new Date().toISOString().split('T')[0];
+        const hoje = hojeISO();
         dataInput.value = hoje;
         const d = new Date(hoje + 'T12:00:00');
         const dayOfWeek = d.getDay();
@@ -1377,7 +1378,7 @@ window.abrirModalFaltas = (id) => {
     
     document.getElementById('falta-funcionario-id').value = f.id;
     document.getElementById('falta-funcionario-nome').textContent = f.nome;
-    document.getElementById('falta-data').value = new Date().toISOString().split('T')[0];
+    document.getElementById('falta-data').value = hojeISO();
     document.getElementById('falta-valor').value = '';
 
     renderizarTabelaFaltas(f);
