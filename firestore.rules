@@ -22,23 +22,30 @@ service cloud.firestore {
     function isCentralAdminDeveloper() {
       return signedIn()
         && request.auth.token.email == 'orquestracs@gmail.com'
+        && request.auth.token.email_verified == true
         && !currentUserAccessBlocked();
     }
 
+    // Ordem de proposito: o Firestore corta a consulta em 1.000 expressoes, entao o que descarta mais gente vem antes.
     function isAdmin() {
       return signedIn()
-        && !currentUserAccessBlocked()
         && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
         && (
           userDoc().data.cargo in ['ADMIN', 'admin', 'gerente', 'GERENTE', 'Gerente Geral', 'GERENTE GERAL']
           || userDoc().data.get('cargoNormalizado', '') in ['admin', 'gerente', 'gerente geral']
-        );
+        )
+        // Quem ainda esta pendente nunca vale como administrador, mesmo com cargoNormalizado de gerente.
+        && !(userDoc().data.get('cargo', '') in ['PENDENTE', 'pendente'])
+        && !currentUserAccessBlocked();
     }
 
+    // E-mails fixos do escritorio. Digitar o e-mail num cadastro novo nao prova que ele e seu: vale so com
+    // e-mail verificado (ex.: login com Google) ou com perfil que ja foi aprovado antes.
     function isBootstrapAdmin() {
       return signedIn()
+        && request.auth.token.email in ['escritoriovanmarte@hotmail.com', 'escritoriovanmarte@gmail.com']
         && !currentUserAccessBlocked()
-        && request.auth.token.email in ['escritoriovanmarte@hotmail.com', 'escritoriovanmarte@gmail.com'];
+        && (request.auth.token.email_verified == true || isApprovedUser());
     }
 
     function isBackupOperator() {
@@ -51,13 +58,29 @@ service cloud.firestore {
       return signedIn()
         && userId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['nome', 'email', 'uid', 'atualizadoEm', 'online', 'ultimoAcessoEm', 'ultimaAtividadeEm', 'onlineAtualizadoEm']);
+          .hasOnly(['nome', 'email', 'uid', 'atualizadoEm', 'online', 'ultimoAcessoEm', 'ultimaAtividadeEm', 'onlineAtualizadoEm'])
+        && (request.resource.data.get('email', '') == resource.data.get('email', '') || isOwnEmail(request.resource.data));
     }
 
+    function isOwnEmail(data) {
+      return data.email is string
+        && data.email.lower() == request.auth.token.email.lower();
+    }
+
+    // Cadastro feito pela propria pessoa: sempre pendente e so com os campos que as telas de cadastro gravam.
+    // Cargo, permissoes e liberacao de acesso sao definidos depois, por um gerente.
     function isSafeSelfUserCreate(userId) {
       return signedIn()
         && userId == request.auth.uid
-        && request.resource.data.cargo in ['PENDENTE', 'pendente'];
+        && request.resource.data.keys().hasOnly(['nome', 'email', 'cargo', 'cargoNormalizado', 'acessoStatus', 'acessoBloqueado', 'empresaId', 'criadoEm'])
+        && request.resource.data.cargo in ['PENDENTE', 'pendente']
+        && request.resource.data.get('cargoNormalizado', 'PENDENTE') in ['PENDENTE', 'pendente']
+        && request.resource.data.get('acessoStatus', 'PENDENTE') == 'PENDENTE'
+        && request.resource.data.get('acessoBloqueado', false) == false
+        && request.resource.data.empresaId == 'vanmarte'
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() <= 200
+        && isOwnEmail(request.resource.data);
     }
 
     function isApprovedUser() {
