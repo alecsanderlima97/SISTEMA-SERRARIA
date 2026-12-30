@@ -1484,59 +1484,50 @@ window.executarComandoAgentePatio = async function(comando) {
     return { ok: true, mensagem: msg };
 };
 
+// Cor da classe no relatório: 1ª verde, 2ª laranja, 3ª vermelho.
+function classeRelatorioPatio(classe) {
+    const numero = obterNumeroClasse(classe);
+    return { v: numero ? `${numero}ª` : '-', forte: true, cor: ['', 'verde', 'laranja', 'vermelho'][numero] };
+}
+const m3RelatorioPatio = volume => `${window.Relatorio.numero(volume, 3)} m³`;
+const medidasRelatorioPatio = item => `${formatDecimal(Number(item.espessura) || 0, 1)} / ${formatDecimal(Number(item.largura) || 0, 1)} / ${formatDecimal(Number(item.comprimento) || 0, 2)}`;
+function totaisRelatorioPatio(lista) {
+    return lista.reduce((t, item) => ({
+        pacotes: t.pacotes + (Number(item.pacotes) || 0),
+        pecas: t.pecas + (Number(item.totalPecas) || 0),
+        volume: t.volume + (Number(item.volume) || 0)
+    }), { pacotes: 0, pecas: 0, volume: 0 });
+}
+function agruparRelatorioPatio(lista, chaveDe) {
+    const grupos = new Map();
+    ordenarItensPatio(lista).forEach(item => {
+        const chave = chaveDe(item);
+        if (!grupos.has(chave)) grupos.set(chave, []);
+        grupos.get(chave).push(item);
+    });
+    return [...grupos.values()];
+}
+
 window.imprimirListaProducaoPatio = function() {
     const atual = producaoPatioRelatorioAtual;
     if (!atual || !Array.isArray(atual.itens) || atual.itens.length === 0) {
         alert('Nao ha itens no fluxo do patio para imprimir.');
         return;
     }
-
-    const linhas = ordenarItensPatio(atual.itens).map(item => {
-        const cores = coresClasseFluxo(item.classe);
-        const classeNum = obterNumeroClasse(item.classe) || 0;
-        return `
-            <tr class="classe-${classeNum}">
-                <td><span>${formatarClasseFluxo(item.classe)}</span></td>
-                <td class="cubagem">${formatCubagemFluxo(item)}<small>${formatarResumoPacoteProducao(item)}</small></td>
-                <td>${item.pacotes || 0}</td>
-                <td>${formatDecimalMockup(item.volume || 0)} m3</td>
-            </tr>
-        `;
-    }).join('');
-
-    const win = window.open('', '_blank');
-    if (!win) {
-        alert('Libere pop-ups para imprimir a lista.');
-        return;
-    }
-    win.document.write(`
-        <html><head><title>Fluxo do Patio</title>
-        <style>
-            body { font-family: Arial, sans-serif; padding: 18px; color: #1f2933; }
-            h1 { margin: 0 0 4px; font-size: 22px; }
-            p { margin: 0 0 14px; color: #4b5563; font-weight: 700; }
-            table { width: 100%; border-collapse: collapse; background: #f3e2c4; }
-            th { background: #d9bd8f; color: #1f2933; font-size: 15px; text-align: center; padding: 10px; }
-            td { border-bottom: 1px solid #cdb486; padding: 10px; text-align: center; font-size: 17px; font-weight: 800; }
-            td:nth-child(2) { text-align: center; }
-            td span { display:inline-block; min-width:42px; padding:5px 10px; border-radius:999px; font-weight:900; }
-            .classe-1 span { background:rgba(22,163,74,.14); border:1px solid rgba(22,163,74,.38); color:#15803d; }
-            .classe-1 .cubagem { color:#15803d; }
-            .classe-2 span { background:rgba(245,158,11,.18); border:1px solid rgba(217,119,6,.42); color:#b45309; }
-            .classe-2 .cubagem { color:#b45309; }
-            .classe-3 span { background:rgba(239,68,68,.16); border:1px solid rgba(239,68,68,.45); color:#f87171; }
-            .classe-3 .cubagem { color:#f87171; }
-            small { display: block; color: #4b5563; font-size: 12px; margin-top: 3px; font-weight: 700; }
-            @media print { body { padding: 0; } }
-        </style></head><body>
-            <h1>Fluxo do Patio</h1>
-            <p>${atual.serrando ? `Madeira serrando: ${atual.serrando}` : 'Lista resumida de cubagens do patio'}</p>
-            <table><thead><tr><th>Classe</th><th>Cubagem</th><th>Pacotes</th><th>Volume</th></tr></thead><tbody>${linhas}</tbody></table>
-        </body></html>
-    `);
-    win.document.close();
-    win.focus();
-    setTimeout(() => win.print(), 300);
+    const R = window.Relatorio;
+    const itens = ordenarItensPatio(atual.itens);
+    const total = totaisRelatorioPatio(itens);
+    R.abrir({
+        titulo: 'Fluxo do pátio',
+        periodo: R.data(atual.data || dataAtualPatio()),
+        filtros: [atual.serrando ? `Serrando: ${String(atual.serrando).toUpperCase()}` : '', atual.matoSerrado ? `Mato: ${String(atual.matoSerrado).toUpperCase()}` : ''],
+        arquivo: `fluxo-patio-${atual.data || dataAtualPatio()}`,
+        grande: true,
+        kpis: [{ rotulo: 'Pacotes', valor: total.pacotes }, { rotulo: 'Volume', valor: m3RelatorioPatio(total.volume) }],
+        secoes: [{ colunas: ['Classe', 'Cubagem', { t: 'Pacotes', num: true }, { t: 'Volume', num: true }],
+            linhas: itens.map(item => [classeRelatorioPatio(item.classe), { v: medidasRelatorioPatio(item), sub: formatarResumoPacoteProducao(item), forte: true }, item.pacotes || 0, m3RelatorioPatio(item.volume)]),
+            total: [{ v: 'Total', colunas: 2 }, total.pacotes, m3RelatorioPatio(total.volume)] }]
+    });
 };
 
 window.adicionarCubagemProducaoPatio = async function() {
@@ -2088,202 +2079,51 @@ window.toggleCardCadastroPatio = function() {
     if (icone) icone.className = vaiOcultar ? 'fa-solid fa-eye' : 'fa-solid fa-eye-slash';
 };
 
-function montarResumoImpressaoPatio(lista) {
-    const grupos = new Map();
-    lista.forEach(item => {
-        const classeNum = obterNumeroClasse(item.classe) || 0;
-        const cubagem = `${formatDecimal(item.espessura, 1)} / ${formatDecimal(item.largura, 1)} / ${formatDecimal(item.comprimento, 2)}`;
-        const chave = `${classeNum}|${cubagem}`;
-        if (!grupos.has(chave)) {
-            grupos.set(chave, {
-                classe: item.classe,
-                classeNum,
-                cubagem,
-                pacotes: 0,
-                pecas: 0,
-                volume: 0
-            });
-        }
-        const grupo = grupos.get(chave);
-        grupo.pacotes += Number(item.pacotes) || 0;
-        grupo.pecas += Number(item.totalPecas) || 0;
-        grupo.volume += Number(item.volume) || 0;
-    });
-
-    const gruposOrdenados = ordenarItensPatio([...grupos.values()].map(grupo => ({
-        classe: grupo.classe,
-        espessura: Number(String(grupo.cubagem).split(' / ')[0].replace(',', '.')) || 0,
-        largura: Number(String(grupo.cubagem).split(' / ')[1].replace(',', '.')) || 0,
-        comprimento: Number(String(grupo.cubagem).split(' / ')[2].replace(',', '.')) || 0,
-        pacotes: grupo.pacotes,
-        totalPecas: grupo.pecas,
-        volume: grupo.volume
-    })));
-
-    return gruposOrdenados.map(item => {
-        const classeNum = obterNumeroClasse(item.classe) || 0;
-        return `
-            <tr class="classe-${classeNum}">
-                <td><span>${formatarClasseFluxo(item.classe)}</span></td>
-                <td class="medidas"><div class="cubagem">${formatDecimal(item.espessura, 1)} / ${formatDecimal(item.largura, 1)} / ${formatDecimal(item.comprimento, 2)}</div></td>
-                <td>${item.pacotes || 0}</td>
-                <td>${item.totalPecas || 0}<small>pçs</small></td>
-                <td class="volume">${formatDecimalMockup(item.volume || 0)}</td>
-            </tr>
-        `;
-    }).join('');
-}
-
-function montarResumoGeralPatio(lista) {
-    const porClasse = new Map();
-    const geral = { pacotes: 0, pecas: 0, volume: 0 };
-
-    lista.forEach(item => {
-        const classeNum = obterNumeroClasse(item.classe) || 0;
-        const classeLabel = formatarClasseFluxo(item.classe);
-
-        if (!porClasse.has(classeNum)) {
-            porClasse.set(classeNum, { classe: classeLabel, pacotes: 0, pecas: 0, volume: 0 });
-        }
-        const totalClasse = porClasse.get(classeNum);
-        totalClasse.pacotes += Number(item.pacotes) || 0;
-        totalClasse.pecas += Number(item.totalPecas) || 0;
-        totalClasse.volume += Number(item.volume) || 0;
-        geral.pacotes += Number(item.pacotes) || 0;
-        geral.pecas += Number(item.totalPecas) || 0;
-        geral.volume += Number(item.volume) || 0;
-    });
-
-    const cardGeral = `
-        <div class="total-card total-card-geral">
-            <strong>Total Geral</strong>
-            <span>${geral.pacotes} pacote(s)</span>
-            <em>${formatDecimalMockup(geral.volume)} m³</em>
-            <small>${geral.pecas} pçs</small>
-        </div>
-    `;
-
-    const cardsClasse = [...porClasse.entries()]
-        .sort(([a], [b]) => a - b)
-        .map(([classeNum, item]) => `
-            <div class="total-card classe-${classeNum}">
-                <strong>${item.classe} Classe</strong>
-                <span>${item.pacotes} pacote(s)</span>
-                <small>${item.pecas} pçs | ${formatDecimalMockup(item.volume)} m³</small>
-            </div>
-        `).join('');
-
-    return `
-        <div class="resumo-final">
-            <h2>Resumo Geral</h2>
-            <div class="total-cards">${cardGeral}${cardsClasse}</div>
-        </div>
-    `;
-}
-
 function imprimirListaDetalhadaPatio(relatorio = null) {
     const relatorioAtual = relatorio
         || historicoPatioAtuais.find(item => item.id === relatorioPatioEditandoId)
         || historicoPatioAtuais.find(item => item.data === dataAtualPatio())
         || historicoPatioAtuais[0]
         || null;
-    const listaBaseOriginal = Array.isArray(itensPatioTemp) && itensPatioTemp.length
-        ? itensPatioTemp
-        : (Array.isArray(relatorioAtual?.itens) ? relatorioAtual.itens : []);
-    const listaBase = relatorio
+    const itensSalvos = Array.isArray(relatorioAtual?.itens) ? relatorioAtual.itens : [];
+    // Contagem do histórico imprime os itens dela, mesmo com outra lista aberta na tela.
+    const listaBaseOriginal = !relatorio && Array.isArray(itensPatioTemp) && itensPatioTemp.length ? itensPatioTemp : itensSalvos;
+    const lista = relatorio
         ? listaBaseOriginal
         : obterItensPatioSelecionadosObrigatorio(listaBaseOriginal, 'Selecione os itens que deseja imprimir na lista.');
-    if (!relatorio && listaBase.length === 0 && listaBaseOriginal.length > 0) return;
-    if (!Array.isArray(listaBase) || listaBase.length === 0) {
+    if (!relatorio && lista.length === 0 && listaBaseOriginal.length > 0) return;
+    if (!Array.isArray(lista) || lista.length === 0) {
         alert('Nao ha itens na lista do patio para imprimir.');
         return;
     }
 
-    const serrando = document.getElementById('patioSerrando')?.value || relatorioAtual?.serrando || '';
-    const resumoLinhas = montarResumoImpressaoPatio(listaBase);
-    const resumoGeral = montarResumoGeralPatio(listaBase);
-
-    let chaveDetalhadaAnterior = '';
-    const linhas = ordenarItensPatio(listaBase).map(item => {
-        const classeNum = obterNumeroClasse(item.classe) || 0;
-        const chaveDetalhada = `${classeNum}|${formatDecimal(item.espessura, 1)}|${formatDecimal(item.largura, 1)}|${formatDecimal(item.comprimento, 2)}`;
-        const primeiraLinhaGrupo = chaveDetalhada !== chaveDetalhadaAnterior;
-        chaveDetalhadaAnterior = chaveDetalhada;
-        const classeCelula = primeiraLinhaGrupo
-            ? `<span>${formatarClasseFluxo(item.classe)}</span>`
-            : '<span class="grupo-repetido">*</span>';
-        const medidaPrincipal = primeiraLinhaGrupo
-            ? `<div class="cubagem">${formatDecimal(item.espessura, 1)} / ${formatDecimal(item.largura, 1)} / ${formatDecimal(item.comprimento, 2)}</div>`
-            : '';
-        return `
-            <tr class="classe-${classeNum}">
-                <td>${classeCelula}</td>
-                <td class="medidas">${medidaPrincipal}<small>* ${formatarResumoPacoteProducao(item)} / ${formatDecimalMockup(item.volumeUnidade)} m3</small></td>
-                <td>${item.pacotes || 0}</td>
-                <td>${item.totalPecas || 0}<small>pçs</small></td>
-                <td class="volume">${formatDecimalMockup(item.volume || 0)}<small>(${formatDecimalMockup(item.volumeUnidade || 0)}/un)</small></td>
-            </tr>
-        `;
-    }).join('');
-
-    const win = window.open('', '_blank');
-    if (!win) {
-        alert('Libere pop-ups para imprimir a lista.');
-        return;
-    }
-    win.document.write(`
-        <html><head><title>Controle de Producao Geral</title>
-        <style>
-            body { font-family: Arial, sans-serif; padding: 12px; color: #0f172a; }
-            h1 { margin: 0 0 4px; font-size: 20px; }
-            p { margin: 0 0 10px; color: #4b5563; font-weight: 700; }
-            table { width: 100%; border-collapse: collapse; background: #f1dfbd; }
-            th { background: #d9bd8f; color: #0f172a; font-size: 13px; text-align: center; padding: 8px; text-transform: uppercase; }
-            td { border-bottom: 1.5px solid #8a8170; padding: 9px 8px; text-align: center; font-size: 17px; font-weight: 900; }
-            td span { display:inline-block; min-width:28px; padding:5px 8px; border-radius:4px; font-weight:900; }
-            .medidas { text-align: center; }
-            .cubagem { font-size: 18px; font-weight: 900; }
-            h2 { margin: 16px 0 6px; font-size: 15px; text-transform: uppercase; color: #0f172a; }
-            .print-note { margin: 0 0 8px; font-size: 12px; color: #64748b; font-weight: 700; }
-            .page { min-height: 96vh; }
-            .page-break { break-before: page; page-break-before: always; }
-            .resumo-final { margin-top: 18px; padding-top: 10px; border-top: 2px solid #0f172a; }
-            .total-cards { display:grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 12px; }
-            .total-card { border:1px solid #8a8170; background:#fff7e6; border-radius:6px; padding:9px; text-align:center; font-weight:900; }
-            .total-card-geral { background:#0f172a; color:#fff; border-color:#0f172a; }
-            .total-card strong, .total-card span, .total-card small { display:block; }
-            .total-card span { font-size: 17px; margin: 4px 0; }
-            .total-card em { display:block; font-style:normal; font-size:18px; margin:4px 0; color:#22c55e; }
-            .grupo-repetido { background: transparent !important; border: none !important; color: #334155 !important; font-size: 18px; min-width: 28px; }
-            .classe-1 span { background:rgba(22,163,74,.14); border:1px solid rgba(22,163,74,.38); color:#15803d; }
-            .classe-1 .cubagem { color:#15803d; }
-            .classe-2 span { background:#fff1c2; border:1px solid #f59e0b; color:#d97706; }
-            .classe-2 .cubagem { color:#d97706; }
-            .classe-3 span { background:rgba(239,68,68,.16); border:1px solid rgba(239,68,68,.45); color:#f87171; }
-            .classe-3 .cubagem { color:#f87171; }
-            .volume { color:#047857; }
-            small { display: block; color: #0f172a; font-size: 11px; margin-top: 2px; font-weight: 700; }
-            @media print { body { padding: 0; } }
-        </style></head><body>
-            <section class="page">
-                <h1>Controle de Producao Geral</h1>
-                <p>${serrando ? `Madeira serrando: ${serrando.toUpperCase()}` : 'Lista resumida da contagem do patio'}</p>
-                ${resumoGeral}
-                <h2>Lista Resumida por Classe e Cubagem</h2>
-                <p class="print-note">Total agrupado somente dos itens selecionados para impressao.</p>
-                <table><thead><tr><th>Classe</th><th>Medidas</th><th>Pacotes</th><th>Total Pçs</th><th>Volume (m³)</th></tr></thead><tbody>${resumoLinhas}</tbody></table>
-            </section>
-            <section class="page page-break">
-                <h1>Controle de Producao Geral</h1>
-                <p>${serrando ? `Madeira serrando: ${serrando.toUpperCase()}` : 'Lista detalhada da contagem do patio'}</p>
-                <h2>Lista Detalhada</h2>
-                <table><thead><tr><th>Classe</th><th>Medidas</th><th>Pacotes</th><th>Total Pçs</th><th>Volume (m³)</th></tr></thead><tbody>${linhas}</tbody></table>
-            </section>
-        </body></html>
-    `);
-    win.document.close();
-    win.focus();
-    setTimeout(() => win.print(), 300);
+    const R = window.Relatorio;
+    const campo = id => document.getElementById(id)?.value || '';
+    const data = relatorio ? relatorio.data : (campo('patioData') || relatorioAtual?.data);
+    const serrando = relatorio ? relatorio.serrando : (campo('patioSerrando') || relatorioAtual?.serrando);
+    const total = totaisRelatorioPatio(lista);
+    const numeros = itens => { const t = totaisRelatorioPatio(itens); return [t.pacotes, R.numero(t.pecas, 0), m3RelatorioPatio(t.volume)]; };
+    const colunas = [{ t: 'Pacotes', num: true }, { t: 'Peças', num: true }, { t: 'Volume', num: true }];
+    const totalLinha = numeros(lista);
+    R.abrir({
+        titulo: 'Contagem do pátio',
+        periodo: [R.data(data), relatorio?.periodo, relatorio?.horario].filter(Boolean).join(' · '),
+        filtros: [serrando ? `Serrando: ${String(serrando).toUpperCase()}` : '', !relatorio && lista.length < listaBaseOriginal.length ? `Só os itens marcados (${lista.length} de ${listaBaseOriginal.length})` : ''],
+        arquivo: `contagem-patio-${data || 'atual'}`,
+        grande: true,
+        kpis: [{ rotulo: 'Pacotes', valor: total.pacotes }, { rotulo: 'Peças', valor: R.numero(total.pecas, 0) }, { rotulo: 'Volume', valor: m3RelatorioPatio(total.volume) }],
+        secoes: [
+            { titulo: 'Por classe', colunas: ['Classe', ...colunas],
+                linhas: agruparRelatorioPatio(lista, item => obterNumeroClasse(item.classe)).map(itens => [classeRelatorioPatio(itens[0].classe), ...numeros(itens)]),
+                total: ['Total', ...totalLinha] },
+            { titulo: 'Por classe e cubagem', colunas: ['Classe', 'Medidas', ...colunas],
+                linhas: agruparRelatorioPatio(lista, item => `${obterNumeroClasse(item.classe)}|${medidasRelatorioPatio(item)}`).map(itens => [classeRelatorioPatio(itens[0].classe), { v: medidasRelatorioPatio(itens[0]), forte: true }, ...numeros(itens)]),
+                total: [{ v: 'Total', colunas: 2 }, ...totalLinha] },
+            { titulo: 'Pacotes', colunas: ['Classe', 'Medidas', 'Montagem', ...colunas],
+                linhas: ordenarItensPatio(lista).map(item => [classeRelatorioPatio(item.classe), { v: medidasRelatorioPatio(item), forte: true }, { v: formatarResumoPacoteProducao(item), sub: item.volumeUnidade ? `${m3RelatorioPatio(item.volumeUnidade)} por pacote` : '' }, ...numeros([item])]),
+                total: [{ v: 'Total', colunas: 3 }, ...totalLinha] }
+        ]
+    });
 }
 
 function parseConfigPacote(raw) {
@@ -2853,20 +2693,11 @@ async function carregarHistoricoPatio(force = false) {
                     <td style="text-align:right; padding: 10px 8px; font-weight: 800; color: #16a34a;">${volStr} m³</td>
                     <td style="text-align:center; padding: 10px 8px;">
                         <div style="display: flex; gap: 8px; justify-content: center; align-items: center; white-space: nowrap;">
-                        <button type="button" onclick="visualizarHistoricoPatio('${rel.id}')" class="btn-patio-light" style="padding: 5px 9px !important; font-size: 0.72rem !important; border-radius: 6px !important;" title="Visualizar">
-                            <i class="fa-solid fa-eye"></i>
+                        <button type="button" onclick="verRelatorioHistoricoPatio('${rel.id}')" class="btn-secondary" title="Ver relatório para imprimir, baixar em PDF ou enviar">
+                            <i class="fa-solid fa-file-lines" aria-hidden="true"></i> Relatório
                         </button>
                         <button type="button" onclick="editarHistoricoPatio('${rel.id}')" class="btn-patio-light" style="padding: 5px 9px !important; font-size: 0.72rem !important; border-radius: 6px !important; background:#fff7ed !important; border:1px solid #fed7aa !important; color:#c2410c !important;" title="Editar">
                             <i class="fa-solid fa-pen-to-square"></i>
-                        </button>
-                        <button type="button" onclick="imprimirHistoricoPatio('${rel.id}')" class="btn-patio-light" style="padding: 5px 12px !important; font-size: 0.72rem !important; border-radius: 6px !important; background: #eff6ff !important; border: 1px solid #bfdbfe !important; color: #2563eb !important;" title="Imprimir Relatório">
-                            <i class="fa-solid fa-print"></i>
-                        </button>
-                        <button type="button" onclick="baixarPdfHistoricoPatio('${rel.id}')" class="btn-patio-light" style="padding: 5px 12px !important; font-size: 0.72rem !important; border-radius: 6px !important; background: #ecfdf5 !important; border: 1px solid #86efac !important; color: #15803d !important;" title="Baixar PDF">
-                            <i class="fa-solid fa-file-pdf"></i>
-                        </button>
-                        <button type="button" onclick="enviarWhatsappHistoricoPatio('${rel.id}')" class="btn-patio-light" style="padding: 5px 12px !important; font-size: 0.72rem !important; border-radius: 6px !important; background: #dcfce7 !important; border: 1px solid #86efac !important; color: #16a34a !important;" title="Enviar WhatsApp">
-                            <i class="fa-brands fa-whatsapp"></i>
                         </button>
                         <button type="button" onclick="deletarHistoricoPatio('${rel.id}')" style="background: none; border: none; color: #cbd5e1; cursor: pointer; font-size: 1rem; transition: color 0.1s;" onmouseover="this.style.color='#ef4444'" onmouseout="this.style.color='#cbd5e1'" title="Apagar Registro">
                             <i class="fa-solid fa-trash-can"></i>
@@ -2916,71 +2747,10 @@ window.deletarHistoricoPatio = async function(id) {
     }
 };
 
-// Imprimir relatório selecionado do histórico
-window.imprimirHistoricoPatio = function(id) {
+// Relatório da contagem escolhida no histórico
+window.verRelatorioHistoricoPatio = function(id) {
     const rel = historicoPatioAtuais.find(r => r.id === id);
-    if (!rel) return;
-    window.patioDocActions.set(rel);
-    imprimirListaDetalhadaPatio(rel);
-};
-
-window.visualizarHistoricoPatio = function(id) {
-    const rel = historicoPatioAtuais.find(r => r.id === id);
-    if (!rel) return;
-    window.patioDocActions.set(rel);
-    imprimirListaDetalhadaPatio(rel);
-};
-
-window.baixarPdfHistoricoPatio = function(id) {
-    const rel = historicoPatioAtuais.find(r => r.id === id);
-    if (!rel) return;
-    window.patioDocActions.set(rel);
-    window.patioDocActions.pdf();
-};
-
-window.enviarWhatsappHistoricoPatio = function(id) {
-    const rel = historicoPatioAtuais.find(r => r.id === id);
-    if (!rel) return;
-    window.patioDocActions.set(rel);
-    window.patioDocActions.whatsapp();
-};
-
-window.patioDocActions = {
-    current: null,
-    set(rel) {
-        if (!rel) return;
-        const itens = Array.isArray(rel.itens) ? rel.itens : [];
-        const resumo = new Map();
-        itens.forEach(i => {
-            const classificacao = i.classe || i.classificacao || 'Sem classificacao';
-            const cubagem = `${formatDecimal(i.espessura, 1)} / ${formatDecimal(i.largura, 1)} / ${formatDecimal(i.comprimento, 2)}`;
-            const chave = `${classificacao}|${cubagem}`;
-            const atual = resumo.get(chave) || { classificacao, cubagem, pacotes: 0, volume: 0 };
-            atual.pacotes += Number(i.pacotes || 0);
-            atual.volume += Number(i.volume || 0);
-            resumo.set(chave, atual);
-        });
-        const linhas = Array.from(resumo.values()).map(item => `
-            <tr>
-                <td>${item.classificacao}</td>
-                <td>${item.cubagem}</td>
-                <td style="text-align:center;">${item.pacotes}</td>
-                <td class="doc-total">${formatDecimalMockup(item.volume)} m³</td>
-            </tr>
-        `).join('');
-        const dtStr = rel.data ? new Date(rel.data + 'T12:00:00').toLocaleDateString('pt-BR') : '-';
-        this.current = {
-            title: `Resumo do Patio ${rel.data || ''}`,
-            filename: `resumo-patio-${rel.data || rel.id || 'relatorio'}`,
-            contentHtml: `
-                <div class="doc-header"><div><img src="logo.png" alt="Serraria Vanmarte" class="doc-logo" onerror="this.style.display='none'"></div><div class="doc-title"><h1>Resumo da Contagem do Patio</h1><p>${dtStr} - ${rel.periodo || ''}</p></div></div>
-                <div class="doc-grid"><div class="doc-card"><h3>Contagem</h3><p><strong>Horario:</strong> ${rel.horario || 'N/A'}</p><p><strong>Madeira:</strong> ${rel.serrando || 'N/A'}</p></div><div class="doc-card"><h3>Total geral</h3><p><strong>Pacotes:</strong> ${rel.totais?.totalPacotes || 0}</p><p><strong>Volume:</strong> <span class="doc-money">${formatDecimalMockup(rel.totais?.totalVolume || 0)} m³</span></p></div></div>
-                <table class="doc-table"><thead><tr><th>Classificacao</th><th>Cubagem da madeira</th><th>Qtd. pacotes</th><th>Volume m³</th></tr></thead><tbody>${linhas}</tbody></table>`
-        };
-    },
-    print() { if (this.current) window.DocActions.printHtml(this.current); },
-    pdf() { if (this.current) window.DocActions.downloadPdf(this.current); },
-    whatsapp() { if (this.current) window.DocActions.sendWhatsApp({ title: this.current.title, filename: this.current.filename, contentHtml: this.current.contentHtml, message: `Segue a ${this.current.title}.` }); }
+    if (rel) imprimirListaDetalhadaPatio(rel);
 };
 
 function carregarRelatorioPatioNoFormulario(rel, id) {

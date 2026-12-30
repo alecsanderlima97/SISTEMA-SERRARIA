@@ -143,6 +143,36 @@ function render() {
       <p class="rm-nota">Aproveitamento = madeira produzida nos dias em que o mato foi serrado ÷ tora recebida do mato no período. É uma estimativa: fica mais preciso quanto mais dias tiverem o mato informado e quando a tora do período já foi serrada.</p>`;
 }
 
+function verRelatorio() {
+    if (!st.dados) return;
+    const R = window.Relatorio;
+    const { linhas, semMato, diasSemMato, diasTotal } = montar();
+    const soma = campo => linhas.reduce((s, l) => s + l[campo], 0);
+    const melhor = linhas.filter(l => l.aproveitamento != null).sort((a, b) => b.aproveitamento - a.aproveitamento)[0];
+    const m3 = v => `${fmtN(v)} m³`;
+    R.abrir({
+        titulo: 'Rendimento por mato',
+        periodo: R.periodo(st.inicio, st.fim),
+        arquivo: `rendimento-matos-${st.inicio}-a-${st.fim}`,
+        paisagem: true,
+        kpis: [
+            { rotulo: 'Tora recebida', valor: m3(soma('m3')), nota: `${soma('cargas')} carga(s)` },
+            { rotulo: 'Madeira produzida', valor: m3(soma('produzido')), nota: `${diasTotal - diasSemMato} de ${diasTotal} dia(s) com o mato informado` },
+            { rotulo: 'Mato que mais rende', valor: melhor?.nome || '-', nota: melhor ? `${fmtN(melhor.aproveitamento, 1)}% de aproveitamento` : '' }
+        ],
+        avisos: [st.erroProducao, diasSemMato ? `${diasSemMato} dia(s) de produção sem o mato informado: ${m3(semMato)} ficaram fora da conta.` : ''],
+        secoes: [{
+            colunas: ['Mato', { t: 'Cargas', num: true }, { t: 'Tora', num: true }, { t: 'Média por carga', num: true }, { t: 'Custo/m³ tora', num: true }, { t: 'Produzida', num: true }, { t: 'Aproveitamento', num: true }, { t: 'Custo/m³ serrado', num: true }, 'Período'],
+            linhas: linhas.map(l => [{ v: l.nome, sub: [...l.empreiteiros].join(', '), forte: true }, l.cargas, m3(l.m3), m3(l.mediaCarga), l.custoM3 ? fmtR(l.custoM3) : '-',
+                l.produzido ? { v: m3(l.produzido), sub: `${l.diasProducao} dia(s)` } : '-', l.aproveitamento != null ? `${fmtN(l.aproveitamento, 1)}%` : '-', l.custoM3Serrado ? fmtR(l.custoM3Serrado) : '-',
+                l.primeira ? R.periodo(l.primeira, l.ultima) : '-']),
+            total: ['Total', soma('cargas'), m3(soma('m3')), '', '', m3(soma('produzido')), '', '', ''],
+            vazio: 'Nenhuma carga com mato no período.',
+            nota: 'Aproveitamento: madeira produzida nos dias em que o mato foi serrado, dividida pela tora recebida dele no período. É uma estimativa.'
+        }]
+    });
+}
+
 function garantirModal() {
     let m = document.getElementById('modalRendimentoMatos');
     if (m) return m;
@@ -164,14 +194,14 @@ function garantirModal() {
           <option value="aproveitamento">Aproveitamento</option><option value="m3">Mais tora</option>
           <option value="media">Maior média por carga</option><option value="custo">Menor custo por m³</option>
         </select></label>
-        <button type="button" class="btn-secondary" data-rm-imprimir><i class="fa-solid fa-print" aria-hidden="true"></i> Imprimir</button>
+        <button type="button" class="btn-primary" data-rm-relatorio><i class="fa-solid fa-file-lines" aria-hidden="true"></i> Ver relatório</button>
       </div>
       <div id="rendMatoCorpo" class="rm-corpo"><p class="rm-vazio">Carregando…</p></div>
     </div>`;
     document.body.appendChild(m);
     m.addEventListener('click', e => {
         if (e.target.closest('[data-rm-fechar]')) window.fecharRendimentoMatos();
-        if (e.target.closest('[data-rm-imprimir]')) window.print();
+        if (e.target.closest('[data-rm-relatorio]')) verRelatorio();
     });
     m.addEventListener('change', e => {
         if (e.target.id === 'rmInicio') st.inicio = e.target.value || st.inicio;

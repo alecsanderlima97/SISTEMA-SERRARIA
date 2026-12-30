@@ -72,12 +72,67 @@ function calcularTudo() {
     return { linhas, semDestino, cfg };
 }
 
-function painelMato(l, cfg) {
-    const { m, custo, prod, f } = l;
-    const meses = [...prod.porMes.entries()].sort(([a], [b]) => a.localeCompare(b));
-    const fixosM3 = f.fixosM3;
+// Contas de "Resultado" e "Mês a mês": a tela e o relatório usam as mesmas linhas.
+function resultadoMato(l, cfg) {
+    const { custo, f } = l;
+    const cargas = custo.total - custo.compra;
+    return [
+        ['Madeira serrada', f.receitaSerrada, `${fmtN(f.serradaM3)} m³ × preço médio dos romaneios`],
+        ['Cavaco', f.receitaCavaco, `${fmtN(f.cavacoM3)} m³ (${fmtN(cfg.rendCavaco || 0)}% da tora)`],
+        ['Pó de serra', f.receitaPo, `${fmtN(f.poM3)} m³ (${fmtN(cfg.rendPo || 0)}% da tora)`],
+        ['(−) Compra do mato', -f.compraApropriada, f.compraApropriada < custo.compra ? `parte já extraída: ${fmtN(custo.pctExtraido || 0)}% de ${fmtR(custo.compra)}` : 'valor do contrato'],
+        ['(−) Empreiteiro, frete e descarga', -cargas, 'cargas conferidas'],
+        ['(−) Fixos da serraria', -f.fixos, 'fixos do mês ÷ m³ serrados no mês', -f.fixosM3]
+    ].map(([nome, valor, origem, porM3]) => ({ nome, valor, origem, porM3: porM3 ?? (f.toraM3 ? valor / f.toraM3 : null) }));
+}
+function mesesMato(l, cfg) {
+    const { custo, prod, f } = l;
     const varM3 = custo.volume > 0 ? (custo.total - custo.compra) / custo.volume : 0;
     const compraM3 = custo.volumeEstimado > 0 ? custo.compra / custo.volumeEstimado : (custo.volume > 0 ? custo.compra / custo.volume : 0);
+    return [...prod.porMes.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([mes, v]) => {
+        const serrada = v.direto + v.rateado;
+        const receita = (f.precoM3 ? serrada * f.precoM3 : 0) + v.tora * ((cfg.rendCavaco || 0) / 100 * (cfg.precoCavacoM3 || 0) + (cfg.rendPo || 0) / 100 * (cfg.precoPoM3 || 0));
+        const custoMes = v.tora * (compraM3 + varM3 + f.fixosM3);
+        return { mes: mesBR(mes), tora: v.tora, serrada, receita, custo: custoMes, lucro: receita - custoMes };
+    });
+}
+
+function verRelatorioMato() {
+    if (!st.dados) return;
+    const { linhas, cfg } = calcularTudo();
+    const l = linhas.find(x => x.m.id === st.matoId);
+    if (!l) return;
+    const R = window.Relatorio;
+    const { m, custo, prod, f } = l;
+    const meses = mesesMato(l, cfg);
+    const valor = v => ({ v: fmtR(v), cor: v < 0 ? 'vermelho' : '' });
+    const falta = [...custo.faltando, ...f.faltando];
+    R.abrir({
+        titulo: `Fechamento do mato ${m.nome}`,
+        periodo: l.inicio ? R.periodo(l.inicio, l.fimCargas) : 'Sem cargas',
+        filtros: [l.finalizado ? 'Mato finalizado' : 'Mato em andamento: resultado parcial', 'Valores estimados'],
+        arquivo: `fechamento-mato-${m.nome}`,
+        kpis: [
+            { rotulo: 'Tora extraída', valor: `${fmtN(f.toraM3)} m³`, nota: `${custo.cargas} carga(s)` },
+            { rotulo: 'Madeira serrada', valor: `${fmtN(f.serradaM3)} m³`, nota: f.aproveitamento !== null ? `${fmtN(f.aproveitamento, 1)}% de aproveitamento` : '' },
+            { rotulo: 'Receita', valor: fmtR(f.receita), nota: f.precoM3 ? `serrada a ${fmtR(f.precoM3)}/m³` : 'sem preço de venda' },
+            { rotulo: 'Custo', valor: fmtR(f.custoTotal) },
+            { rotulo: l.finalizado ? 'Lucro' : 'Lucro até agora', valor: fmtR(f.lucro), nota: f.margem !== null ? `${fmtN(f.margem, 1)}% de margem` : '' }
+        ],
+        avisos: [st.erroProducao, falta.length ? `Para ficar mais preciso, falta: ${falta.join('; ')}.` : ''],
+        secoes: [
+            { titulo: 'Resultado', colunas: ['Item', { t: 'Valor', num: true }, { t: 'Por m³ de tora', num: true }, 'De onde vem'],
+                linhas: resultadoMato(l, cfg).map(r => [r.nome, valor(r.valor), r.porM3 === null ? '-' : fmtR(r.porM3), r.origem]),
+                total: ['Lucro estimado', fmtR(f.lucro), f.lucroM3Tora !== null ? fmtR(f.lucroM3Tora) : '-', ''] },
+            meses.length ? { titulo: 'Mês a mês', colunas: ['Mês', { t: 'Tora', num: true }, { t: 'Serrada', num: true }, { t: 'Receita', num: true }, { t: 'Custo', num: true }, { t: 'Lucro', num: true }],
+                linhas: meses.map(x => [x.mes, `${fmtN(x.tora)} m³`, `${fmtN(x.serrada)} m³`, fmtR(x.receita), fmtR(x.custo), valor(x.lucro)]) } : null
+        ].filter(Boolean).map((s, i, todas) => i === todas.length - 1 ? { ...s, nota: `${fmtN(prod.direto)} m³ serrados em dias com o mato informado e ${fmtN(prod.rateado)} m³ divididos pela tora recebida de cada mato no mês.` } : s)
+    });
+}
+
+function painelMato(l, cfg) {
+    const { m, custo, prod, f } = l;
+    const meses = mesesMato(l, cfg);
     const kpi = (rot, val, sub = '', cls = '') => `<div class="${cls}"><span>${rot}</span><b>${val}</b><small>${sub}</small></div>`;
     return `
       <h3 class="mf-titulo">${esc(m.nome)} <small>${l.finalizado ? 'Mato finalizado — fechamento' : 'Mato em andamento — parcial'} · ${l.inicio ? `${dataBR(l.inicio)} a ${dataBR(l.fimCargas)}` : 'sem cargas'}</small></h3>
@@ -91,24 +146,14 @@ function painelMato(l, cfg) {
       <div class="rm-tabela-wrap"><table class="rm-tabela">
         <thead><tr><th>Resultado</th><th class="num">Valor</th><th class="num">Por m³ de tora</th><th>Origem</th></tr></thead>
         <tbody>
-          <tr><td>Madeira serrada</td><td class="num">${fmtR(f.receitaSerrada)}</td><td class="num">${f.toraM3 ? fmtR(f.receitaSerrada / f.toraM3) : '—'}</td><td><small>${fmtN(f.serradaM3)} m³ × preço médio dos romaneios</small></td></tr>
-          <tr><td>Cavaco</td><td class="num">${fmtR(f.receitaCavaco)}</td><td class="num">${f.toraM3 ? fmtR(f.receitaCavaco / f.toraM3) : '—'}</td><td><small>${fmtN(f.cavacoM3)} m³ (${fmtN(cfg.rendCavaco || 0)}% da tora)</small></td></tr>
-          <tr><td>Pó de serra</td><td class="num">${fmtR(f.receitaPo)}</td><td class="num">${f.toraM3 ? fmtR(f.receitaPo / f.toraM3) : '—'}</td><td><small>${fmtN(f.poM3)} m³ (${fmtN(cfg.rendPo || 0)}% da tora)</small></td></tr>
-          <tr><td>(−) Compra do mato</td><td class="num">${fmtR(-f.compraApropriada)}</td><td class="num">${f.toraM3 ? fmtR(-f.compraApropriada / f.toraM3) : '—'}</td><td><small>${f.compraApropriada < custo.compra ? `parte já extraída: ${fmtN(custo.pctExtraido || 0)}% de ${fmtR(custo.compra)}` : 'valor do contrato'}</small></td></tr>
-          <tr><td>(−) Empreiteiro, frete e descarga</td><td class="num">${fmtR(-(custo.total - custo.compra))}</td><td class="num">${f.toraM3 ? fmtR(-(custo.total - custo.compra) / f.toraM3) : '—'}</td><td><small>cargas conferidas</small></td></tr>
-          <tr><td>(−) Fixos da serraria</td><td class="num">${fmtR(-f.fixos)}</td><td class="num">${fmtR(-fixosM3)}</td><td><small>fixos do mês ÷ m³ serrados no mês</small></td></tr>
+          ${resultadoMato(l, cfg).map(r => `<tr><td>${r.nome}</td><td class="num">${fmtR(r.valor)}</td><td class="num">${r.porM3 === null ? '—' : fmtR(r.porM3)}</td><td><small>${r.origem}</small></td></tr>`).join('')}
         </tbody>
         <tfoot><tr><td><b>Lucro estimado</b></td><td class="num"><b>${fmtR(f.lucro)}</b></td><td class="num"><b>${f.lucroM3Tora !== null ? fmtR(f.lucroM3Tora) : '—'}</b></td><td></td></tr></tfoot>
       </table></div>
       ${meses.length ? `<h4 class="mf-sub">Mês a mês</h4>
       <div class="rm-tabela-wrap"><table class="rm-tabela">
         <thead><tr><th>Mês</th><th class="num">Tora (m³)</th><th class="num">Serrada (m³)</th><th class="num">Receita estimada</th><th class="num">Custo estimado</th><th class="num">Lucro estimado</th></tr></thead>
-        <tbody>${meses.map(([mes, v]) => {
-            const serr = v.direto + v.rateado;
-            const rec = (f.precoM3 ? serr * f.precoM3 : 0) + v.tora * ((cfg.rendCavaco || 0) / 100 * (cfg.precoCavacoM3 || 0) + (cfg.rendPo || 0) / 100 * (cfg.precoPoM3 || 0));
-            const cst = v.tora * (compraM3 + varM3 + fixosM3);
-            return `<tr><td>${mesBR(mes)}</td><td class="num">${fmtN(v.tora)}</td><td class="num">${fmtN(serr)}</td><td class="num">${fmtR(rec)}</td><td class="num">${fmtR(cst)}</td><td class="num ${rec - cst < 0 ? 'mf-neg' : ''}">${fmtR(rec - cst)}</td></tr>`;
-        }).join('')}</tbody>
+        <tbody>${meses.map(x => `<tr><td>${x.mes}</td><td class="num">${fmtN(x.tora)}</td><td class="num">${fmtN(x.serrada)}</td><td class="num">${fmtR(x.receita)}</td><td class="num">${fmtR(x.custo)}</td><td class="num ${x.lucro < 0 ? 'mf-neg' : ''}">${fmtR(x.lucro)}</td></tr>`).join('')}</tbody>
       </table></div>
       <p class="rm-nota">No mês a mês, a compra do mato é diluída pelo volume estimado (${custo.volumeEstimado ? `${fmtN(custo.volumeEstimado)} m³` : 'não informado: usa o extraído'}); empreiteiro, frete e descarga pela média por m³ do mato.</p>` : ''}
       ${f.faltando.length || custo.faltando.length ? `<p class="rm-aviso">Para ficar mais preciso, falta: ${esc([...custo.faltando, ...f.faltando].join('; '))}.</p>` : ''}`;
@@ -158,14 +203,14 @@ function garantirModal() {
       </header>
       <div class="rm-filtros">
         <label>Mato <select id="mfMato"></select></label>
-        <button type="button" class="btn-secondary" data-mf-imprimir><i class="fa-solid fa-print" aria-hidden="true"></i> Imprimir</button>
+        <button type="button" class="btn-primary" data-mf-relatorio><i class="fa-solid fa-file-lines" aria-hidden="true"></i> Ver relatório</button>
       </div>
       <div id="mfCorpo" class="rm-corpo"><p class="rm-vazio">Carregando…</p></div>
     </div>`;
     document.body.appendChild(m);
     m.addEventListener('click', e => {
         if (e.target === m || e.target.closest('[data-mf-fechar]')) window.fecharFechamentoMato();
-        if (e.target.closest('[data-mf-imprimir]')) window.print();
+        if (e.target.closest('[data-mf-relatorio]')) verRelatorioMato();
         const linha = e.target.closest('[data-mf-mato]');
         if (linha) { st.matoId = linha.dataset.mfMato; render(); document.getElementById('mfCorpo')?.scrollTo({ top: 0, behavior: 'smooth' }); }
     });

@@ -19,7 +19,7 @@
                     </button>
 
                     <button type="button" id="btnImprimirEtiquetas" class="btn-patio-print">
-                        <i class="fa-solid fa-print"></i> Imprimir Lista
+                        <i class="fa-solid fa-file-lines"></i> Ver relatório
                     </button>
 
                     <button type="button" id="btnImprimirEtiquetasFisicas" class="btn-patio-print">
