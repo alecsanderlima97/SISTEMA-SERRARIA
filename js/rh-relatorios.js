@@ -216,53 +216,55 @@ function destruirGraficos() {
 function criarGrafico(id, config) {
     const canvas = document.getElementById(id);
     if (!canvas || typeof window.Chart !== 'function') return;
+    const cor = '#526071';
+    const eixo = (extra = {}) => ({ ...extra, ticks: { color: cor, ...extra.ticks }, grid: { color: 'rgba(100,116,139,.18)' } });
+    const { formato, deitado, ...resto } = config;
+    const doValor = eixo({ beginAtZero: true, ticks: { callback: valor => formato(valor) } });
     estado.graficos.push(new window.Chart(canvas.getContext('2d'), {
-        ...config,
+        ...resto,
         options: {
             responsive: true,
             maintainAspectRatio: false,
             animation: false,
-            plugins: { legend: { labels: { color: '#dbe7ef' } } },
-            scales: {
-                x: { ticks: { color: '#cbd5e1' }, grid: { color: 'rgba(148,163,184,.12)' } },
-                y: { beginAtZero: true, ticks: { color: '#cbd5e1' }, grid: { color: 'rgba(148,163,184,.12)' } }
-            },
-            ...config.options
+            indexAxis: deitado ? 'y' : 'x',
+            plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => formato(deitado ? c.parsed.x : c.parsed.y) } } },
+            scales: deitado ? { x: doValor, y: eixo() } : { x: eixo(), y: doValor }
         }
     }));
 }
 
 function atualizarGraficos(linhas, resumo) {
     destruirGraficos();
+    const barra = { backgroundColor: '#0f766e', borderRadius: 3, maxBarThickness: 46 };
     criarGrafico('rhChartRelatorioFinanceiro', {
         type: 'bar',
+        formato: moeda,
         data: {
-            labels: ['Bruto', 'Descontos', 'Líquido', 'Vale', 'Pago efetivo'],
-            datasets: [{
-                label: 'Valores da competência',
-                data: [resumo.totalBruto, resumo.totalDescontos || 0, resumo.totalLiquido, resumo.totalVale, resumo.totalPagoEfetivo],
-                backgroundColor: ['#22c55e', '#fb7185', '#34d399', '#fbbf24', '#06b6d4'],
-                borderRadius: 5
-            }]
-        },
-        options: { plugins: { legend: { display: false } }, scales: { y: { ticks: { callback: valor => moeda(valor) } } } }
+            labels: ['Bruto', 'Descontos', 'Líquido', 'Vale', 'Pago'],
+            datasets: [{ data: [resumo.totalBruto, resumo.totalDescontos || 0, resumo.totalLiquido, resumo.totalVale, resumo.totalPagoEfetivo], ...barra }]
+        }
     });
+    // Só quem fez hora extra, do maior para o menor.
+    const comHoras = linhas.filter(linha => linha.horasExtras > 0).sort((a, b) => b.horasExtras - a.horasExtras).slice(0, 12);
+    const vazio = document.getElementById('rhSemHorasExtras');
+    if (vazio) vazio.hidden = comHoras.length > 0;
+    const canvas = document.getElementById('rhChartRelatorioHoras');
+    if (canvas) canvas.hidden = !comHoras.length;
+    if (!comHoras.length) return;
     criarGrafico('rhChartRelatorioHoras', {
         type: 'bar',
-        data: {
-            labels: linhas.map(linha => linha.nome.split(' ').slice(0, 2).join(' ')),
-            datasets: [{ label: 'Horas extras', data: linhas.map(linha => linha.horasExtras), backgroundColor: '#a78bfa', borderRadius: 5 }]
-        },
-        options: { plugins: { legend: { display: false } }, scales: { y: { ticks: { callback: valor => formatarHoras(valor) } } } }
+        deitado: true,
+        formato: formatarHoras,
+        data: { labels: comHoras.map(linha => linha.nome.split(' ').slice(0, 2).join(' ')), datasets: [{ data: comHoras.map(linha => linha.horasExtras), ...barra }] }
     });
 }
 
 function detalhesHolerite(linha) {
-    if (!linha.temHolerite) return '<span style="color:#fbbf24;">Holerite pendente</span>';
+    if (!linha.temHolerite) return '';
     const rubricas = linha.rubricas.length
         ? linha.rubricas.map(item => `<li><strong>${escapar(item.codigo)}</strong> ${escapar(item.descricao)}: ${(Array.isArray(item.valores) ? item.valores : [item.valores]).filter(valor => valor !== undefined && valor !== '').map(moeda).join(' | ') || '-'}</li>`).join('')
         : '<li>Rubricas não detalhadas no arquivo importado.</li>';
-    return `<details><summary style="cursor:pointer;color:#38bdf8;">Ver dados completos</summary><div style="margin-top:8px;line-height:1.5;"><div>Matrícula: ${escapar(linha.matricula || '-')} | PIS: ${escapar(linha.pis || '-')} | CBO: ${escapar(linha.cbo || '-')}</div><div>Admissão: ${escapar(linha.admissao || '-')} | Data de referência: ${escapar(linha.dataReferencia || '-')}</div><div>Base INSS: ${moeda(linha.baseInss)} | INSS: ${moeda(linha.inss)} | FGTS: ${moeda(linha.fgts)}</div><div style="margin-top:5px;"><strong>Rubricas</strong><ul style="margin:3px 0 0 18px;">${rubricas}</ul></div></div></details>`;
+    return `<details><summary style="cursor:pointer;color:#0b5c55;">Dados do holerite</summary><div style="margin-top:8px;line-height:1.5;"><div>Matrícula: ${escapar(linha.matricula || '-')} | PIS: ${escapar(linha.pis || '-')} | CBO: ${escapar(linha.cbo || '-')}</div><div>Admissão: ${escapar(linha.admissao || '-')} | Data de referência: ${escapar(linha.dataReferencia || '-')}</div><div>Base INSS: ${moeda(linha.baseInss)} | INSS: ${moeda(linha.inss)} | FGTS: ${moeda(linha.fgts)}</div><div style="margin-top:5px;"><strong>Rubricas</strong><ul style="margin:3px 0 0 18px;">${rubricas}</ul></div></div></details>`;
 }
 
 function renderizarTabela(linhas) {
@@ -274,11 +276,11 @@ function renderizarTabela(linhas) {
     }
     tabela.innerHTML = linhas.map(linha => `<tr>
         <td><strong>${escapar(linha.nome)}</strong><div style="font-size:.74rem;margin-top:5px;">${detalhesHolerite(linha)}</div></td>
-        <td style="color:${linha.temHolerite ? '#34d399' : '#fbbf24'};">${linha.temHolerite ? 'Holerite importado' : 'Pendente'}</td>
+        <td style="color:${linha.temHolerite ? '#15603a' : '#8a4b08'} !important;">${linha.temHolerite ? 'Importado' : 'Pendente'}</td>
         <td>${linha.temHolerite ? moeda(linha.proventos) : '-'}</td>
         <td>${linha.temHolerite ? moeda(linha.liquido) : '-'}</td>
         <td>${linha.temHolerite ? moeda(linha.vale) : '-'}</td>
-        <td style="font-weight:800;color:#06b6d4;">${linha.temHolerite ? moeda(linha.pagoEfetivo) : '-'}</td>
+        <td style="font-weight:700;">${linha.temHolerite ? moeda(linha.pagoEfetivo) : '-'}</td>
         <td>${formatarHoras(linha.horasExtras)}</td>
         <td>${moeda(linha.valorHorasExtras)}</td>
         <td>${linha.faltas}</td>
@@ -297,8 +299,8 @@ function renderizarControleFeriasFaltas(linhas) {
         const periodo = linha.feriasInicio || linha.feriasFim
             ? `${linha.feriasInicio ? new Date(`${linha.feriasInicio}T12:00:00`).toLocaleDateString('pt-BR') : '-'} a ${linha.feriasFim ? new Date(`${linha.feriasFim}T12:00:00`).toLocaleDateString('pt-BR') : '-'}`
             : '-';
-        const cor = linha.feriasStatus === 'Em férias' ? '#fbbf24' : '#cbd5e1';
-        return `<tr><td><strong>${escapar(linha.nome)}</strong></td><td style="color:${cor};font-weight:700;">${linha.feriasStatus}</td><td>${periodo}</td><td>${linha.feriasDias || 0}</td><td>${linha.faltas}</td><td>${moeda(linha.valorFaltas)}</td></tr>`;
+        const cor = linha.feriasStatus === 'Em férias' ? '#8a4b08' : 'inherit';
+        return `<tr><td><strong>${escapar(linha.nome)}</strong></td><td style="color:${cor} !important;">${linha.feriasStatus}</td><td>${periodo}</td><td>${linha.feriasDias || 0}</td><td>${linha.faltas}</td><td>${moeda(linha.valorFaltas)}</td></tr>`;
     }).join('');
 }
 
@@ -330,7 +332,7 @@ function renderizarRelatorio() {
     set('rhRelatorioTotalDiasFerias', controle.reduce((total, linha) => total + linha.feriasDias, 0).toLocaleString('pt-BR'));
     atualizarGraficos(linhas, resumo);
     const status = document.getElementById('rhRelatoriosStatus');
-    if (status) status.textContent = `${estado.relatorio.funcionariosComHolerite} holerite(s) importado(s), ${estado.relatorio.pendentes} pendente(s) em ${nomeMes(estado.mes)}.`;
+    if (status) status.textContent = `${estado.relatorio.funcionariosComHolerite} holerite(s) importado(s), ${estado.relatorio.pendentes} pendente(s).`;
 }
 
 function preencherFiltros() {
@@ -370,12 +372,41 @@ async function carregarRelatoriosRH() {
     }
 }
 
-function exportarRelatorio(acao) {
-    if (!estado.relatorio || !window.DocActions?.[acao]) return;
-    const painel = document.getElementById('panelRelatoriosRH');
-    const nome = `relatorio-rh-${estado.mes || 'competencia'}`;
-    const conteudo = painel?.innerHTML || '';
-    window.DocActions[acao]({ title: `Relatório RH - ${nomeMes(estado.mes)}`, filename: nome, contentHtml: conteudo });
+function verRelatorio() {
+    if (!estado.relatorio) return;
+    const R = window.Relatorio;
+    const resumo = resumoFiltrado(estado.relatorio);
+    const linhas = linhasFiltradas(estado.relatorio);
+    const ids = new Set(linhas.map(linha => linha.id));
+    const ferias = controleFeriasFaltas(estado.funcionarios.filter(funcionario => ids.has(funcionario.id)), estado.mes).filter(linha => linha.feriasStatus !== 'Sem registro');
+    const pendentes = linhas.filter(linha => !linha.temHolerite).length;
+    const valor = (linha, campo) => linha.temHolerite ? moeda(linha[campo]) : '-';
+    const mes = nomeMes(estado.mes);
+    R.abrir({
+        titulo: 'Relatório do RH',
+        periodo: mes.charAt(0).toUpperCase() + mes.slice(1),
+        filtros: [estado.funcionarioId ? `Funcionário: ${linhas[0]?.nome || '-'}` : ''],
+        arquivo: `relatorio-rh-${estado.mes || 'competencia'}${estado.funcionarioId ? `-${linhas[0]?.nome || ''}` : ''}`,
+        paisagem: true,
+        semWhatsApp: true, // salários: só impressão e PDF, como já era
+        kpis: [
+            { rotulo: 'Total pago', valor: moeda(resumo.totalPagoEfetivo), nota: 'Líquido + vale' },
+            { rotulo: 'Bruto', valor: moeda(resumo.totalBruto) },
+            { rotulo: 'Descontos', valor: moeda(resumo.totalDescontos) },
+            { rotulo: 'Horas extras', valor: moeda(resumo.totalValorHorasExtras), nota: formatarHoras(resumo.totalHorasExtras) },
+            { rotulo: 'INSS', valor: moeda(resumo.totalInss) },
+            { rotulo: 'FGTS', valor: moeda(resumo.totalFgts) }
+        ],
+        avisos: [pendentes ? `${pendentes} de ${linhas.length} funcionário(s) sem holerite importado neste mês: os totais não incluem o salário deles.` : ''],
+        secoes: [
+            { titulo: 'Folha por funcionário', colunas: ['Funcionário', { t: 'Bruto', num: true }, { t: 'Descontos', num: true }, { t: 'Líquido', num: true }, { t: 'Vale', num: true }, { t: 'Pago', num: true }, { t: 'Horas extras', num: true }, { t: 'Valor h. extras', num: true }, { t: 'Faltas', num: true }],
+                linhas: linhas.map(linha => [linha.temHolerite ? linha.nome : { v: linha.nome, sub: 'Holerite pendente' }, valor(linha, 'proventos'), valor(linha, 'descontos'), valor(linha, 'liquido'), valor(linha, 'vale'), { v: valor(linha, 'pagoEfetivo'), forte: true },
+                    formatarHoras(linha.horasExtras), moeda(linha.valorHorasExtras), { v: linha.faltas, sub: linha.valorFaltas ? moeda(linha.valorFaltas) : '' }]),
+                total: ['Total', moeda(resumo.totalBruto), moeda(resumo.totalDescontos), moeda(resumo.totalLiquido), moeda(resumo.totalVale), moeda(resumo.totalPagoEfetivo), formatarHoras(resumo.totalHorasExtras), moeda(resumo.totalValorHorasExtras), resumo.totalFaltas] },
+            ferias.length ? { titulo: 'Férias', colunas: ['Funcionário', 'Situação', 'Período', { t: 'Dias', num: true }],
+                linhas: ferias.map(linha => [linha.nome, linha.feriasStatus, linha.feriasInicio || linha.feriasFim ? R.periodo(linha.feriasInicio, linha.feriasFim) : '-', linha.feriasDias || '-']) } : null
+        ]
+    });
 }
 
 function instalar() {
@@ -383,16 +414,13 @@ function instalar() {
     const estilo = document.createElement('style');
     estilo.id = 'rh-relatorios-style';
     estilo.textContent = `
-        #panelRelatoriosRH .rh-relatorio-kpi small { display:block; color:var(--text-muted); font-weight:700; line-height:1.35; }
-        #panelRelatoriosRH .rh-relatorio-kpi strong { display:block; margin-top:7px; color:#172033; font-size:1.18rem; font-weight:900; line-height:1.25; overflow-wrap:anywhere; }
-        #panelRelatoriosRH .rh-relatorio-kpi > small:last-child { margin-top:5px; font-size:.72rem; font-weight:500; }
+        #panelRelatoriosRH .rh-relatorios-graficos { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; margin:0 0 14px; }
+        #panelRelatoriosRH .rh-relatorios-graficos h3 { margin:0 0 8px; }
+        #panelRelatoriosRH .rh-grafico { position:relative; height:230px; }
         @media (max-width: 760px) {
             #view-rh .tabs-container { gap:4px !important; padding-bottom:8px !important; overflow:visible !important; }
             #view-rh .tabs-container > button { flex:1 1 auto; min-width:0; padding:8px 5px !important; font-size:.72rem !important; white-space:normal; text-align:center; justify-content:center; }
             #panelRelatoriosRH .rh-relatorios-graficos { grid-template-columns:1fr !important; }
-            #panelRelatoriosRH .rh-relatorios-acoes { width:100%; }
-            #panelRelatoriosRH .rh-relatorios-acoes button { flex:1; justify-content:center; white-space:nowrap; font-size:.74rem; padding-left:6px !important; padding-right:6px !important; }
-            #panelRelatoriosRH .rh-relatorio-kpi strong { font-size:1.05rem; }
         }
     `;
     document.head.appendChild(estilo);
@@ -409,8 +437,7 @@ function instalar() {
     });
     document.addEventListener('click', event => {
         if (event.target.closest('#btnAtualizarRelatoriosRH')) carregarRelatoriosRH();
-        if (event.target.closest('#btnImprimirRelatoriosRH')) exportarRelatorio('printHtml');
-        if (event.target.closest('#btnPdfRelatoriosRH')) exportarRelatorio('downloadPdf');
+        if (event.target.closest('#btnVerRelatorioRH')) verRelatorio();
     });
     document.documentElement.dataset.rhRelatoriosInstalado = '1';
 }
