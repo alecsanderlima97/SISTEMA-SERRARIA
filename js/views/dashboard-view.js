@@ -57,7 +57,7 @@
                         <button type="button" class="btn-primary" onclick="window.salvarSerrandoProducaoPatio()" style="height:42px;"><i class="fa-solid fa-floppy-disk"></i> Atualizar</button>
                         <button type="button" class="btn-secondary" onclick="window.toggleFormProducaoPatio()" style="height:42px;"><i class="fa-solid fa-plus"></i> Nova cubagem</button>
                         <button type="button" class="btn-secondary btn-foto-contagem" onclick="window.abrirFotoContagemPatio()" style="height:42px;"><i class="fa-solid fa-camera"></i> Ler foto</button>
-                        <button type="button" class="btn-secondary" onclick="window.imprimirListaProducaoPatio()" style="height:42px;"><i class="fa-solid fa-print"></i> Imprimir</button>
+                        <button type="button" class="btn-secondary" onclick="window.imprimirListaProducaoPatio()" style="height:42px;"><i class="fa-solid fa-file-lines"></i> Ver relatório</button>
                         <button type="button" class="btn-secondary btn-patio3d-operador" onclick="window.verPatio3D()" style="height:42px;"><i class="fa-solid fa-warehouse"></i> Pátio em 3D</button>
                         <button type="button" class="btn-secondary" onclick="window.verPctsPatio3D()" style="height:42px;"><i class="fa-solid fa-cube"></i> Ver PCTs em 3D</button>
                     </div>
@@ -206,10 +206,10 @@
                 </div>
                 <div id="dashboardRelatorioMensal" class="glass-panel" style="margin-top: 14px; padding: 14px 16px; border-radius: 8px; display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap; opacity:0.92;">
                     <div>
-                        <strong style="display:block;">Relatório mensal painel de controle</strong>
-                        <small id="dash-relatorio-mensal-info" style="color: var(--text-muted);">Fechamento mensal ainda não salvo.</small>
+                        <strong style="display:block;">Fechamento mensal</strong>
+                        <small id="dash-relatorio-mensal-info" style="color: var(--text-muted);">Fechamento ainda não salvo.</small>
                     </div>
-                    <div style="display:flex; gap:8px; flex-wrap:wrap;"><button type="button" class="btn-secondary" onclick="window.visualizarRelatorioMensalDashboard && window.visualizarRelatorioMensalDashboard()" style="padding:8px 12px;"><i class="fa-solid fa-eye"></i> Visualizar mês</button><button type="button" class="btn-secondary" onclick="window.salvarRelatorioMensalDashboard && window.salvarRelatorioMensalDashboard()" style="padding:8px 12px;"><i class="fa-solid fa-floppy-disk"></i> Salvar mês</button></div>
+                    <div class="orq-acoes"><button type="button" class="btn-secondary" onclick="window.salvarRelatorioMensalDashboard && window.salvarRelatorioMensalDashboard()">Salvar mês</button><button type="button" class="btn-primary" onclick="window.visualizarRelatorioMensalDashboard && window.visualizarRelatorioMensalDashboard()"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> Ver relatório</button></div>
                 </div>
                 </div>
             </section>`;

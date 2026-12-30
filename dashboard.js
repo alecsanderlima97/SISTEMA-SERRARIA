@@ -135,7 +135,7 @@ function atualizarKpisDashboard(totalClientes = null) {
     const subprodutosPeriodo = dashboardData.subprodutos.filter(item => itemDentroPeriodo(item, periodo));
     const totalCargas = romaneiosPeriodo.length;
     const volumeMadeira = romaneiosPeriodo.reduce((acc, r) => acc + getVolumeRomaneio(r), 0);
-    const faturamentoMadeira = romaneiosPeriodo.reduce((acc, r) => acc + (Number(r.financeiro?.totalGeral) || 0), 0);
+    const faturamentoMadeira = romaneiosPeriodo.reduce((acc, r) => acc + getValorRomaneio(r), 0);
     const volumeToras = entradasPeriodo.reduce((acc, e) => acc + (Number(e.volume) || 0), 0);
     const volumeSub = subprodutosPeriodo.reduce((acc, s) => acc + getVolumeSubprodutoM3(s), 0);
     const faturamentoSub = subprodutosPeriodo.reduce((acc, s) => acc + (Number(s.total) || 0), 0);
@@ -673,8 +673,12 @@ function lancamentoFinanceiroGeraDespesa(item = {}) {
         || /(?:^|[^A-Z0-9])(?:NOTA FISCAL|DANFE|NF-?E|NFS-?E)(?![A-Z])/.test(texto));
 }
 
+// Mesma conta do Histórico de Vendas: romaneio antigo não tem pacotes nem financeiro, só os totais.
 function getVolumeRomaneio(r) {
-    return (r.pacotes || []).reduce((sum, p) => sum + (Number(p.m3VendaTotal) || 0), 0);
+    return r.pacotes ? r.pacotes.reduce((sum, p) => sum + (Number(p.m3VendaTotal) || 0), 0) : Number(r.volumeTotalItem) || 0;
+}
+function getValorRomaneio(r) {
+    return Number(r.financeiro ? r.financeiro.totalGeral : r.valorFinal) || 0;
 }
 
 function dadosPeriodo(nome) {
@@ -683,7 +687,7 @@ function dadosPeriodo(nome) {
 }
 
 function agruparMadeiraPorDia() {
-    return dadosPeriodo('romaneios').reduce((acc, r) => addGroup(acc, getDataKey(r), r.financeiro?.totalGeral || 0), {});
+    return dadosPeriodo('romaneios').reduce((acc, r) => addGroup(acc, getDataKey(r), getValorRomaneio(r)), {});
 }
 
 function agruparMadeiraPorTipo() {
@@ -898,7 +902,7 @@ function getFimMesAtual() {
 
 function agruparResultadoPorDia() {
     const grupos = {};
-    dadosPeriodo('romaneios').forEach(r => addGroup(grupos, getDataKey(r), r.financeiro?.totalGeral || 0));
+    dadosPeriodo('romaneios').forEach(r => addGroup(grupos, getDataKey(r), getValorRomaneio(r)));
     dadosPeriodo('subprodutos').forEach(s => addGroup(grupos, getDataKey(s), s.total || 0));
     const despesas = agruparDespesasPorDia();
     Object.keys(despesas).forEach(dia => {
@@ -909,7 +913,7 @@ function agruparResultadoPorDia() {
 
 function renderResumoFinanceiroDashboard() {
     const despesas = calcularDespesasDetalhadasPeriodo().total;
-    const faturamento = dadosPeriodo('romaneios').reduce((acc, r) => acc + (Number(r.financeiro?.totalGeral) || 0), 0)
+    const faturamento = dadosPeriodo('romaneios').reduce((acc, r) => acc + getValorRomaneio(r), 0)
         + dadosPeriodo('subprodutos').reduce((acc, s) => acc + (Number(s.total) || 0), 0);
     setResumo(
         `Faturamento: ${formatBRL(faturamento)}`,
@@ -1029,39 +1033,70 @@ function renderRelatorioMensalDashboard() {
     const periodo = getDashboardPeriodoSelecionado();
     const mesAtual = mesCompleto(periodo);
     if (!mesAtual) {
-        info.textContent = 'O relatório é salvo por mês inteiro. Escolha um mês no filtro.';
+        info.textContent = 'Para salvar, escolha um mês inteiro no filtro.';
         return;
     }
     const relatoriosLocais = JSON.parse(localStorage.getItem('orquestra_financeiro_relatorios_mensais') || '{}');
     const salvo = dashboardData.relatoriosFinanceiros.find(item => item.id === mesAtual || item.mes === mesAtual) || relatoriosLocais[mesAtual];
     if (salvo) {
-        info.textContent = `${mesAtual}: despesas ${formatBRL(salvo.despesas)} | comparativo ${formatBRL(salvo.comparativoFinanceiro ?? salvo.faturamentoReal ?? 0)}`;
+        info.textContent = `Salvo em ${new Date(salvo.salvoEm || Date.now()).toLocaleDateString('pt-BR')}: despesas ${formatBRL(salvo.despesas)}, resultado ${formatBRL(salvo.comparativoFinanceiro ?? salvo.faturamentoReal ?? 0)}.`;
         return;
     }
-    info.textContent = `Periodo ${formatDataBR(periodo.inicio)} ate ${formatDataBR(periodo.fim)} ainda nao salvo.`;
+    info.textContent = `${formatDataBR(periodo.inicio)} a ${formatDataBR(periodo.fim)}, ainda não salvo.`;
 }
 
 window.visualizarRelatorioMensalDashboard = function() {
+    const R = window.Relatorio;
     const periodo = getDashboardPeriodoSelecionado();
     const mesAtual = mesCompleto(periodo);
-    if (!mesAtual) {
-        alert('O relatório é salvo por mês inteiro. Escolha um mês no filtro.');
-        return;
-    }
-    const relatoriosLocais = JSON.parse(localStorage.getItem('orquestra_financeiro_relatorios_mensais') || '{}');
-    const salvo = dashboardData.relatoriosFinanceiros.find(item => item.id === mesAtual || item.mes === mesAtual) || relatoriosLocais[mesAtual];
-    if (!salvo) {
-        alert('Ainda nao existe relatorio salvo para este periodo.');
-        return;
-    }
+    const romaneios = dadosPeriodo('romaneios');
+    const subprodutos = dadosPeriodo('subprodutos');
+    const cargas = dadosPeriodo('entradas');
+    const despesas = calcularDespesasDetalhadas(periodo.inicio, periodo.fim);
+    const madeira = romaneios.reduce((acc, r) => acc + getValorRomaneio(r), 0);
+    const volumeMadeira = romaneios.reduce((acc, r) => acc + getVolumeRomaneio(r), 0);
+    const totalSubprodutos = subprodutos.reduce((acc, s) => acc + (Number(s.total) || 0), 0);
+    const faturamento = madeira + totalSubprodutos;
+    const tora = cargas.reduce((acc, e) => acc + (Number(e.volume) || 0), 0);
+    const parte = (valor, total) => total > 0 ? `${R.numero(valor / total * 100, 1)}%` : '-';
 
-    alert(
-        `RELATORIO MENSAL - ${mesAtual}\n\n` +
-        `Despesas: ${formatBRL(salvo.despesas || 0)}\n` +
-        `Faturamento: ${formatBRL(salvo.faturamento || 0)}\n` +
-        `Comparativo: ${formatBRL(salvo.comparativoFinanceiro || 0)}\n` +
-        `Salvo em: ${new Date(salvo.salvoEm || Date.now()).toLocaleString('pt-BR')}`
-    );
+    const porTipo = new Map();
+    subprodutos.forEach(s => {
+        const tipo = s.tipo || 'Subproduto';
+        if (!porTipo.has(tipo)) porTipo.set(tipo, []);
+        porTipo.get(tipo).push(s);
+    });
+    const receitas = [
+        ['Madeira serrada', romaneios.length, `${R.numero(volumeMadeira, 3)} m³`, R.moeda(madeira), parte(madeira, faturamento)],
+        ...[...porTipo.entries()].map(([tipo, vendas]) => {
+            const total = vendas.reduce((acc, s) => acc + (Number(s.total) || 0), 0);
+            return [tipo, vendas.length, R.somarPorUnidade(vendas, s => s.quantidade, s => s.unidade), R.moeda(total), parte(total, faturamento)];
+        })
+    ];
+    const quantidadePorCategoria = despesas.fontes.reduce((acc, f) => { acc[f.categoria] = (acc[f.categoria] || 0) + 1; return acc; }, {});
+    const relatoriosLocais = JSON.parse(localStorage.getItem('orquestra_financeiro_relatorios_mensais') || '{}');
+    const salvo = mesAtual ? (dashboardData.relatoriosFinanceiros.find(item => item.id === mesAtual || item.mes === mesAtual) || relatoriosLocais[mesAtual]) : null;
+    const mudou = salvo && (Math.abs((salvo.despesas || 0) - despesas.total) >= 0.01 || Math.abs((salvo.faturamento || 0) - faturamento) >= 0.01);
+
+    R.abrir({
+        titulo: mesAtual ? 'Fechamento mensal' : 'Fechamento do período',
+        periodo: R.periodo(periodo.inicio, periodo.fim),
+        arquivo: `fechamento-${mesAtual || `${periodo.inicio}-a-${periodo.fim}`}`,
+        kpis: [
+            { rotulo: 'Faturamento', valor: R.moeda(faturamento), nota: `${romaneios.length} romaneio(s) e ${subprodutos.length} venda(s) de subproduto` },
+            { rotulo: 'Despesas', valor: R.moeda(despesas.total), nota: `${despesas.quantidade} lançamento(s)` },
+            { rotulo: 'Resultado', valor: R.moeda(faturamento - despesas.total), nota: faturamento > 0 ? `${parte(faturamento - despesas.total, faturamento)} do faturamento` : '' },
+            { rotulo: 'Tora recebida', valor: `${R.numero(tora)} m³`, nota: `${cargas.length} carga(s)` }
+        ],
+        avisos: [mudou ? `Este mês foi salvo em ${new Date(salvo.salvoEm || Date.now()).toLocaleDateString('pt-BR')} com faturamento de ${R.moeda(salvo.faturamento)} e despesas de ${R.moeda(salvo.despesas)}. Os valores abaixo são os de hoje.` : ''],
+        secoes: [
+            { titulo: 'O que entrou', colunas: ['Origem', { t: 'Vendas', num: true }, { t: 'Quantidade', num: true }, { t: 'Valor', num: true }, { t: 'Parte', num: true }],
+                linhas: receitas, total: ['Faturamento', romaneios.length + subprodutos.length, '', R.moeda(faturamento), ''] },
+            { titulo: 'O que saiu', colunas: ['Categoria', { t: 'Lançamentos', num: true }, { t: 'Valor', num: true }, { t: 'Parte', num: true }],
+                linhas: Object.entries(despesas.porOrigem).sort((a, b) => b[1] - a[1]).map(([nome, valor]) => [nome, quantidadePorCategoria[nome] || 0, R.moeda(valor), parte(valor, despesas.total)]),
+                total: ['Despesas', despesas.quantidade, R.moeda(despesas.total), ''], vazio: 'Nenhuma despesa no período.' }
+        ]
+    });
 };
 window.salvarRelatorioMensalDashboard = async function() {
     const periodo = getDashboardPeriodoSelecionado();
@@ -1074,7 +1109,7 @@ window.salvarRelatorioMensalDashboard = async function() {
     const resumo = getResumoFinanceiroLocal(periodo.inicio, periodo.fim);
     const romaneiosPeriodo = dashboardData.romaneios.filter(item => itemDentroPeriodo(item, periodo));
     const subprodutosPeriodo = dashboardData.subprodutos.filter(item => itemDentroPeriodo(item, periodo));
-    const faturamento = romaneiosPeriodo.reduce((acc, r) => acc + (Number(r.financeiro?.totalGeral) || 0), 0)
+    const faturamento = romaneiosPeriodo.reduce((acc, r) => acc + getValorRomaneio(r), 0)
         + subprodutosPeriodo.reduce((acc, s) => acc + (Number(s.total) || 0), 0);
     const relatorios = JSON.parse(localStorage.getItem('orquestra_financeiro_relatorios_mensais') || '{}');
     relatorios[mesAtual] = {
@@ -1095,5 +1130,5 @@ window.salvarRelatorioMensalDashboard = async function() {
         ];
     }
     renderRelatorioMensalDashboard();
-    alert('Relatorio mensal salvo no painel de controle.');
+    alert('Fechamento do mês salvo.');
 };

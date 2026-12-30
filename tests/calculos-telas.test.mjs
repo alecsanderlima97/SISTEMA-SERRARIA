@@ -54,8 +54,8 @@ function regrasDeSoma() {
 ${src.slice(inicioCategorias, src.indexOf(';\n', inicioCategorias) + 1)}
 ${['normalizarTexto', 'normalizarCategoriaDocumentoFinanceiro', 'financeiroEhNotaFiscal', 'classeDocumentoFinanceiro', 'nomeProprioFinanceiro',
         'financeiroGeraCobranca', 'dataPagamentoFinanceiro', 'notasPagasAVistaFinanceiro', 'totalPagoNoMesFinanceiro',
-        'lancamentosDeDespesaFinanceiro', 'dataDespesaFinanceiro'].map(trecho).join('\n')}
-return { totalPago: totalPagoNoMesFinanceiro, despesas: lancamentosDeDespesaFinanceiro, dataDespesa: dataDespesaFinanceiro };`)(
+        'lancamentosDeDespesaFinanceiro', 'dataDespesaFinanceiro', 'itensRelatorioFinanceiro'].map(trecho).join('\n')}
+return { totalPago: totalPagoNoMesFinanceiro, despesas: lancamentosDeDespesaFinanceiro, dataDespesa: dataDespesaFinanceiro, itensRelatorio: itensRelatorioFinanceiro };`)(
         { dadosSerrariaEmitente: { cnpj: '11.222.333/0001-81' } }, notasAVistaForaDasContas, notaSoDeTora, dataNotaAVista);
 }
 
@@ -89,6 +89,23 @@ test('nota paga à vista soma em Despesas pela data da nota', () => {
     ];
     const itens = despesas(lista);
     assert.deepEqual(itens.map(i => [i.id, dataDespesa(i)]), [['b1', '2026-12-20'], ['n2', '2026-12-10']]);
+});
+
+test('relatório financeiro não soma nota e boleto da mesma compra e inclui a nota à vista', () => {
+    const { despesas, itensRelatorio } = regrasDeSoma();
+    const lista = despesas([
+        { id: 'b1', tipo: 'BOLETO', descricao: 'FORNECEDOR X', valor: 200, vencimento: '2026-12-20' },
+        { id: 'n1', tipo: 'NOTA FISCAL', descricao: 'FORNECEDOR X', valor: 200, vencimento: '2026-12-20', dataEmissao: '2026-12-01', situacaoDocumento: 'AGUARDANDO_BOLETO' },
+        { id: 'b2', tipo: 'BOLETO', descricao: 'OUTRO MES', valor: 70, vencimento: '2027-01-02' },
+        { id: 'b3', tipo: 'BOLETO', descricao: 'SEM DATA', valor: 15 },
+        notaAVista('n2')
+    ]);
+    const dezembro = { inicio: '2026-12-01', fim: '2026-12-31' };
+    const ids = (filtro, vencido) => itensRelatorio(lista, { ...dezembro, ...filtro }, vencido).map(l => l.item.id);
+    assert.deepEqual(ids(), ['n2', 'b1']);
+    assert.deepEqual(ids({ status: 'PAGO' }), ['n2']);
+    assert.deepEqual(ids({ status: 'ABERTO' }), ['b1']);
+    assert.deepEqual(ids({ status: 'VENCIDO' }, () => true), ['b1']);
 });
 
 test('nota à vista não soma quando o gasto já está em outra conta', () => {
