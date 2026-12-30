@@ -17,7 +17,7 @@ const regras = carga.slice(carga.indexOf('const ehViga'), carga.indexOf('// Amar
 const { tabuas, amarrasPadrao, melhor, aviso, fitas } = new Function(...Object.keys(core), `${regras}
     const calc = () => ({ ehViga, largPacote, altPacote });
     const fmt = (n, d) => n.toFixed(d).replace('.', ',');
-    ${['larguraTotal', 'amarrasEm120'].map(constante).join('\n')}
+    ${['larguraTotal', 'amarrasQueCabem'].map(constante).join('\n')}
     ${['tabuasDoPacote', 'vigaCurta', 'amarrasPadrao', 'melhorConfiguracao', 'avisoPacote', 'fitasDoPacote'].map(funcao).join('\n')}
     return { tabuas: tabuasDoPacote, amarrasPadrao, melhor: melhorConfiguracao, aviso: avisoPacote, fitas: fitasDoPacote };`)(...Object.values(core));
 
@@ -122,9 +122,14 @@ test('amarras em pé nunca entram uma na outra, mesmo com vão estreito (11,5)',
     const p = tabua(50, 10, 36, { larg: 11.5 }), d = tabuas(p);
     assert.equal(emPe(d).length, 20); // as 36 do cadastro continuam todas no desenho
     perto(d.z1 - d.z0, 1.218); // 10 x 11,5 + 4 x 1,7
-    assert.match(aviso(p, 2.6), /Largura 1,22 m passa de 1,20 m: o vão do meio tem 5,0 cm .* Com 31 amarras/);
-    assert.equal(aviso({ ...p, am: 31 }, 2.6), '');
-    const m = melhor(p, 2.6), dm = tabuas({ ...p, ...m });
-    assert.deepEqual([m.alt, m.cam, m.am], [60, 10, 36]);
-    assert.ok(dm.z1 - dm.z0 <= 1.202 && dm.amarras === m.am);
+    // regra do pátio: 4 em pé por bloco no 11,5, então 1,22 não é erro
+    assert.equal(aviso(p, 2.6), '');
+    const m = melhor(p, 2.6);
+    assert.deepEqual([m.alt, m.cam, m.am], [60, 10, 42]);
+    // 8 x 14,5 deixa 4 cm: com 4 em pé daria 1,23, e aí avisa e sugere 3 por bloco
+    const largo = tabua(50, 8, 36, { larg: 14.5 });
+    assert.match(aviso(largo, 2.6), /Largura 1,23 m passa do limite de 1,22 m: o vão do meio tem 4,0 cm .* Com 31 amarras/);
+    assert.equal(aviso({ ...largo, am: 31 }, 2.6), '');
+    const ml = melhor(largo, 2.6), dl = tabuas({ ...largo, ...ml });
+    assert.ok(dl.z1 - dl.z0 <= 1.2245 && dl.amarras === ml.am);
 });

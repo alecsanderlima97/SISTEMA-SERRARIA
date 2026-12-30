@@ -3,7 +3,7 @@
 // Three.js e carregado sob demanda, so quando o visualizador abre.
 
 import { historicoToras, lugaresDaPilha } from './patio-toras-core.mjs?v=1';
-import { LARGURA_PACOTE, alturaMaxima, cabemNoVao, maxPorFiada, melhorPacote, passaDaLargura, posicoesDaFiada, vaoDaFiadaCheia, vaoDoMeio } from './pacote-core.mjs?v=2';
+import { LARGURA_MAXIMA, LARGURA_PACOTE, alturaMaxima, cabemNoVao, maxPorFiada, melhorPacote, passaDaLargura, posicoesDaFiada, vaoDaFiadaCheia, vaoDoMeio } from './pacote-core.mjs?v=3';
 
 const THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
 const ORBIT_URL = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js';
@@ -294,8 +294,8 @@ function colarEtiqueta(dim, origem, p, lado = 1) {
 
 // amarras pela regra da serraria (pezinho + fiadas de amarra + tabuinhas do vao do meio)
 function amarrasPadrao(p) { return tabuasDoPacote(p, undefined, { regra: true }).amarras; }
-// as mesmas amarras, so com as tabuinhas em pe que cabem no vao sem passar de 1,20 de largura
-const amarrasEm120 = p => tabuasDoPacote(p, undefined, { regra: true, porBloco: cabemNoVao(p.larg / 100, p.esp / 100) }).amarras;
+// as mesmas amarras, so com as tabuinhas em pe que cabem sem passar da largura maxima (1,22)
+const amarrasQueCabem = p => tabuasDoPacote(p, undefined, { regra: true, porBloco: cabemNoVao(p.larg / 100, p.esp / 100) }).amarras;
 // pacote com mais madeira dentro de 1,20 de largura e da altura que deixa ir dois empilhados no caminhao
 function melhorConfiguracao(p, alturaCaminhao) {
     const curta = Number(p.comp) <= 1.21, viga = calc().ehViga(p);
@@ -304,8 +304,8 @@ function melhorConfiguracao(p, alturaCaminhao) {
         if (viga && !curta) return [{ am: 0, altura: tabuasDoPacote(base).altura }];
         const regra = tabuasDoPacote(base, undefined, { regra: true });
         const lista = [{ am: regra.amarras, altura: regra.altura }];
-        // 4 tabuinhas em pe por bloco nao cabem no vao: so as que cabem em 1,20
-        if (!viga && passaDaLargura(larguraTotal(regra))) lista[0].am = amarrasEm120(base);
+        // 4 tabuinhas em pe por bloco passam da largura maxima: so as que cabem
+        if (!viga && passaDaLargura(larguraTotal(regra))) lista[0].am = amarrasQueCabem(base);
         if (viga) { // viga grossa: sem a camada atravessada, so pezinho e vigas no vao do meio
             const noVao = tabuasDoPacote({ ...base, am: 1 + Math.max(1, Math.floor(p.comp * 100 / p.larg + 0.001)) });
             lista.push({ am: noVao.amarras, altura: noVao.altura });
@@ -320,7 +320,7 @@ function avisoPacote(p, alturaCaminhao) {
     const limite = alturaMaxima(alturaCaminhao), max = maxPorFiada(p.larg / 100), avisos = [];
     if (altura > limite + 0.001) avisos.push(`Altura ${fmt(altura, 2)} m passa do limite de ${fmt(limite, 2)} m (dois pacotes empilhados no caminhão).`);
     if (p.cam > max) avisos.push(`Cabem no máximo ${max} por fiada em 1,20 m.`);
-    else if (passaDaLargura(largura)) avisos.push(`Largura ${fmt(largura, 2)} m passa de 1,20 m: o vão do meio tem ${fmt((LARGURA_PACOTE - p.cam * p.larg / 100) * 100, 1)} cm e não cabem 4 amarras em pé. Com ${amarrasEm120(p)} amarras o pacote fica em 1,20 m.`);
+    else if (passaDaLargura(largura)) avisos.push(`Largura ${fmt(largura, 2)} m passa do limite de ${fmt(LARGURA_MAXIMA, 2)} m: o vão do meio tem ${fmt((LARGURA_PACOTE - p.cam * p.larg / 100) * 100, 1)} cm e não cabem 4 amarras em pé. Com ${amarrasQueCabem(p)} amarras o pacote cabe.`);
     return avisos.join(' ');
 }
 window.amarrasPadraoPacote = p => (calc() ? amarrasPadrao(p) : 0);
