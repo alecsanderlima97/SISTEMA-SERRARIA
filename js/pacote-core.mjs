@@ -3,6 +3,7 @@
 export const LARGURA_PACOTE = 1.2;
 export const ALTURA_PACOTE = 1.2;
 const FOLGA = 0.004;
+const TOLERANCIA = 0.002; // variação de serra aceita na largura
 
 export const maxPorFiada = l => Math.max(1, Math.floor(LARGURA_PACOTE / l + 0.001));
 
@@ -15,6 +16,7 @@ export function vaoDaFiadaCheia(l) {
 /**
  * Divide as tabuinhas do meio por igual entre os blocos (os de baixo ficam com a sobra) e dá a largura do vão.
  * O vão nunca fica maior do que as tabuinhas que o preenchem: sem ao menos uma por bloco, as duas metades encostam.
+ * E nunca fica menor: 10 x 11,5 deixa 5 cm e 4 tabuinhas de 1,7 pedem 6,8 cm, então o pacote passa de 1,20 (não se espreme peça).
  */
 export function vaoDoMeio({ l, e, cam, blocos, amarras, porBloco = 4 }) {
     const sobra = LARGURA_PACOTE - cam * l, cheia = vaoDaFiadaCheia(l);
@@ -25,8 +27,13 @@ export function vaoDoMeio({ l, e, cam, blocos, amarras, porBloco = 4 }) {
     const base = Math.floor(total / blocos), resto = total % blocos;
     const pecas = Array.from({ length: blocos }, (_, i) => base + (i < resto ? 1 : 0));
     const vao = cheia && pecas[0] >= porBloco ? cheia : Math.min(cheia || sobra, pecas[0] * (e + FOLGA));
-    return { vao, pecas };
+    return { vao: Math.max(vao, pecas[0] * e), pecas };
 }
+
+/** Quantas tabuinhas em pé (até 4) cabem no vão da fiada cheia sem o pacote passar de 1,20. */
+export const cabemNoVao = (l, e) => Math.min(4, Math.floor((vaoDaFiadaCheia(l) + TOLERANCIA) / e));
+
+export const passaDaLargura = largura => largura > LARGURA_PACOTE + TOLERANCIA + 1e-9;
 
 /** Centro de cada tábua da fiada, com o pacote centrado no pezinho: o que falta sai das beiradas. */
 export function posicoesDaFiada(cam, l, vao, largura) {

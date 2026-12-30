@@ -12,10 +12,12 @@ const funcao = nome => {
     const resto = fonte.slice(i), linha = resto.slice(0, resto.indexOf('\n'));
     return linha.endsWith('}') ? linha : resto.slice(0, resto.search(/^\}/m) + 1);
 };
+const constante = nome => fonte.match(new RegExp(`^const ${nome} = .*;$`, 'm'))[0];
 const regras = carga.slice(carga.indexOf('const ehViga'), carga.indexOf('// Amarras padrao'));
 const { tabuas, amarrasPadrao, melhor, aviso, fitas } = new Function(...Object.keys(core), `${regras}
     const calc = () => ({ ehViga, largPacote, altPacote });
     const fmt = (n, d) => n.toFixed(d).replace('.', ',');
+    ${['larguraTotal', 'amarrasEm120'].map(constante).join('\n')}
     ${['tabuasDoPacote', 'vigaCurta', 'amarrasPadrao', 'melhorConfiguracao', 'avisoPacote', 'fitasDoPacote'].map(funcao).join('\n')}
     return { tabuas: tabuasDoPacote, amarrasPadrao, melhor: melhorConfiguracao, aviso: avisoPacote, fitas: fitasDoPacote };`)(...Object.values(core));
 
@@ -107,4 +109,22 @@ test('madeira de 2,40: pezinho e amarras de 1,20 aparecem, mas não contam como 
     }
     // na de 1,20 as amarras são a medida do cliente e continuam contando
     assert.equal(tabuas(tabua(50, 10, 36)).pecas.filter(b => b.tipo === 'apoio').length, 0);
+});
+
+test('amarras em pé nunca entram uma na outra, mesmo com vão estreito (11,5)', () => {
+    const emPe = d => d.pecas.filter(b => b.tipo === 'amarra' && b.sx > 1 && b.sy > b.sz && b.sz < 0.03);
+    for (const esp of [1.7, 2.2, 2.5]) for (const larg of [9, 9.5, 11, 11.5, 14, 14.5]) for (const tira of [0, 3, 7, 12]) {
+        const p = tabua(50, Math.floor(120 / larg), 0, { esp, larg });
+        const d = tabuas({ ...p, am: amarrasPadrao(p) - tira });
+        const ocupado = [...d.zs.map(z => [z, larg / 100]), ...emPe(d).filter(b => b.y === emPe(d)[0].y).map(b => [b.z, esp / 100])].sort((a, b) => a[0] - b[0]);
+        ocupado.slice(1).forEach(([z, w], i) => assert.ok(z - ocupado[i][0] >= (w + ocupado[i][1]) / 2 - 1e-9, `${esp} x ${larg}: peças encavaladas`));
+    }
+    const p = tabua(50, 10, 36, { larg: 11.5 }), d = tabuas(p);
+    assert.equal(emPe(d).length, 20); // as 36 do cadastro continuam todas no desenho
+    perto(d.z1 - d.z0, 1.218); // 10 x 11,5 + 4 x 1,7
+    assert.match(aviso(p, 2.6), /Largura 1,22 m passa de 1,20 m: o vão do meio tem 5,0 cm .* Com 31 amarras/);
+    assert.equal(aviso({ ...p, am: 31 }, 2.6), '');
+    const m = melhor(p, 2.6), dm = tabuas({ ...p, ...m });
+    assert.deepEqual([m.alt, m.cam, m.am], [60, 10, 36]);
+    assert.ok(dm.z1 - dm.z0 <= 1.202 && dm.amarras === m.am);
 });
