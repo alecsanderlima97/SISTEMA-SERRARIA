@@ -449,6 +449,7 @@ function destacarEdicaoPatio() {
     const form = document.getElementById('formAdicionarItemPatio');
     const alvo = card || form;
     if (!alvo) return;
+    window.toggleCardCadastroPatio(true); // editar uma linha abre o cadastro recolhido
 
     alvo.scrollIntoView({ behavior: 'smooth', block: 'center' });
     alvo.classList.remove('patio-editando-pisca');
@@ -471,8 +472,8 @@ async function renderizarFluxoPatio() {
     try {
         const atual = await carregarRelatorioPatioAtual();
         if (!atual) {
-            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 18px; color: var(--text-muted);">Nenhum controle de producao salvo ainda.</td></tr>';
-            if (info) info.textContent = 'Nenhum controle de producao salvo ainda.';
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 18px; color: var(--text-muted);">Nenhum controle de produção salvo ainda.</td></tr>';
+            if (info) info.textContent = 'Nenhum controle de produção salvo ainda.';
             return;
         }
 
@@ -529,6 +530,17 @@ function cardFluxoPatio(label, value, classe = null) {
             <div style="font-size: 1.35rem; color: ${valueColor}; font-weight: 900; margin-top: 8px; line-height: 1.2;">${value}</div>
         </div>
     `;
+}
+
+// Um total da faixa: pacotes em destaque e m³ embaixo (mesmo desenho do Controle de produção).
+function totalFaixaPatio(rotulo, total = {}, classe = 0) {
+    const pacotes = (Number(total.pacotes) || 0).toLocaleString('pt-BR');
+    return `<div class="patio-kpi-card${classe ? ` patio-kpi-n${classe}` : ''}"><span class="kpi-label">${rotulo}</span><div class="kpi-value">${pacotes} <span class="kpi-un">pct</span></div><small>${m3ListaPatio(total.volume)} m³</small></div>`;
+}
+
+function montarFaixaTotaisPatio(totais) {
+    return totalFaixaPatio('Total no pátio', totais)
+        + [1, 2, 3].map(numero => totalFaixaPatio(`${numero}ª classe`, totais.porClasseNumero[numero], numero)).join('');
 }
 
 function usuarioPodeAcessarDashboardItem(itemId) {
@@ -657,8 +669,8 @@ function atualizarResumoNovaCubagemProducaoPatio() {
     const totalVolume = document.getElementById('prodPatioTotalVolume');
     if (!totalPecas && !totalVolume) return;
     const resumo = calcularNovaCubagemProducaoPatio();
-    if (totalPecas) totalPecas.textContent = `${resumo.pecas || 0} pcs`;
-    if (totalVolume) totalVolume.textContent = `${formatDecimalMockup(resumo.volume || 0)} m3`;
+    if (totalPecas) totalPecas.textContent = (resumo.pecas || 0).toLocaleString('pt-BR');
+    if (totalVolume) totalVolume.textContent = m3ListaPatio(resumo.volume);
 }
 
 function obterCamposConfiguracaoPatio(origem = 'producao') {
@@ -729,7 +741,7 @@ async function sugerirConfiguracaoMadeiraPatio(origem = 'producao') {
     const encontrada = configuracoes.find(item => chaveCubagemConfiguracao(item.espessura, item.largura, item.comprimentoReferencia) === chave);
 
     if (!encontrada) {
-        campos.sugestao.innerHTML = '<i class="fa-solid fa-circle-info"></i><span>Nenhuma configuracao padrao encontrada no Cadastro de Medidas para esta cubagem.</span>';
+        campos.sugestao.innerHTML = '<span>Sem formação padrão no Cadastro de Medidas para esta cubagem.</span>';
         campos.sugestao.hidden = false;
         delete sugestoesConfiguracaoPatio[origem];
         return;
@@ -738,8 +750,7 @@ async function sugerirConfiguracaoMadeiraPatio(origem = 'producao') {
     sugestoesConfiguracaoPatio[origem] = encontrada;
     const texto = formatarConfiguracaoPadrao(encontrada);
     campos.sugestao.innerHTML = `
-        <i class="fa-solid fa-wand-magic-sparkles"></i>
-        <span>Padrao encontrado: <strong>${texto}</strong></span>
+        <span>Formação padrão: <strong>${texto}</strong></span>
         <button type="button" onclick="window.usarConfiguracaoPadraoPatio('${origem}')">Usar</button>
     `;
     campos.sugestao.hidden = false;
@@ -767,8 +778,7 @@ function atualizarResumoClassesProducaoPatio() {
         container.innerHTML = '';
         return;
     }
-    const totais = calcularTotaisFluxoPatio(producaoPatioRelatorioAtual.itens || []);
-    container.innerHTML = Object.entries(totais.porClasse).map(([classe, total]) => cardFluxoPatio(`Classe ${classe}`, `${total.pacotes} pacotes | ${formatDecimalMockup(total.volume)} m3`, classe)).join('');
+    container.innerHTML = montarFaixaTotaisPatio(calcularTotaisFluxoPatio(producaoPatioRelatorioAtual.itens || []));
 }
 
 async function obterResumoRomaneiosPatio() {
@@ -792,35 +802,6 @@ async function obterResumoRomaneiosPatio() {
     return resumo;
 }
 
-async function atualizarResumoFluxoPatioCompleto() {
-    const container = document.getElementById('resumoProducaoPatioClasses');
-    if (!container || !producaoPatioRelatorioAtual) return;
-    const totais = calcularTotaisFluxoPatio(producaoPatioRelatorioAtual.itens || []);
-    const numerosClasse = Array.from(new Set([
-        1,
-        2,
-        3,
-        ...Object.keys(totais.porClasseNumero).map(Number).filter(Boolean)
-    ])).sort((a, b) => a - b);
-    const cards = [
-        cardFluxoPatio('Total no patio', `${totais.pacotes || 0} pacotes | ${formatDecimalMockup(totais.volume || 0)} m3`),
-        ...numerosClasse.map(numero => {
-            const total = totais.porClasseNumero[numero] || { pacotes: 0, volume: 0 };
-            return cardFluxoPatio(`${numero}a Classe patio`, `${total.pacotes || 0} pacotes | ${formatDecimalMockup(total.volume || 0)} m3`, `${numero}a CLASSE`);
-        })
-    ];
-    container.innerHTML = cards.join('');
-
-    const resumoMobile = document.getElementById('producaoPatioResumoMobile');
-    if (resumoMobile) {
-        const itens = (producaoPatioRelatorioAtual.itens || []).length;
-        resumoMobile.innerHTML = `
-            <div><b>${totais.pacotes || 0}</b><span>Pacotes</span></div>
-            <div><b>${formatDecimalMockup(totais.volume || 0, 2)} m³</b><span>Volume</span></div>
-            <div><b>${itens}</b><span>Itens</span></div>`;
-    }
-}
-
 function atualizarStatusProducaoPatio(relatorio) {
     const status = document.getElementById('producaoPatioUltimaAlteracao');
     if (!status) return;
@@ -831,8 +812,8 @@ function atualizarStatusProducaoPatio(relatorio) {
         return;
     }
     const quando = ultimo.dataHora ? new Date(ultimo.dataHora).toLocaleString('pt-BR') : '';
-    status.style.display = 'inline-flex';
-    status.innerHTML = `<i class="fa-solid fa-clock-rotate-left"></i> ${ultimo.acao || 'Atualizacao'} por ${ultimo.usuario || 'Usuario'}${quando ? ` em ${quando}` : ''}`;
+    status.style.display = 'block';
+    status.textContent = `Última alteração: ${ultimo.acao || 'Atualização'} por ${ultimo.usuario || 'Usuário'}${quando ? ` em ${quando}` : ''}`;
 }
 
 async function salvarRelatorioProducaoPatio(relatorio) {
@@ -880,13 +861,13 @@ async function salvarRelatorioProducaoPatio(relatorio) {
 
 async function renderizarProducaoPatio(options = {}) {
     const recarregar = options.recarregar !== false;
-    const tbody = document.getElementById('producaoPatioLista');
+    const lista = document.getElementById('producaoPatioLista');
     const info = document.getElementById('producaoPatioInfo');
     const serrandoInput = document.getElementById('producaoPatioSerrando');
-    if (!tbody) return;
+    if (!lista) return;
 
     if (recarregar) {
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 18px;"><span class="saw-loader" aria-hidden="true"></span> Carregando producao do patio...</td></tr>';
+        lista.innerHTML = '<p class="lp-vazio"><span class="saw-loader" aria-hidden="true"></span> Carregando produção do pátio...</p>';
     }
 
     try {
@@ -895,8 +876,8 @@ async function renderizarProducaoPatio(options = {}) {
         }
         const atual = producaoPatioRelatorioAtual;
         if (!atual) {
-            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 18px; color: var(--text-muted);">Nenhum controle de producao salvo ainda.</td></tr>';
-            if (info) info.textContent = 'Faca a primeira contagem no Controle de Producao.';
+            lista.innerHTML = '<p class="lp-vazio">Nenhum controle de produção salvo ainda.</p>';
+            if (info) info.textContent = 'Faça a primeira contagem no Controle de produção.';
             atualizarStatusProducaoPatio(null);
             return;
         }
@@ -910,50 +891,15 @@ async function renderizarProducaoPatio(options = {}) {
         if (matoInputFluxo) matoInputFluxo.value = atual.matoSerrado || '';
         preencherListaMatosSerrados('listaMatosSerradosFluxo');
         const dataFmt = atual.data ? new Date(`${atual.data}T12:00:00`).toLocaleDateString('pt-BR') : '-';
-        if (info) info.textContent = `Controle atual: ${dataFmt} ${atual.horario || ''} | ${atual.periodo || '-'}`;
+        if (info) info.textContent = `${dataFmt} ${atual.horario || ''}${atual.periodo ? ` · ${atual.periodo}` : ''}`;
         atualizarStatusProducaoPatio(atual);
 
-        let ultimaChaveCubagemFluxo = '';
-        tbody.innerHTML = atual.itens.length ? atual.itens.map(item => {
-            const classeItem = obterClasseItemFluxo(item);
-            const corClasse = coresClasseFluxo(classeItem).color;
-            const chaveCubagem = `${obterNumeroClasse(classeItem)}|${formatDecimal(item.espessura, 1)}|${formatDecimal(item.largura, 1)}|${formatDecimal(item.comprimento, 2)}`;
-            const primeiraCubagem = chaveCubagem !== ultimaChaveCubagemFluxo;
-            ultimaChaveCubagemFluxo = chaveCubagem;
-            const classeHtml = primeiraCubagem
-                ? badgeClasseFluxo(classeItem)
-                : '<span style="color:#334155; font-weight:900;">*</span>';
-            const cubagemHtml = primeiraCubagem
-                ? `<div style="font-weight:900; color:${corClasse} !important; display:flex; align-items:center; gap:6px;">${formatCubagemFluxo(item)}<button type="button" class="btn-fluxo-mais-cubagem" onclick="window.novoPacoteMesmaCubagemProducaoPatio('${item.id}')" title="Adicionar pacote com esta cubagem e classe" aria-label="Adicionar pacote com esta cubagem">+</button></div>
-                   <small style="display:block; margin-top:3px; color:#334155; font-size:0.74rem; font-weight:800;">* ${formatarResumoPacoteProducao(item)}</small>`
-                : `<small style="display:block; color:#334155; font-size:0.78rem; font-weight:900;">* ${formatarResumoPacoteProducao(item)}</small>`;
-            return `
-            <tr class="fluxo-patio-row-areia ${itensFluxoPatioSelecionados.has(item.id) ? 'is-selected' : ''}" data-fluxo-patio-id="${item.id}">
-                <td class="hide-on-print fluxo-patio-selection-cell" data-mobile-label="Selecionar"><input type="checkbox" ${itensFluxoPatioSelecionados.has(item.id) ? 'checked' : ''} onchange="window.toggleSelecionarItemFluxoPatio('${item.id}', this.checked)" title="Selecionar lote"></td>
-                <td data-mobile-label="Classe">${classeHtml}</td>
-                <td class="fluxo-patio-cubagem" data-mobile-label="Cubagem">
-                    ${cubagemHtml}
-                </td>
-                <td class="fluxo-patio-numero" data-mobile-label="Pacotes" style="font-weight:900; color:#1d4ed8;">${item.pacotes || 0}</td>
-                <td class="fluxo-patio-numero" data-mobile-label="Volume" style="font-weight:900; color:#047857;">${formatDecimalMockup(item.volume || 0)} m3</td>
-                <td data-mobile-label="Acoes" style="text-align:center;">
-                    ${botaoPacotePatio('remove', `window.alterarPacotesProducaoPatio('${item.id}', -1, this)`, 'Diminuir')}
-                    ${botaoPacotePatio('add', `window.alterarPacotesProducaoPatio('${item.id}', 1, this)`, 'Adicionar')}
-                    <button type="button" class="btn-fluxo-editar" onclick="window.editarCubagemProducaoPatio('${item.id}')" title="Editar este pacote e sua configuracao">
-                        <i class="fa-solid fa-pen-to-square"></i>
-                    </button>
-                    <button type="button" class="btn-fluxo-excluir" onclick="window.excluirCubagemProducaoPatio('${item.id}')" title="Excluir cubagem">
-                        <i class="fa-solid fa-trash-can"></i>
-                    </button>
-                </td>
-            </tr>
-        `}).join('') : '<tr><td colspan="6" style="text-align:center; padding: 18px; color: var(--text-muted);">Sem cubagens neste controle.</td></tr>';
+        lista.innerHTML = listaLotesPatioHtml(atual.itens, LISTA_FLUXO_PATIO) || '<p class="lp-vazio">Sem cubagens neste controle.</p>';
         atualizarResumoSelecaoFluxoPatio();
-        renderizarCardsProducaoPatio(atual.itens);
-        await atualizarResumoFluxoPatioCompleto();
+        atualizarResumoClassesProducaoPatio();
     } catch (error) {
         console.error('Erro na producao do patio:', error);
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 18px; color:#ef4444;">Erro ao carregar producao do patio.</td></tr>';
+        lista.innerHTML = '<p class="lp-vazio">Erro ao carregar a produção do pátio.</p>';
     }
 }
 
@@ -995,8 +941,8 @@ function atualizarResumoSelecaoFluxoPatio() {
     const excluir = document.getElementById('btnExcluirSelecionadosFluxoPatio');
     const totalItens = producaoPatioRelatorioAtual?.itens?.length || 0;
     if (label) label.textContent = resumo.lotes
-        ? `${resumo.lotes} lote(s) | ${resumo.pacotes} pacote(s) | ${formatDecimalMockup(resumo.volume)} m³`
-        : 'Nenhum lote selecionado';
+        ? `${resumo.lotes} ${resumo.lotes === 1 ? 'selecionado' : 'selecionados'}: ${resumo.pacotes.toLocaleString('pt-BR')} pct · ${m3ListaPatio(resumo.volume)} m³`
+        : `${totalItens} ${totalItens === 1 ? 'lote' : 'lotes'}`;
     if (selecionarTodos) {
         selecionarTodos.checked = totalItens > 0 && resumo.lotes === totalItens;
         selecionarTodos.indeterminate = resumo.lotes > 0 && resumo.lotes < totalItens;
@@ -1078,7 +1024,10 @@ window.alterarPacotesProducaoPatio = async function(id, delta, origem = null) {
         registrarDesfazerFluxoPatio(itensAnteriores, `${delta > 0 ? 'Pacote adicionado' : 'Pacote removido'} no Fluxo do Patio.`);
     } catch (error) {
         console.error('Erro ao atualizar pacotes no fluxo do patio:', error);
-        if (!error?.avisado) alert('Nao foi possivel atualizar os pacotes. Verifique a internet e a permissao de edicao deste usuario.');
+        if (!error?.avisado) {
+            producaoPatioRelatorioAtual.itens = itensAnteriores; // não gravou: o pacote a mais (ou a menos) não pode ir junto na próxima gravação
+            alert('Não foi possível atualizar os pacotes. Verifique a internet e a permissão de edição deste usuário.');
+        }
     } finally {
         window.__salvandoFluxoPatio = false;
     }
@@ -1128,92 +1077,122 @@ window.editarCubagemProducaoPatio = function(id) {
 // Visao mobile do Fluxo do Patio: uma lista por classe (1a, depois 2a, depois 3a) e, dentro de cada
 // classe, um card por cubagem da maior para a menor (mesma regra de ordenarItensPatio: comprimento,
 // espessura e largura decrescentes). Usa os mesmos dados e funcoes de acao da tabela (desktop).
-function renderizarCardsProducaoPatio(itens) {
-    const box = document.getElementById('producaoPatioCards');
-    if (!box) return;
-    if (!Array.isArray(itens) || !itens.length) {
-        box.innerHTML = '<p class="fluxo-patio-cards-vazio">Sem cubagens neste controle.</p>';
-        return;
-    }
+// ---------- Lista de lotes: a mesma no Fluxo do pátio e no Controle de produção ----------
+// Uma linha por lote, em colunas; no celular cada linha vira um bloco (padrao.css, "Lista de lotes").
+// Cubagem com mais de uma formação de pacote ganha antes uma linha com o total daquela madeira.
+const LISTA_FLUXO_PATIO = {
+    dado: 'data-fluxo-patio-id', selecionado: id => itensFluxoPatioSelecionados.has(id), idTodos: 'fluxoPatioSelecionarTodos',
+    todos: 'window.selecionarTodosFluxoPatio', selecionar: 'window.toggleSelecionarItemFluxoPatio', mudar: 'window.alterarPacotesProducaoPatio',
+    editar: 'window.editarCubagemProducaoPatio', menu: 'window.menuContextoLinhaFluxoPatio'
+};
+const LISTA_CONTROLE_PATIO = {
+    dado: 'data-patio-linha', selecionado: id => itensPatioSelecionados.has(id), idTodos: 'patioSelecionarTodos',
+    todos: 'window.selecionarTodosItensPatio', selecionar: 'window.toggleSelecionarItemPatio', mudar: 'window.alterarPacotesPatio',
+    editar: 'window.editarItemPatio', menu: 'window.menuContextoLinhaPatio', etiqueta: 'window.imprimirEtiquetaItemPatio',
+    editando: id => id === itemPatioEditandoId
+};
 
+function chaveLotePatio(item) {
+    return [obterNumeroClasse(obterClasseItemFluxo(item)) || 0, formatDecimal(item.espessura, 1), formatDecimal(item.largura, 1), formatDecimal(item.comprimento, 2)].join('|');
+}
+
+function medidaLotePatio(item) {
+    return `${formatDecimal(item.espessura, 1)} × ${formatDecimal(item.largura, 1)} × ${formatDecimal(item.comprimento, 2)}`;
+}
+
+function pecasLotePatio(item) {
+    return Number(item.totalPecas) || (Number(item.pacotes) || 0) * (Number(obterDetalhesPacoteEtiqueta(item).totalPecas) || Number(item.pecas) || 0);
+}
+
+function somarLotesPatio(itens) {
+    return itens.reduce((soma, item) => ({
+        pacotes: soma.pacotes + (Number(item.pacotes) || 0),
+        pecas: soma.pecas + pecasLotePatio(item),
+        volume: soma.volume + (Number(item.volume) || 0)
+    }), { pacotes: 0, pecas: 0, volume: 0 });
+}
+
+// m³ com separador de milhar (1.027,676), para listas e totais.
+function m3ListaPatio(volume) {
+    return (Number(volume) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+}
+
+function numerosLotePatio(total) {
+    return `<span class="lp-num lp-pecas">${total.pecas.toLocaleString('pt-BR')}</span><span class="lp-num lp-m3">${m3ListaPatio(total.volume)}</span>`;
+}
+
+function linhaLotePatioHtml(item, op, { medida = medidaLotePatio(item), repetida = false } = {}) {
+    const detalhes = obterDetalhesPacoteEtiqueta(item);
+    const amarras = Number(detalhes.amarras) || 0;
+    const pecasPacote = Number(detalhes.totalPecas || item.pecas) || 0;
+    const formacao = detalhes.alturas && detalhes.largura
+        ? `${escapeHtmlPatio(detalhes.alturas)} × ${escapeHtmlPatio(detalhes.largura)}${amarras ? ` + ${amarras}` : ''} = ${pecasPacote.toLocaleString('pt-BR')} pç`
+        : `${pecasPacote.toLocaleString('pt-BR')} pç por pacote`;
+    const pacotes = Number(item.pacotes) || 0;
+    const volumePacote = Number(item.volumeUnidade) || (pacotes ? (Number(item.volume) || 0) / pacotes : 0);
+    const marcado = op.selecionado(item.id);
+    const uso = item.ultimoUsoRomaneio;
+    const usoMs = uso?.dataHora ? Date.now() - new Date(uso.dataHora).getTime() : Infinity;
+    const usoHtml = op.etiqueta && uso && usoMs >= 0 && usoMs < 2 * 60 * 60 * 1000
+        ? `<span class="lp-uso"><i class="fa-solid fa-truck-arrow-right" aria-hidden="true"></i> ${uso.pacotes || 0} pct no romaneio ${escapeHtmlPatio(uso.romaneio || '-')}${uso.cliente ? ` (${escapeHtmlPatio(uso.cliente)})` : ''}. Saldo: ${uso.saldo ?? pacotes} pct.</span>` : '';
+    return `
+        <div class="lp-linha${marcado ? ' is-selected' : ''}${repetida ? ' lp-repetida' : ''}${op.editando?.(item.id) ? ' lp-editando' : ''}" ${op.dado}="${item.id}" oncontextmenu="${op.menu}(event, '${item.id}')">
+            <label class="lp-sel hide-on-print"><input type="checkbox" ${marcado ? 'checked' : ''} onchange="${op.selecionar}('${item.id}', this.checked)" aria-label="Selecionar ${medidaLotePatio(item)}"></label>
+            <span class="lp-medida">${medida}</span>
+            <span class="lp-formacao" title="Altura × largura + amarras = peças por pacote. ${formatDecimalMockup(volumePacote)} m³ por pacote.">${formacao}${op.etiqueta && item.etiquetado ? ' <i class="fa-solid fa-tag lp-etiquetado" title="Etiqueta impressa" aria-label="Etiqueta impressa"></i>' : ''}</span>
+            <span class="lp-qtd"><button type="button" class="hide-on-print" onclick="${op.mudar}('${item.id}', -1, this)" title="Tirar 1 pacote" aria-label="Tirar 1 pacote">−</button><b>${pacotes.toLocaleString('pt-BR')}</b><button type="button" class="hide-on-print" onclick="${op.mudar}('${item.id}', 1, this)" title="Adicionar 1 pacote" aria-label="Adicionar 1 pacote">+</button></span>
+            ${numerosLotePatio({ pecas: pecasLotePatio(item), volume: Number(item.volume) || 0 })}
+            <span class="lp-acoes hide-on-print">
+                <button type="button" onclick="${op.editar}('${item.id}')" title="Editar" aria-label="Editar"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+                ${op.etiqueta ? `<button type="button" onclick="${op.etiqueta}('${item.id}')" title="Imprimir etiqueta" aria-label="Imprimir etiqueta"><i class="fa-solid fa-print" aria-hidden="true"></i></button>` : ''}
+                <button type="button" onclick="${op.menu}(event, '${item.id}')" title="Mais ações" aria-label="Mais ações" aria-haspopup="menu"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button>
+            </span>
+            ${usoHtml}
+        </div>`;
+}
+
+function listaLotesPatioHtml(itens, op) {
+    if (!itens?.length) return '';
     const classes = new Map();
     ordenarItensPatio(itens).forEach(item => {
         const numero = obterNumeroClasse(obterClasseItemFluxo(item)) || 0;
         if (!classes.has(numero)) classes.set(numero, new Map());
         const cubagens = classes.get(numero);
-        const chave = `${formatDecimal(item.espessura, 1)}|${formatDecimal(item.largura, 1)}|${formatDecimal(item.comprimento, 2)}`;
-        if (!cubagens.has(chave)) cubagens.set(chave, { cubagem: formatCubagemFluxo(item).replace(/m$/, ' m'), primeiroId: item.id, itens: [] });
-        cubagens.get(chave).itens.push(item);
+        const chave = chaveLotePatio(item);
+        if (!cubagens.has(chave)) cubagens.set(chave, []);
+        cubagens.get(chave).push(item);
     });
-
-    const pecasDe = lista => lista.reduce((soma, item) => soma + (Number(item.totalPecas) || ((Number(item.pecas) || 0) * (Number(item.pacotes) || 0))), 0);
-    const pacotesDe = lista => lista.reduce((soma, item) => soma + (Number(item.pacotes) || 0), 0);
-    const volumeDe = lista => lista.reduce((soma, item) => soma + (Number(item.volume) || 0), 0);
-    const resumoDe = lista => `${pacotesDe(lista)} pct · ${pecasDe(lista)} pç · ${formatDecimalMockup(volumeDe(lista))} m³`;
-
-    const fmtInt = n => Number(n || 0).toLocaleString('pt-BR');
-    const fmtM3 = n => `${formatDecimalMockup(Number(n) || 0)} m³`;
-
-    // Cada classe e um bloco proprio (1a em cima, 2a embaixo...). Dentro dele, cada cubagem mostra
-    // primeiro o total daquela madeira (pacotes, pecas, m3) e depois as configuracoes de pacote.
-    box.innerHTML = [...classes.entries()]
-        .sort((a, b) => (a[0] || 99) - (b[0] || 99))
-        .map(([numero, cubagens]) => {
-            const nivel = numero >= 1 && numero <= 3 ? numero : 0;
-            const todos = [...cubagens.values()].flatMap(grupo => grupo.itens);
-            const cards = [...cubagens.values()].map(grupo => {
-                const linhas = grupo.itens.map(item => {
-                    const marcado = itensFluxoPatioSelecionados.has(item.id) ? 'checked' : '';
-                    const qtd = Number(item.pacotes) || 0;
-                    const d = obterDetalhesPacoteEtiqueta(item);
-                    const pecasPacote = Number(d.totalPecas || item.pecas || 0);
-                    const amarras = Number(d.amarras) || 0;
-                    const config = `(${d.alturas || 0}×${d.largura || 0})${amarras ? ` + ${amarras}<small class="fp-am">am</small>` : ''}`;
-                    return `
-                    <div class="fp-pacote ${marcado ? 'is-selected' : ''}" data-fluxo-patio-id="${item.id}">
-                        <input type="checkbox" ${marcado} onchange="window.toggleSelecionarItemFluxoPatio('${item.id}', this.checked)" aria-label="Selecionar esta configuração">
-                        <div class="fp-formula">
-                            <div class="fp-linha-principal">
-                                <span class="fp-qtd-pacotes"><b>${qtd}</b> ${qtd === 1 ? 'pacote' : 'pacotes'}</span>
-                                <span class="fp-config">${config}</span>
-                            </div>
-                            <span class="fp-qtd">${fmtInt(pecasPacote)} pç/pacote · ${fmtInt(pecasDe([item]))} pç · ${fmtM3(item.volume)}</span>
-                        </div>
-                        <div class="fp-acoes">
-                            <button type="button" class="fp-btn-qtd" onclick="window.alterarPacotesProducaoPatio('${item.id}', -1, this)" aria-label="Tirar 1 pacote">−1</button>
-                            <button type="button" class="fp-btn-qtd" onclick="window.alterarPacotesProducaoPatio('${item.id}', 1, this)" aria-label="Adicionar 1 pacote">+1</button>
-                            <button type="button" class="fp-btn-editar" onclick="window.editarCubagemProducaoPatio('${item.id}')">Editar</button>
-                            <button type="button" class="fp-btn-excluir" onclick="window.excluirCubagemProducaoPatio('${item.id}')" aria-label="Excluir só esta configuração">Excluir</button>
-                        </div>
-                    </div>`;
-                }).join('');
-                return `
-                <section class="fp-grupo">
-                    <header class="fp-grupo-head">
-                        <div class="fp-grupo-titulo">
-                            <span class="fp-cubagem">${grupo.cubagem}</span>
-                            <span class="fp-grupo-total"><b>${fmtInt(pacotesDe(grupo.itens))}</b> pacotes · <b>${fmtInt(pecasDe(grupo.itens))}</b> pç · <b>${fmtM3(volumeDe(grupo.itens))}</b></span>
-                        </div>
-                        <button type="button" class="btn-fluxo-mais-cubagem" onclick="window.novoPacoteMesmaCubagemProducaoPatio('${grupo.primeiroId}')" aria-label="Adicionar nova configuração com esta cubagem" title="Adicionar nova configuração com esta cubagem">+</button>
-                    </header>
-                    ${linhas}
-                    <footer class="fp-grupo-foot">
-                        <button type="button" class="fp-excluir" onclick="window.excluirGrupoCubagemProducaoPatio('${grupo.itens.map(i => i.id).join(',')}')">Excluir cubagem inteira</button>
-                    </footer>
-                </section>`;
-            }).join('');
-            return `
-            <div class="fp-classe fp-classe-n${nivel}">
-                <div class="fp-classe-tit">
-                    <span class="fp-badge">${numero ? `${numero}ª CLASSE` : 'SEM CLASSE'}</span>
-                    <span class="fp-classe-total">${fmtInt(pacotesDe(todos))} pacotes · ${fmtInt(pecasDe(todos))} pç · ${fmtM3(volumeDe(todos))}</span>
-                </div>
-                <div class="fp-classe-lista">${cards}</div>
-            </div>`;
-        }).join('');
+    const totalLinha = (classe, rotulo, sub, lista) => {
+        const total = somarLotesPatio(lista);
+        return `<div class="lp-linha ${classe}"><span class="lp-medida">${rotulo}</span><span class="lp-formacao">${sub}</span><span class="lp-qtd"><b>${total.pacotes.toLocaleString('pt-BR')}</b></span>${numerosLotePatio(total)}</div>`;
+    };
+    const blocos = [...classes.entries()].sort((a, b) => (a[0] || 99) - (b[0] || 99)).map(([numero, cubagens]) => `
+        <section class="lp-classe fp-classe-n${numero}">
+            ${totalLinha('lp-classe-tit', numero ? `${numero}ª classe` : 'Sem classe', '', [...cubagens.values()].flat())}
+            ${[...cubagens.values()].map(lotes => (lotes.length > 1 ? totalLinha('lp-subtotal', medidaLotePatio(lotes[0]), `${lotes.length} formações`, lotes) : '')
+                + lotes.map(item => linhaLotePatioHtml(item, op, { repetida: lotes.length > 1 })).join('')).join('')}
+        </section>`);
+    return `
+        <div class="lp-linha lp-cab">
+            <label class="lp-sel hide-on-print"><input type="checkbox" id="${op.idTodos}" onchange="${op.todos}(this.checked)" aria-label="Selecionar todos"><span>Selecionar todos</span></label>
+            <span class="lp-medida">Cubagem</span><span class="lp-formacao">Formação do pacote</span><span class="lp-qtd">Pacotes</span><span class="lp-num lp-pecas">Peças</span><span class="lp-num lp-m3">m³</span><span class="lp-acoes"></span>
+        </div>${blocos.join('')}`;
 }
 
-window.renderizarCardsProducaoPatio = renderizarCardsProducaoPatio;
+window.menuContextoLinhaFluxoPatio = function(event, id) {
+    const itens = producaoPatioRelatorioAtual?.itens || [];
+    const item = itens.find(i => i.id === id);
+    if (!item || typeof window.abrirMenuContexto !== 'function') return;
+    const cubagem = itens.filter(i => chaveLotePatio(i) === chaveLotePatio(item)).map(i => i.id);
+    window.abrirMenuContexto(posicaoMenuPatio(event), [
+        { rotulo: 'Editar', icone: 'fa-pen', acao: () => window.editarCubagemProducaoPatio(id) },
+        { rotulo: 'Outro pacote desta cubagem', icone: 'fa-plus', acao: () => window.novoPacoteMesmaCubagemProducaoPatio(id) },
+        { rotulo: itensFluxoPatioSelecionados.has(id) ? 'Desmarcar' : 'Selecionar', icone: 'fa-check', acao: () => window.toggleSelecionarItemFluxoPatio(id, !itensFluxoPatioSelecionados.has(id)) },
+        { separador: true },
+        { rotulo: 'Excluir este lote', icone: 'fa-trash-can', perigo: true, acao: () => window.excluirCubagemProducaoPatio(id) },
+        ...(cubagem.length > 1 ? [{ rotulo: `Excluir a cubagem inteira (${cubagem.length})`, icone: 'fa-trash-can', perigo: true, acao: () => window.excluirGrupoCubagemProducaoPatio(cubagem.join(',')) }] : [])
+    ]);
+};
 
 window.excluirGrupoCubagemProducaoPatio = async function(idsCsv) {
     if (!producaoPatioRelatorioAtual) return;
@@ -1438,7 +1417,7 @@ function resumoConfirmacaoAgentePatio(dados) {
         `Cubagem: ${formatDecimal(dados.espessura, 1)} / ${formatDecimal(dados.largura, 1)} / ${formatDecimal(dados.comprimento, 2)}m`,
         `Pacotes: ${dados.pacotes}`,
         `Configuracao: (${dados.alturas}x${dados.larguraPacote})+${dados.amarras} = ${dados.pecas} pecas por pacote`,
-        `Volume total: ${formatDecimalMockup(dados.volume)} m3`,
+        `Volume total: ${formatDecimalMockup(dados.volume)} m³`,
         '',
         'Confirmar e salvar no Fluxo do Patio?'
     ].join('\n');
@@ -1484,59 +1463,50 @@ window.executarComandoAgentePatio = async function(comando) {
     return { ok: true, mensagem: msg };
 };
 
+// Cor da classe no relatório: 1ª verde, 2ª laranja, 3ª vermelho.
+function classeRelatorioPatio(classe) {
+    const numero = obterNumeroClasse(classe);
+    return { v: numero ? `${numero}ª` : '-', forte: true, cor: ['', 'verde', 'laranja', 'vermelho'][numero] };
+}
+const m3RelatorioPatio = volume => `${window.Relatorio.numero(volume, 3)} m³`;
+const medidasRelatorioPatio = item => `${formatDecimal(Number(item.espessura) || 0, 1)} / ${formatDecimal(Number(item.largura) || 0, 1)} / ${formatDecimal(Number(item.comprimento) || 0, 2)}`;
+function totaisRelatorioPatio(lista) {
+    return lista.reduce((t, item) => ({
+        pacotes: t.pacotes + (Number(item.pacotes) || 0),
+        pecas: t.pecas + (Number(item.totalPecas) || 0),
+        volume: t.volume + (Number(item.volume) || 0)
+    }), { pacotes: 0, pecas: 0, volume: 0 });
+}
+function agruparRelatorioPatio(lista, chaveDe) {
+    const grupos = new Map();
+    ordenarItensPatio(lista).forEach(item => {
+        const chave = chaveDe(item);
+        if (!grupos.has(chave)) grupos.set(chave, []);
+        grupos.get(chave).push(item);
+    });
+    return [...grupos.values()];
+}
+
 window.imprimirListaProducaoPatio = function() {
     const atual = producaoPatioRelatorioAtual;
     if (!atual || !Array.isArray(atual.itens) || atual.itens.length === 0) {
         alert('Nao ha itens no fluxo do patio para imprimir.');
         return;
     }
-
-    const linhas = ordenarItensPatio(atual.itens).map(item => {
-        const cores = coresClasseFluxo(item.classe);
-        const classeNum = obterNumeroClasse(item.classe) || 0;
-        return `
-            <tr class="classe-${classeNum}">
-                <td><span>${formatarClasseFluxo(item.classe)}</span></td>
-                <td class="cubagem">${formatCubagemFluxo(item)}<small>${formatarResumoPacoteProducao(item)}</small></td>
-                <td>${item.pacotes || 0}</td>
-                <td>${formatDecimalMockup(item.volume || 0)} m3</td>
-            </tr>
-        `;
-    }).join('');
-
-    const win = window.open('', '_blank');
-    if (!win) {
-        alert('Libere pop-ups para imprimir a lista.');
-        return;
-    }
-    win.document.write(`
-        <html><head><title>Fluxo do Patio</title>
-        <style>
-            body { font-family: Arial, sans-serif; padding: 18px; color: #1f2933; }
-            h1 { margin: 0 0 4px; font-size: 22px; }
-            p { margin: 0 0 14px; color: #4b5563; font-weight: 700; }
-            table { width: 100%; border-collapse: collapse; background: #f3e2c4; }
-            th { background: #d9bd8f; color: #1f2933; font-size: 15px; text-align: center; padding: 10px; }
-            td { border-bottom: 1px solid #cdb486; padding: 10px; text-align: center; font-size: 17px; font-weight: 800; }
-            td:nth-child(2) { text-align: center; }
-            td span { display:inline-block; min-width:42px; padding:5px 10px; border-radius:999px; font-weight:900; }
-            .classe-1 span { background:rgba(22,163,74,.14); border:1px solid rgba(22,163,74,.38); color:#15803d; }
-            .classe-1 .cubagem { color:#15803d; }
-            .classe-2 span { background:rgba(245,158,11,.18); border:1px solid rgba(217,119,6,.42); color:#b45309; }
-            .classe-2 .cubagem { color:#b45309; }
-            .classe-3 span { background:rgba(239,68,68,.16); border:1px solid rgba(239,68,68,.45); color:#f87171; }
-            .classe-3 .cubagem { color:#f87171; }
-            small { display: block; color: #4b5563; font-size: 12px; margin-top: 3px; font-weight: 700; }
-            @media print { body { padding: 0; } }
-        </style></head><body>
-            <h1>Fluxo do Patio</h1>
-            <p>${atual.serrando ? `Madeira serrando: ${atual.serrando}` : 'Lista resumida de cubagens do patio'}</p>
-            <table><thead><tr><th>Classe</th><th>Cubagem</th><th>Pacotes</th><th>Volume</th></tr></thead><tbody>${linhas}</tbody></table>
-        </body></html>
-    `);
-    win.document.close();
-    win.focus();
-    setTimeout(() => win.print(), 300);
+    const R = window.Relatorio;
+    const itens = ordenarItensPatio(atual.itens);
+    const total = totaisRelatorioPatio(itens);
+    R.abrir({
+        titulo: 'Fluxo do pátio',
+        periodo: R.data(atual.data || dataAtualPatio()),
+        filtros: [atual.serrando ? `Serrando: ${String(atual.serrando).toUpperCase()}` : '', atual.matoSerrado ? `Mato: ${String(atual.matoSerrado).toUpperCase()}` : ''],
+        arquivo: `fluxo-patio-${atual.data || dataAtualPatio()}`,
+        grande: true,
+        kpis: [{ rotulo: 'Pacotes', valor: total.pacotes }, { rotulo: 'Volume', valor: m3RelatorioPatio(total.volume) }],
+        secoes: [{ colunas: ['Classe', 'Cubagem', { t: 'Pacotes', num: true }, { t: 'Volume', num: true }],
+            linhas: itens.map(item => [classeRelatorioPatio(item.classe), { v: medidasRelatorioPatio(item), sub: formatarResumoPacoteProducao(item), forte: true }, item.pacotes || 0, m3RelatorioPatio(item.volume)]),
+            total: [{ v: 'Total', colunas: 2 }, total.pacotes, m3RelatorioPatio(total.volume)] }]
+    });
 };
 
 window.adicionarCubagemProducaoPatio = async function() {
@@ -1610,9 +1580,9 @@ function badgeClasseFluxo(classe) {
 function coresClasseFluxo(classe) {
     const numero = obterNumeroClasse(classe);
     if (numero === 1) return { bg: 'rgba(22,163,74,0.14)', border: 'rgba(22,163,74,0.38)', color: '#15803d' };
-    if (numero === 2) return { bg: 'rgba(245,158,11,0.22)', border: 'rgba(217,119,6,0.55)', color: '#d97706' };
-    if (numero === 3) return { bg: 'rgba(239,68,68,0.16)', border: 'rgba(239,68,68,0.45)', color: '#f87171' };
-    return { bg: 'rgba(148,163,184,0.14)', border: 'rgba(148,163,184,0.35)', color: '#cbd5e1' };
+    if (numero === 2) return { bg: 'rgba(245,158,11,0.22)', border: 'rgba(217,119,6,0.55)', color: '#92400e' };
+    if (numero === 3) return { bg: 'rgba(239,68,68,0.16)', border: 'rgba(239,68,68,0.45)', color: '#b91c1c' };
+    return { bg: 'rgba(148,163,184,0.14)', border: 'rgba(148,163,184,0.35)', color: '#475569' };
 }
 
 function formatCubagemFluxo(item) {
@@ -1821,11 +1791,6 @@ function montarUltimaAlteracaoPatio(acao) {
         usuario: obterUsuarioPatioAtual(),
         dataHora: new Date().toISOString()
     };
-}
-
-function botaoPacotePatio(tipo, onClick, title) {
-    const isAdd = tipo === 'add';
-    return `<button type="button" class="btn-pacote-touch" onclick="${onClick}" title="${title}" style="width:44px; height:44px; border-radius:10px; border:none; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; font-weight:900; font-size:1.08rem; color:#fff; background:${isAdd ? '#16a34a' : '#dc2626'}; box-shadow:0 6px 14px rgba(0,0,0,.18); touch-action:manipulation;">${isAdd ? '<i class="fa-solid fa-plus"></i>' : '<i class="fa-solid fa-minus"></i>'}</button>`;
 }
 
 function adicionarItemAoPatio() {
@@ -2048,8 +2013,14 @@ function atualizarResumoSelecaoPatio() {
     const resumo = obterResumoPatioSelecionado();
     if (label) {
         label.textContent = resumo.linhas
-            ? `${resumo.pacotes} pct(s) selecionado(s) | ${formatDecimalMockup(resumo.volume)} m³`
-            : 'Nenhum item selecionado';
+            ? `${resumo.linhas} ${resumo.linhas === 1 ? 'selecionado' : 'selecionados'}: ${resumo.pacotes.toLocaleString('pt-BR')} pct · ${m3ListaPatio(resumo.volume)} m³`
+            : `${itensPatioTemp.length} ${itensPatioTemp.length === 1 ? 'lote' : 'lotes'}`;
+    }
+    const todos = document.getElementById('patioSelecionarTodos');
+    if (todos) {
+        const visiveis = itensPatioTemp.filter(item => !item.ocultoCarga).length;
+        todos.checked = visiveis > 0 && resumo.linhas >= visiveis;
+        todos.indeterminate = resumo.linhas > 0 && resumo.linhas < visiveis;
     }
     const editar = document.getElementById('btnEditarSelecionadosPatio');
     const excluir = document.getElementById('btnExcluirSelecionadosPatio');
@@ -2068,6 +2039,7 @@ function atualizarResumoSelecaoPatio() {
 window.toggleSelecionarItemPatio = function(id, checked) {
     if (checked) itensPatioSelecionados.add(id);
     else itensPatioSelecionados.delete(id);
+    document.querySelector(`[data-patio-linha="${id}"]`)?.classList.toggle('is-selected', checked);
     atualizarResumoSelecaoPatio();
 };
 
@@ -2077,109 +2049,17 @@ window.selecionarTodosItensPatio = function(checked) {
     renderizarItensPatioTemp();
 };
 
-window.toggleCardCadastroPatio = function() {
+window.toggleCardCadastroPatio = function(abrir) {
     const card = document.getElementById('cardCadastroLotePatio');
+    if (!card) return;
+    const aberto = typeof abrir === 'boolean' ? abrir : card.style.display === 'none';
+    card.style.display = aberto ? '' : 'none';
+    document.getElementById('btnToggleCadastroPatio')?.setAttribute('aria-expanded', String(aberto));
     const texto = document.getElementById('textoToggleCadastroPatio');
     const icone = document.getElementById('iconeToggleCadastroPatio');
-    if (!card) return;
-    const vaiOcultar = card.style.display !== 'none';
-    card.style.display = vaiOcultar ? 'none' : '';
-    if (texto) texto.textContent = vaiOcultar ? 'Mostrar cadastro' : 'Ocultar cadastro';
-    if (icone) icone.className = vaiOcultar ? 'fa-solid fa-eye' : 'fa-solid fa-eye-slash';
+    if (texto) texto.textContent = aberto ? 'Fechar cadastro' : 'Novo lote';
+    if (icone) icone.className = aberto ? 'fa-solid fa-chevron-up' : 'fa-solid fa-plus';
 };
-
-function montarResumoImpressaoPatio(lista) {
-    const grupos = new Map();
-    lista.forEach(item => {
-        const classeNum = obterNumeroClasse(item.classe) || 0;
-        const cubagem = `${formatDecimal(item.espessura, 1)} / ${formatDecimal(item.largura, 1)} / ${formatDecimal(item.comprimento, 2)}`;
-        const chave = `${classeNum}|${cubagem}`;
-        if (!grupos.has(chave)) {
-            grupos.set(chave, {
-                classe: item.classe,
-                classeNum,
-                cubagem,
-                pacotes: 0,
-                pecas: 0,
-                volume: 0
-            });
-        }
-        const grupo = grupos.get(chave);
-        grupo.pacotes += Number(item.pacotes) || 0;
-        grupo.pecas += Number(item.totalPecas) || 0;
-        grupo.volume += Number(item.volume) || 0;
-    });
-
-    const gruposOrdenados = ordenarItensPatio([...grupos.values()].map(grupo => ({
-        classe: grupo.classe,
-        espessura: Number(String(grupo.cubagem).split(' / ')[0].replace(',', '.')) || 0,
-        largura: Number(String(grupo.cubagem).split(' / ')[1].replace(',', '.')) || 0,
-        comprimento: Number(String(grupo.cubagem).split(' / ')[2].replace(',', '.')) || 0,
-        pacotes: grupo.pacotes,
-        totalPecas: grupo.pecas,
-        volume: grupo.volume
-    })));
-
-    return gruposOrdenados.map(item => {
-        const classeNum = obterNumeroClasse(item.classe) || 0;
-        return `
-            <tr class="classe-${classeNum}">
-                <td><span>${formatarClasseFluxo(item.classe)}</span></td>
-                <td class="medidas"><div class="cubagem">${formatDecimal(item.espessura, 1)} / ${formatDecimal(item.largura, 1)} / ${formatDecimal(item.comprimento, 2)}</div></td>
-                <td>${item.pacotes || 0}</td>
-                <td>${item.totalPecas || 0}<small>pçs</small></td>
-                <td class="volume">${formatDecimalMockup(item.volume || 0)}</td>
-            </tr>
-        `;
-    }).join('');
-}
-
-function montarResumoGeralPatio(lista) {
-    const porClasse = new Map();
-    const geral = { pacotes: 0, pecas: 0, volume: 0 };
-
-    lista.forEach(item => {
-        const classeNum = obterNumeroClasse(item.classe) || 0;
-        const classeLabel = formatarClasseFluxo(item.classe);
-
-        if (!porClasse.has(classeNum)) {
-            porClasse.set(classeNum, { classe: classeLabel, pacotes: 0, pecas: 0, volume: 0 });
-        }
-        const totalClasse = porClasse.get(classeNum);
-        totalClasse.pacotes += Number(item.pacotes) || 0;
-        totalClasse.pecas += Number(item.totalPecas) || 0;
-        totalClasse.volume += Number(item.volume) || 0;
-        geral.pacotes += Number(item.pacotes) || 0;
-        geral.pecas += Number(item.totalPecas) || 0;
-        geral.volume += Number(item.volume) || 0;
-    });
-
-    const cardGeral = `
-        <div class="total-card total-card-geral">
-            <strong>Total Geral</strong>
-            <span>${geral.pacotes} pacote(s)</span>
-            <em>${formatDecimalMockup(geral.volume)} m³</em>
-            <small>${geral.pecas} pçs</small>
-        </div>
-    `;
-
-    const cardsClasse = [...porClasse.entries()]
-        .sort(([a], [b]) => a - b)
-        .map(([classeNum, item]) => `
-            <div class="total-card classe-${classeNum}">
-                <strong>${item.classe} Classe</strong>
-                <span>${item.pacotes} pacote(s)</span>
-                <small>${item.pecas} pçs | ${formatDecimalMockup(item.volume)} m³</small>
-            </div>
-        `).join('');
-
-    return `
-        <div class="resumo-final">
-            <h2>Resumo Geral</h2>
-            <div class="total-cards">${cardGeral}${cardsClasse}</div>
-        </div>
-    `;
-}
 
 function imprimirListaDetalhadaPatio(relatorio = null) {
     const relatorioAtual = relatorio
@@ -2187,103 +2067,45 @@ function imprimirListaDetalhadaPatio(relatorio = null) {
         || historicoPatioAtuais.find(item => item.data === dataAtualPatio())
         || historicoPatioAtuais[0]
         || null;
-    const listaBaseOriginal = Array.isArray(itensPatioTemp) && itensPatioTemp.length
-        ? itensPatioTemp
-        : (Array.isArray(relatorioAtual?.itens) ? relatorioAtual.itens : []);
-    const listaBase = relatorio
+    const itensSalvos = Array.isArray(relatorioAtual?.itens) ? relatorioAtual.itens : [];
+    // Contagem do histórico imprime os itens dela, mesmo com outra lista aberta na tela.
+    const listaBaseOriginal = !relatorio && Array.isArray(itensPatioTemp) && itensPatioTemp.length ? itensPatioTemp : itensSalvos;
+    const lista = relatorio
         ? listaBaseOriginal
         : obterItensPatioSelecionadosObrigatorio(listaBaseOriginal, 'Selecione os itens que deseja imprimir na lista.');
-    if (!relatorio && listaBase.length === 0 && listaBaseOriginal.length > 0) return;
-    if (!Array.isArray(listaBase) || listaBase.length === 0) {
+    if (!relatorio && lista.length === 0 && listaBaseOriginal.length > 0) return;
+    if (!Array.isArray(lista) || lista.length === 0) {
         alert('Nao ha itens na lista do patio para imprimir.');
         return;
     }
 
-    const serrando = document.getElementById('patioSerrando')?.value || relatorioAtual?.serrando || '';
-    const resumoLinhas = montarResumoImpressaoPatio(listaBase);
-    const resumoGeral = montarResumoGeralPatio(listaBase);
-
-    let chaveDetalhadaAnterior = '';
-    const linhas = ordenarItensPatio(listaBase).map(item => {
-        const classeNum = obterNumeroClasse(item.classe) || 0;
-        const chaveDetalhada = `${classeNum}|${formatDecimal(item.espessura, 1)}|${formatDecimal(item.largura, 1)}|${formatDecimal(item.comprimento, 2)}`;
-        const primeiraLinhaGrupo = chaveDetalhada !== chaveDetalhadaAnterior;
-        chaveDetalhadaAnterior = chaveDetalhada;
-        const classeCelula = primeiraLinhaGrupo
-            ? `<span>${formatarClasseFluxo(item.classe)}</span>`
-            : '<span class="grupo-repetido">*</span>';
-        const medidaPrincipal = primeiraLinhaGrupo
-            ? `<div class="cubagem">${formatDecimal(item.espessura, 1)} / ${formatDecimal(item.largura, 1)} / ${formatDecimal(item.comprimento, 2)}</div>`
-            : '';
-        return `
-            <tr class="classe-${classeNum}">
-                <td>${classeCelula}</td>
-                <td class="medidas">${medidaPrincipal}<small>* ${formatarResumoPacoteProducao(item)} / ${formatDecimalMockup(item.volumeUnidade)} m3</small></td>
-                <td>${item.pacotes || 0}</td>
-                <td>${item.totalPecas || 0}<small>pçs</small></td>
-                <td class="volume">${formatDecimalMockup(item.volume || 0)}<small>(${formatDecimalMockup(item.volumeUnidade || 0)}/un)</small></td>
-            </tr>
-        `;
-    }).join('');
-
-    const win = window.open('', '_blank');
-    if (!win) {
-        alert('Libere pop-ups para imprimir a lista.');
-        return;
-    }
-    win.document.write(`
-        <html><head><title>Controle de Producao Geral</title>
-        <style>
-            body { font-family: Arial, sans-serif; padding: 12px; color: #0f172a; }
-            h1 { margin: 0 0 4px; font-size: 20px; }
-            p { margin: 0 0 10px; color: #4b5563; font-weight: 700; }
-            table { width: 100%; border-collapse: collapse; background: #f1dfbd; }
-            th { background: #d9bd8f; color: #0f172a; font-size: 13px; text-align: center; padding: 8px; text-transform: uppercase; }
-            td { border-bottom: 1.5px solid #8a8170; padding: 9px 8px; text-align: center; font-size: 17px; font-weight: 900; }
-            td span { display:inline-block; min-width:28px; padding:5px 8px; border-radius:4px; font-weight:900; }
-            .medidas { text-align: center; }
-            .cubagem { font-size: 18px; font-weight: 900; }
-            h2 { margin: 16px 0 6px; font-size: 15px; text-transform: uppercase; color: #0f172a; }
-            .print-note { margin: 0 0 8px; font-size: 12px; color: #64748b; font-weight: 700; }
-            .page { min-height: 96vh; }
-            .page-break { break-before: page; page-break-before: always; }
-            .resumo-final { margin-top: 18px; padding-top: 10px; border-top: 2px solid #0f172a; }
-            .total-cards { display:grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 12px; }
-            .total-card { border:1px solid #8a8170; background:#fff7e6; border-radius:6px; padding:9px; text-align:center; font-weight:900; }
-            .total-card-geral { background:#0f172a; color:#fff; border-color:#0f172a; }
-            .total-card strong, .total-card span, .total-card small { display:block; }
-            .total-card span { font-size: 17px; margin: 4px 0; }
-            .total-card em { display:block; font-style:normal; font-size:18px; margin:4px 0; color:#22c55e; }
-            .grupo-repetido { background: transparent !important; border: none !important; color: #334155 !important; font-size: 18px; min-width: 28px; }
-            .classe-1 span { background:rgba(22,163,74,.14); border:1px solid rgba(22,163,74,.38); color:#15803d; }
-            .classe-1 .cubagem { color:#15803d; }
-            .classe-2 span { background:#fff1c2; border:1px solid #f59e0b; color:#d97706; }
-            .classe-2 .cubagem { color:#d97706; }
-            .classe-3 span { background:rgba(239,68,68,.16); border:1px solid rgba(239,68,68,.45); color:#f87171; }
-            .classe-3 .cubagem { color:#f87171; }
-            .volume { color:#047857; }
-            small { display: block; color: #0f172a; font-size: 11px; margin-top: 2px; font-weight: 700; }
-            @media print { body { padding: 0; } }
-        </style></head><body>
-            <section class="page">
-                <h1>Controle de Producao Geral</h1>
-                <p>${serrando ? `Madeira serrando: ${serrando.toUpperCase()}` : 'Lista resumida da contagem do patio'}</p>
-                ${resumoGeral}
-                <h2>Lista Resumida por Classe e Cubagem</h2>
-                <p class="print-note">Total agrupado somente dos itens selecionados para impressao.</p>
-                <table><thead><tr><th>Classe</th><th>Medidas</th><th>Pacotes</th><th>Total Pçs</th><th>Volume (m³)</th></tr></thead><tbody>${resumoLinhas}</tbody></table>
-            </section>
-            <section class="page page-break">
-                <h1>Controle de Producao Geral</h1>
-                <p>${serrando ? `Madeira serrando: ${serrando.toUpperCase()}` : 'Lista detalhada da contagem do patio'}</p>
-                <h2>Lista Detalhada</h2>
-                <table><thead><tr><th>Classe</th><th>Medidas</th><th>Pacotes</th><th>Total Pçs</th><th>Volume (m³)</th></tr></thead><tbody>${linhas}</tbody></table>
-            </section>
-        </body></html>
-    `);
-    win.document.close();
-    win.focus();
-    setTimeout(() => win.print(), 300);
+    const R = window.Relatorio;
+    const campo = id => document.getElementById(id)?.value || '';
+    const data = relatorio ? relatorio.data : (campo('patioData') || relatorioAtual?.data);
+    const serrando = relatorio ? relatorio.serrando : (campo('patioSerrando') || relatorioAtual?.serrando);
+    const total = totaisRelatorioPatio(lista);
+    const numeros = itens => { const t = totaisRelatorioPatio(itens); return [t.pacotes, R.numero(t.pecas, 0), m3RelatorioPatio(t.volume)]; };
+    const colunas = [{ t: 'Pacotes', num: true }, { t: 'Peças', num: true }, { t: 'Volume', num: true }];
+    const totalLinha = numeros(lista);
+    R.abrir({
+        titulo: 'Contagem do pátio',
+        periodo: [R.data(data), relatorio?.periodo, relatorio?.horario].filter(Boolean).join(' · '),
+        filtros: [serrando ? `Serrando: ${String(serrando).toUpperCase()}` : '', !relatorio && lista.length < listaBaseOriginal.length ? `Só os itens marcados (${lista.length} de ${listaBaseOriginal.length})` : ''],
+        arquivo: `contagem-patio-${data || 'atual'}`,
+        grande: true,
+        kpis: [{ rotulo: 'Pacotes', valor: total.pacotes }, { rotulo: 'Peças', valor: R.numero(total.pecas, 0) }, { rotulo: 'Volume', valor: m3RelatorioPatio(total.volume) }],
+        secoes: [
+            { titulo: 'Por classe', colunas: ['Classe', ...colunas],
+                linhas: agruparRelatorioPatio(lista, item => obterNumeroClasse(item.classe)).map(itens => [classeRelatorioPatio(itens[0].classe), ...numeros(itens)]),
+                total: ['Total', ...totalLinha] },
+            { titulo: 'Por classe e cubagem', colunas: ['Classe', 'Medidas', ...colunas],
+                linhas: agruparRelatorioPatio(lista, item => `${obterNumeroClasse(item.classe)}|${medidasRelatorioPatio(item)}`).map(itens => [classeRelatorioPatio(itens[0].classe), { v: medidasRelatorioPatio(itens[0]), forte: true }, ...numeros(itens)]),
+                total: [{ v: 'Total', colunas: 2 }, ...totalLinha] },
+            { titulo: 'Pacotes', colunas: ['Classe', 'Medidas', 'Montagem', ...colunas],
+                linhas: ordenarItensPatio(lista).map(item => [classeRelatorioPatio(item.classe), { v: medidasRelatorioPatio(item), forte: true }, { v: formatarResumoPacoteProducao(item), sub: item.volumeUnidade ? `${m3RelatorioPatio(item.volumeUnidade)} por pacote` : '' }, ...numeros([item])]),
+                total: [{ v: 'Total', colunas: 3 }, ...totalLinha] }
+        ]
+    });
 }
 
 function parseConfigPacote(raw) {
@@ -2323,123 +2145,24 @@ function renderizarItensPatioTemp() {
     if (!lista) return;
 
     ordenarItensPatioTemp();
+    if (!itensPatioTemp.length) itensPatioSelecionados.clear();
 
-    if (itensPatioTemp.length === 0) {
-        itensPatioSelecionados.clear();
-        lista.innerHTML = `<div class="cp-vazio">Nenhum pacote na lista de pátio. Adicione ou configure os lotes acima.</div>`;
-        atualizarConsolidatedStats();
-        atualizarResumoSelecaoPatio();
-        return;
-    }
-
-    const fmtInt = n => (Number(n) || 0).toLocaleString('pt-BR');
-    const fmtM3 = n => formatDecimalMockup(Number(n) || 0);
-    const classes = new Map();
     const ocultos = itensPatioTemp.filter(item => item.ocultoCarga);
-    itensPatioTemp.filter(item => !item.ocultoCarga).forEach(item => {
-        const numero = obterNumeroClasse(item.classe) || 3;
-        if (!classes.has(numero)) classes.set(numero, new Map());
-        const chave = `${formatDecimal(item.espessura, 1)}|${formatDecimal(item.largura, 1)}|${formatDecimal(item.comprimento, 2)}`;
-        const grupos = classes.get(numero);
-        if (!grupos.has(chave)) grupos.set(chave, []);
-        grupos.get(chave).push(item);
-    });
-
-    const somar = itens => itens.reduce((acc, item) => {
-        acc.pacotes += Number(item.pacotes) || 0;
-        acc.pecas += Number(item.totalPecas) || (Number(item.pacotes) || 0) * (obterDetalhesPacoteEtiqueta(item).totalPecas || Number(item.pecas) || 0);
-        acc.volume += Number(item.volume) || 0;
-        return acc;
-    }, { pacotes: 0, pecas: 0, volume: 0 });
-
-    const linhaHtml = item => {
-        const d = obterDetalhesPacoteEtiqueta(item);
-        const amarras = Number(d.amarras) || 0;
-        const config = `(${d.alturas || 0}×${d.largura || 0})${amarras ? ` + ${amarras}<small class="fp-am">am</small>` : ''}`;
-        const pcPacote = d.totalPecas || item.pecas || 0;
-        const totalPc = Number(item.totalPecas) || (Number(item.pacotes) || 0) * pcPacote;
-        const volUn = Number(item.volumeUnidade) || ((Number(item.pacotes) || 0) ? (Number(item.volume) || 0) / Number(item.pacotes) : 0);
-        const etiqueta = item.etiquetado ? '<span class="cp-etiqueta" title="Etiqueta impressa"><i class="fa-solid fa-tag"></i><span class="cp-etiqueta-txt"> etiquetado</span></span>' : '';
-        const ultimoUso = item.ultimoUsoRomaneio;
-        const usoRecenteMs = ultimoUso?.dataHora ? Date.now() - new Date(ultimoUso.dataHora).getTime() : Infinity;
-        const usoHtml = ultimoUso && usoRecenteMs >= 0 && usoRecenteMs < 2 * 60 * 60 * 1000
-            ? `<div class="cp-uso"><i class="fa-solid fa-truck-arrow-right"></i> ${ultimoUso.pacotes || 0} pct usado(s) no romaneio ${ultimoUso.romaneio || '-'}${ultimoUso.cliente ? ` - ${ultimoUso.cliente}` : ''}. Saldo: ${ultimoUso.saldo ?? item.pacotes ?? 0} pct.</div>`
-            : '';
-        return `
-            <div class="cp-linha ${item.id === itemPatioEditandoId ? 'patio-linha-editando' : ''}${item.ocultoCarga ? ' cp-linha-oculta' : ''}" data-patio-linha="${item.id}" oncontextmenu="window.menuContextoLinhaPatio(event, '${item.id}')">
-                <label class="cp-sel hide-on-print" title="Selecionar">
-                    <input type="checkbox" data-patio-sel="${item.id}" ${itensPatioSelecionados.has(item.id) ? 'checked' : ''} onchange="window.toggleSelecionarItemPatio('${item.id}', this.checked)">
-                </label>
-                <div class="cp-info">
-                    <div class="fp-linha-principal">
-                        <span class="fp-qtd-pacotes"><b>${fmtInt(item.pacotes)}</b> ${Number(item.pacotes) === 1 ? 'pacote' : 'pacotes'}</span>
-                        <span class="fp-config">${config}</span>
-                        ${etiqueta}
-                    </div>
-                    <div class="fp-qtd">${fmtInt(pcPacote)} pç/pacote · ${fmtInt(totalPc)} pç · ${fmtM3(item.volume)} m³ <span class="cp-un">(${fmtM3(volUn)} m³/pct)</span></div>
-                    ${usoHtml}
-                </div>
-                <div class="cp-acoes hide-on-print">
-                    <button type="button" class="fp-btn-qtd" onclick="alterarPacotesPatio('${item.id}', -1)" title="Diminuir 1 pacote" aria-label="Diminuir 1 pacote">−1</button>
-                    <button type="button" class="fp-btn-qtd" onclick="alterarPacotesPatio('${item.id}', 1)" title="Aumentar 1 pacote" aria-label="Aumentar 1 pacote">+1</button>
-                    <button type="button" class="fp-btn-editar" onclick="editarItemPatio('${item.id}')" title="Editar esta linha" aria-label="Editar esta linha"><i class="fa-solid fa-pen"></i> Editar</button>
-                    <button type="button" class="cp-btn-etiqueta" onclick="imprimirEtiquetaItemPatio('${item.id}')" title="Imprimir etiqueta" aria-label="Imprimir etiqueta"><i class="fa-solid fa-print"></i> Etiqueta</button>
-                    <button type="button" class="cp-btn-ocultar" onclick="window.ocultarItensPatio(['${item.id}'], ${!item.ocultoCarga})" title="${item.ocultoCarga ? 'Voltar para a lista da carga' : 'Ocultar: continua no pátio, mas sai da montagem da carga'}" aria-label="${item.ocultoCarga ? 'Mostrar' : 'Ocultar'}"><i class="fa-solid ${item.ocultoCarga ? 'fa-eye' : 'fa-eye-slash'}"></i> ${item.ocultoCarga ? 'Mostrar' : 'Ocultar'}</button>
-                    <button type="button" class="fp-btn-excluir" onclick="removerLinhaPatio('${item.id}')" title="Excluir esta linha" aria-label="Excluir esta linha"><i class="fa-solid fa-trash-can"></i> Excluir</button>
-                </div>
-            </div>`;
-    };
-
-    let html = '';
-    [...classes.keys()].sort((a, b) => a - b).forEach(numero => {
-        const grupos = classes.get(numero);
-        const todos = [...grupos.values()].flat();
-        const tc = somar(todos);
-        let gruposHtml = '';
-        grupos.forEach(itens => {
-            const ref = itens[0];
-            const t = somar(itens);
-            const ids = itens.map(i => i.id);
-            gruposHtml += `
-                <section class="fp-grupo cp-grupo">
-                    <header class="cp-grupo-topo">
-                        <div>
-                            <div class="fp-cubagem">${formatDecimal(ref.espessura, 1)} × ${formatDecimal(ref.largura, 1)} × ${formatDecimal(ref.comprimento, 2)}</div>
-                            <div class="fp-grupo-total"><b>${fmtInt(t.pacotes)}</b> pct · ${fmtInt(t.pecas)} pç · <b>${fmtM3(t.volume)}</b> m³</div>
-                        </div>
-                        <div class="cp-grupo-acoes hide-on-print">
-                            <button type="button" class="cp-btn-texto cp-btn-azul" onclick="editarGrupoCubagemPatio('${ref.id}', 'controle')" title="Editar a cubagem inteira"><i class="fa-solid fa-pen-ruler"></i> Editar<span class="cp-txt-desk"> cubagem</span></button>
-                            <button type="button" class="cp-btn-texto" onclick="window.ocultarItensPatio(${JSON.stringify(ids).replace(/"/g, '&quot;')}, true)" title="Ocultar a cubagem inteira (continua no pátio)"><i class="fa-solid fa-eye-slash"></i> Ocultar<span class="cp-txt-desk"> cubagem</span></button>
-                            <button type="button" class="cp-btn-texto cp-btn-vermelho" onclick="excluirCubagemControlePatio(${JSON.stringify(ids).replace(/"/g, '&quot;')})" title="Excluir a cubagem inteira"><i class="fa-solid fa-trash-can"></i> Excluir<span class="cp-txt-desk"> cubagem</span></button>
-                        </div>
-                    </header>
-                    <div class="cp-linhas">${itens.map(linhaHtml).join('')}</div>
-                </section>`;
-        });
-        html += `
-            <div class="fp-classe fp-classe-n${numero} cp-classe">
-                <div class="fp-classe-tit">
-                    <span class="fp-classe-badge">${numero}ª CLASSE</span>
-                    <span class="fp-classe-tot"><b>${fmtInt(tc.pacotes)}</b> pct · ${fmtInt(tc.pecas)} pç · <b>${fmtM3(tc.volume)}</b> m³</span>
-                </div>
-                <div class="fp-classe-lista">${gruposHtml}</div>
-            </div>`;
-    });
-
+    let html = listaLotesPatioHtml(itensPatioTemp.filter(item => !item.ocultoCarga), LISTA_CONTROLE_PATIO)
+        || `<p class="lp-vazio">${ocultos.length ? 'Todos os lotes estão ocultos da carga.' : 'Nenhum lote na lista. Use "Novo lote" para começar.'}</p>`;
     if (ocultos.length) {
-        const to = somar(ocultos);
+        const total = somarLotesPatio(ocultos);
+        const ids = JSON.stringify(ocultos.map(item => item.id)).replace(/"/g, '&quot;');
         html += `
-            <details class="cp-ocultos" ${patioOcultosAberto ? 'open' : ''} ontoggle="window.__patioOcultosAberto(this.open)">
-                <summary><i class="fa-solid fa-eye-slash" aria-hidden="true"></i> Ocultos da carga: <b>${fmtInt(to.pacotes)}</b> pct · <b>${fmtM3(to.volume)}</b> m³ <small>(continuam no pátio)</small>
-                    <button type="button" class="cp-btn-texto hide-on-print" onclick="event.preventDefault(); window.ocultarItensPatio(${JSON.stringify(ocultos.map(i => i.id)).replace(/"/g, '&quot;')}, false)"><i class="fa-solid fa-eye"></i> Mostrar todos</button>
+            <details class="lp-ocultos" ${patioOcultosAberto ? 'open' : ''} ontoggle="window.__patioOcultosAberto(this.open)">
+                <summary>Ocultos da carga: ${total.pacotes.toLocaleString('pt-BR')} pct · ${m3ListaPatio(total.volume)} m³ <small>(continuam no pátio)</small>
+                    <button type="button" class="hide-on-print" onclick="event.preventDefault(); window.ocultarItensPatio(${ids}, false)">Mostrar todos</button>
                 </summary>
-                <div class="cp-linhas">${ocultos.map(item => `<div class="cp-oculto-classe">${escapeHtmlPatio(item.classe || '')} · ${formatDecimal(item.espessura, 1)} × ${formatDecimal(item.largura, 1)} × ${formatDecimal(item.comprimento, 2)}</div>${linhaHtml(item)}`).join('')}</div>
+                ${ocultos.map(item => linhaLotePatioHtml(item, LISTA_CONTROLE_PATIO, { medida: `${obterNumeroClasse(item.classe) ? `${obterNumeroClasse(item.classe)}ª · ` : ''}${medidaLotePatio(item)}` })).join('')}
             </details>`;
     }
-    if (!html) html = `<div class="cp-vazio">Todos os pacotes estão ocultos da carga.</div>`;
     lista.innerHTML = html;
-    atualizarResumoSelecaoPatio();
-    atualizarConsolidatedStats();
+    atualizarResumoSelecaoPatio(); // também atualiza a faixa de totais
 }
 
 let patioOcultosAberto = false;
@@ -2462,25 +2185,37 @@ window.ocultarItensPatio = function(ids, ocultar = true) {
     registrarDesfazerListaPatio(itensAnteriores, ocultar ? `${alvo.size} linha(s) ocultada(s) da carga.` : `${alvo.size} linha(s) de volta na carga.`);
 };
 
-// Menu do botão direito nas linhas do Controle de Produção
+// Aberto por um botão (toque ou teclado), o menu sai logo abaixo dele; no botão direito, sai no ponteiro.
+function posicaoMenuPatio(event) {
+    event.preventDefault();
+    if (event.type !== 'click') return event;
+    const r = event.currentTarget.getBoundingClientRect();
+    return { clientX: r.left, clientY: r.bottom + 4 };
+}
+
+// Menu das linhas do Controle de produção (botão direito ou "...")
 window.menuContextoLinhaPatio = function(event, id) {
     const item = itensPatioTemp.find(i => i.id === id);
     if (!item || typeof window.abrirMenuContexto !== 'function') return;
-    event.preventDefault();
     const selecionados = itensPatioTemp.filter(i => itensPatioSelecionados.has(i.id)).map(i => i.id);
     const varios = selecionados.length > 1 && selecionados.includes(id);
-    window.abrirMenuContexto(event, [
-        { rotulo: 'Editar', icone: 'fa-pen', acao: () => window.editarItemPatio(id) },
-        { rotulo: '+1 pacote', icone: 'fa-plus', acao: () => window.alterarPacotesPatio(id, 1) },
-        { rotulo: '−1 pacote', icone: 'fa-minus', acao: () => window.alterarPacotesPatio(id, -1) },
-        { separador: true },
+    const cubagem = itensPatioTemp.filter(i => !i.ocultoCarga && chaveLotePatio(i) === chaveLotePatio(item)).map(i => i.id);
+    const inteira = !item.ocultoCarga && cubagem.length > 1;
+    window.abrirMenuContexto(posicaoMenuPatio(event), [
+        { rotulo: 'Editar este lote', icone: 'fa-pen', acao: () => window.editarItemPatio(id) },
+        { rotulo: 'Imprimir etiqueta', icone: 'fa-print', acao: () => window.imprimirEtiquetaItemPatio?.(id) },
         varios
             ? { rotulo: `Ocultar ${selecionados.length} selecionados da carga`, icone: 'fa-eye-slash', acao: () => window.ocultarItensPatio(selecionados, true) }
             : { rotulo: item.ocultoCarga ? 'Mostrar na carga' : 'Ocultar da carga', icone: item.ocultoCarga ? 'fa-eye' : 'fa-eye-slash', acao: () => window.ocultarItensPatio([id], !item.ocultoCarga) },
         { rotulo: itensPatioSelecionados.has(id) ? 'Desmarcar' : 'Selecionar', icone: 'fa-check', acao: () => { window.toggleSelecionarItemPatio(id, !itensPatioSelecionados.has(id)); renderizarItensPatioTemp(); } },
-        { rotulo: 'Imprimir etiqueta', icone: 'fa-print', acao: () => window.imprimirEtiquetaItemPatio?.(id) },
+        ...(inteira ? [
+            { separador: true },
+            { rotulo: `Editar a cubagem inteira (${cubagem.length})`, icone: 'fa-pen-ruler', acao: () => window.editarGrupoCubagemPatio(id, 'controle') },
+            { rotulo: 'Ocultar a cubagem inteira', icone: 'fa-eye-slash', acao: () => window.ocultarItensPatio(cubagem, true) }
+        ] : []),
         { separador: true },
-        { rotulo: 'Excluir', icone: 'fa-trash-can', perigo: true, acao: () => window.removerLinhaPatio(id) }
+        { rotulo: 'Excluir este lote', icone: 'fa-trash-can', perigo: true, acao: () => window.removerLinhaPatio(id) },
+        ...(inteira ? [{ rotulo: `Excluir a cubagem inteira (${cubagem.length})`, icone: 'fa-trash-can', perigo: true, acao: () => window.excluirCubagemControlePatio(cubagem) }] : [])
     ]);
 };
 
@@ -2506,14 +2241,15 @@ function atualizarConsolidatedStats() {
     let selPecas = 0;
     const porClasse = {
         1: { pacotes: 0, volume: 0 },
-        2: { pacotes: 0, volume: 0 }
+        2: { pacotes: 0, volume: 0 },
+        3: { pacotes: 0, volume: 0 }
     };
 
     itensPatioTemp.forEach(item => {
         const pacotes = Number(item.pacotes) || 0;
         const volume = Number(item.volume) || 0;
         const pecas = Number(item.totalPecas) || 0;
-        const classeNum = obterNumeroClasse(item.classe);
+        const classeNum = obterNumeroClasse(obterClasseItemFluxo(item));
         totalPacotes += pacotes;
         totalVolume += volume;
         totalPecas += pecas;
@@ -2534,15 +2270,19 @@ function atualizarConsolidatedStats() {
     const lblPacotesHoje = document.getElementById('lblPacotesHoje');
     const lblVolumeHoje = document.getElementById('lblVolumeHoje');
 
-    if (lblTotalPacotes) lblTotalPacotes.innerText = totalPacotes;
-    if (lblTotalVolume) lblTotalVolume.innerText = formatDecimalMockup(totalVolume);
-    if (lblPacotesHoje) lblPacotesHoje.innerText = porClasse[1].pacotes;
-    if (lblVolumeHoje) lblVolumeHoje.innerText = porClasse[2].pacotes;
+    if (lblTotalPacotes) lblTotalPacotes.innerText = totalPacotes.toLocaleString('pt-BR');
+    if (lblTotalVolume) lblTotalVolume.innerText = m3ListaPatio(totalVolume);
+    if (lblPacotesHoje) lblPacotesHoje.innerText = porClasse[1].pacotes.toLocaleString('pt-BR');
+    if (lblVolumeHoje) lblVolumeHoje.innerText = porClasse[2].pacotes.toLocaleString('pt-BR');
 
     const pecasTotal = document.getElementById('lblTotalPecasPatio');
     const pecasSel = document.getElementById('lblPecasSelecionadasPatio');
-    if (pecasTotal) pecasTotal.innerText = `${formatDecimalMockup(porClasse[2].volume)} m³`;
-    if (pecasSel) pecasSel.innerText = `${formatDecimalMockup(porClasse[1].volume)} m³`;
+    if (pecasTotal) pecasTotal.innerText = m3ListaPatio(porClasse[2].volume);
+    if (pecasSel) pecasSel.innerText = m3ListaPatio(porClasse[1].volume);
+    const pacotes3 = document.getElementById('lblPacotesClasse3');
+    const volume3 = document.getElementById('lblVolumeClasse3');
+    if (pacotes3) pacotes3.innerText = porClasse[3].pacotes.toLocaleString('pt-BR');
+    if (volume3) volume3.innerText = m3ListaPatio(porClasse[3].volume);
     atualizarResumoProducaoRomaneios();
 }
 
@@ -2576,7 +2316,6 @@ async function importarFluxoPatioParaControleProducao() {
 async function atualizarResumoProducaoRomaneios() {
     const box = document.getElementById('resumoPatioRomaneios');
     if (!box) return;
-    const totaisPatio = calcularTotaisFluxoPatio(itensPatioTemp || []);
     const vendidos = { totalPacotes: 0, totalVolume: 0, porClasse: { 1: 0, 2: 0, 3: 0 } };
     try {
         const romaneios = await carregarRomaneiosPatioCache();
@@ -2592,16 +2331,13 @@ async function atualizarResumoProducaoRomaneios() {
     } catch (error) {
         console.warn('Nao foi possivel calcular pacotes vendidos do patio:', error);
     }
-    const saldoTotal = Math.max(0, (totaisPatio.pacotes || 0) - vendidos.totalPacotes);
+    // O que sai em romaneio já é baixado da lista do pátio; por isso o total acima é o saldo e nada é descontado aqui.
+    const fmtInt = n => (Number(n) || 0).toLocaleString('pt-BR');
     box.innerHTML = `
-        <div class="patio-kpi-card" style="background:rgba(59,130,246,0.1);">
-            <span class="kpi-label">VENDIDOS ROMANEIO</span>
-            <div class="kpi-value">${vendidos.totalPacotes || 0}</div>
-            <small>1a: ${vendidos.porClasse[1] || 0} | 2a: ${vendidos.porClasse[2] || 0} | ${formatDecimalMockup(vendidos.totalVolume)} m3</small>
-        </div>
-        <div class="patio-kpi-card" style="background:rgba(15,23,42,0.58);">
-            <span class="kpi-label">SALDO ESTIMADO</span>
-            <div class="kpi-value">${saldoTotal}</div>
+        <div class="patio-kpi-card" title="1ª: ${fmtInt(vendidos.porClasse[1])} pct · 2ª: ${fmtInt(vendidos.porClasse[2])} pct · 3ª: ${fmtInt(vendidos.porClasse[3])} pct">
+            <span class="kpi-label">Já saiu em romaneio</span>
+            <div class="kpi-value">${fmtInt(vendidos.totalPacotes)} <span class="kpi-un">pct</span></div>
+            <small>${m3ListaPatio(vendidos.totalVolume)} m³</small>
         </div>
     `;
 }
@@ -2844,33 +2580,18 @@ async function carregarHistoricoPatio(force = false) {
             const volStr = formatDecimalMockup(rel.totais?.totalVolume || 0);
 
             html += `
-                <tr style="border-bottom: 1px solid #e2e8f0; font-size: 0.85rem; vertical-align: middle;">
-                    <td style="padding: 10px 8px; font-weight: bold; color: #0f172a;">${dtStr} - ${rel.horario || 'N/A'}</td>
-                    <td style="padding: 10px 8px; color: #475569;">${rel.periodo}</td>
-                    <td style="padding: 10px 8px; color: #e67e22; font-weight: bold;">${rel.serrando || 'N/A'}</td>
-                    <td style="text-align:center; padding: 10px 8px; font-weight: bold;">${rel.totais?.totalPacotes || 0}</td>
-                    <td style="text-align:center; padding: 10px 8px; color: #64748b;">${rel.totais?.totalPecas || 0}</td>
-                    <td style="text-align:right; padding: 10px 8px; font-weight: 800; color: #16a34a;">${volStr} m³</td>
-                    <td style="text-align:center; padding: 10px 8px;">
-                        <div style="display: flex; gap: 8px; justify-content: center; align-items: center; white-space: nowrap;">
-                        <button type="button" onclick="visualizarHistoricoPatio('${rel.id}')" class="btn-patio-light" style="padding: 5px 9px !important; font-size: 0.72rem !important; border-radius: 6px !important;" title="Visualizar">
-                            <i class="fa-solid fa-eye"></i>
-                        </button>
-                        <button type="button" onclick="editarHistoricoPatio('${rel.id}')" class="btn-patio-light" style="padding: 5px 9px !important; font-size: 0.72rem !important; border-radius: 6px !important; background:#fff7ed !important; border:1px solid #fed7aa !important; color:#c2410c !important;" title="Editar">
-                            <i class="fa-solid fa-pen-to-square"></i>
-                        </button>
-                        <button type="button" onclick="imprimirHistoricoPatio('${rel.id}')" class="btn-patio-light" style="padding: 5px 12px !important; font-size: 0.72rem !important; border-radius: 6px !important; background: #eff6ff !important; border: 1px solid #bfdbfe !important; color: #2563eb !important;" title="Imprimir Relatório">
-                            <i class="fa-solid fa-print"></i>
-                        </button>
-                        <button type="button" onclick="baixarPdfHistoricoPatio('${rel.id}')" class="btn-patio-light" style="padding: 5px 12px !important; font-size: 0.72rem !important; border-radius: 6px !important; background: #ecfdf5 !important; border: 1px solid #86efac !important; color: #15803d !important;" title="Baixar PDF">
-                            <i class="fa-solid fa-file-pdf"></i>
-                        </button>
-                        <button type="button" onclick="enviarWhatsappHistoricoPatio('${rel.id}')" class="btn-patio-light" style="padding: 5px 12px !important; font-size: 0.72rem !important; border-radius: 6px !important; background: #dcfce7 !important; border: 1px solid #86efac !important; color: #16a34a !important;" title="Enviar WhatsApp">
-                            <i class="fa-brands fa-whatsapp"></i>
-                        </button>
-                        <button type="button" onclick="deletarHistoricoPatio('${rel.id}')" style="background: none; border: none; color: #cbd5e1; cursor: pointer; font-size: 1rem; transition: color 0.1s;" onmouseover="this.style.color='#ef4444'" onmouseout="this.style.color='#cbd5e1'" title="Apagar Registro">
-                            <i class="fa-solid fa-trash-can"></i>
-                        </button>
+                <tr>
+                    <td><span><b>${dtStr}</b> ${escapeHtmlPatio(rel.horario || '')}</span></td>
+                    <td>${escapeHtmlPatio(rel.periodo || '-')}</td>
+                    <td>${escapeHtmlPatio(rel.serrando || '-')}</td>
+                    <td class="num">${(Number(rel.totais?.totalPacotes) || 0).toLocaleString('pt-BR')}</td>
+                    <td class="num">${(Number(rel.totais?.totalPecas) || 0).toLocaleString('pt-BR')}</td>
+                    <td class="num"><b>${volStr} m³</b></td>
+                    <td class="patio-historico-acoes">
+                        <div>
+                        <button type="button" onclick="verRelatorioHistoricoPatio('${rel.id}')" title="Ver relatório para imprimir, baixar em PDF ou enviar"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> Relatório</button>
+                        <button type="button" onclick="editarHistoricoPatio('${rel.id}')" title="Editar" aria-label="Editar esta contagem"><i class="fa-solid fa-pen-to-square"></i></button>
+                        <button type="button" class="perigo" onclick="deletarHistoricoPatio('${rel.id}')" title="Apagar registro" aria-label="Apagar esta contagem"><i class="fa-solid fa-trash-can"></i></button>
                         </div>
                     </td>
                 </tr>
@@ -2896,7 +2617,7 @@ function atualizarAvisoUltimaAlteracaoPatio() {
     }
     const quando = ultimo.dataHora ? new Date(ultimo.dataHora).toLocaleString('pt-BR') : '';
     aviso.style.display = 'block';
-    aviso.innerHTML = `<i class="fa-solid fa-clock-rotate-left"></i> Última alteração no pátio: ${ultimo.acao || 'Atualizacao'} por ${ultimo.usuario || 'Usuario'}${quando ? ` em ${quando}` : ''}.`;
+    aviso.textContent = `Última alteração: ${ultimo.acao || 'Atualização'} por ${ultimo.usuario || 'Usuário'}${quando ? ` em ${quando}` : ''}`;
 }
 
 // Excluir registro do histórico
@@ -2916,71 +2637,10 @@ window.deletarHistoricoPatio = async function(id) {
     }
 };
 
-// Imprimir relatório selecionado do histórico
-window.imprimirHistoricoPatio = function(id) {
+// Relatório da contagem escolhida no histórico
+window.verRelatorioHistoricoPatio = function(id) {
     const rel = historicoPatioAtuais.find(r => r.id === id);
-    if (!rel) return;
-    window.patioDocActions.set(rel);
-    imprimirListaDetalhadaPatio(rel);
-};
-
-window.visualizarHistoricoPatio = function(id) {
-    const rel = historicoPatioAtuais.find(r => r.id === id);
-    if (!rel) return;
-    window.patioDocActions.set(rel);
-    imprimirListaDetalhadaPatio(rel);
-};
-
-window.baixarPdfHistoricoPatio = function(id) {
-    const rel = historicoPatioAtuais.find(r => r.id === id);
-    if (!rel) return;
-    window.patioDocActions.set(rel);
-    window.patioDocActions.pdf();
-};
-
-window.enviarWhatsappHistoricoPatio = function(id) {
-    const rel = historicoPatioAtuais.find(r => r.id === id);
-    if (!rel) return;
-    window.patioDocActions.set(rel);
-    window.patioDocActions.whatsapp();
-};
-
-window.patioDocActions = {
-    current: null,
-    set(rel) {
-        if (!rel) return;
-        const itens = Array.isArray(rel.itens) ? rel.itens : [];
-        const resumo = new Map();
-        itens.forEach(i => {
-            const classificacao = i.classe || i.classificacao || 'Sem classificacao';
-            const cubagem = `${formatDecimal(i.espessura, 1)} / ${formatDecimal(i.largura, 1)} / ${formatDecimal(i.comprimento, 2)}`;
-            const chave = `${classificacao}|${cubagem}`;
-            const atual = resumo.get(chave) || { classificacao, cubagem, pacotes: 0, volume: 0 };
-            atual.pacotes += Number(i.pacotes || 0);
-            atual.volume += Number(i.volume || 0);
-            resumo.set(chave, atual);
-        });
-        const linhas = Array.from(resumo.values()).map(item => `
-            <tr>
-                <td>${item.classificacao}</td>
-                <td>${item.cubagem}</td>
-                <td style="text-align:center;">${item.pacotes}</td>
-                <td class="doc-total">${formatDecimalMockup(item.volume)} m³</td>
-            </tr>
-        `).join('');
-        const dtStr = rel.data ? new Date(rel.data + 'T12:00:00').toLocaleDateString('pt-BR') : '-';
-        this.current = {
-            title: `Resumo do Patio ${rel.data || ''}`,
-            filename: `resumo-patio-${rel.data || rel.id || 'relatorio'}`,
-            contentHtml: `
-                <div class="doc-header"><div><img src="logo.png" alt="Serraria Vanmarte" class="doc-logo" onerror="this.style.display='none'"></div><div class="doc-title"><h1>Resumo da Contagem do Patio</h1><p>${dtStr} - ${rel.periodo || ''}</p></div></div>
-                <div class="doc-grid"><div class="doc-card"><h3>Contagem</h3><p><strong>Horario:</strong> ${rel.horario || 'N/A'}</p><p><strong>Madeira:</strong> ${rel.serrando || 'N/A'}</p></div><div class="doc-card"><h3>Total geral</h3><p><strong>Pacotes:</strong> ${rel.totais?.totalPacotes || 0}</p><p><strong>Volume:</strong> <span class="doc-money">${formatDecimalMockup(rel.totais?.totalVolume || 0)} m³</span></p></div></div>
-                <table class="doc-table"><thead><tr><th>Classificacao</th><th>Cubagem da madeira</th><th>Qtd. pacotes</th><th>Volume m³</th></tr></thead><tbody>${linhas}</tbody></table>`
-        };
-    },
-    print() { if (this.current) window.DocActions.printHtml(this.current); },
-    pdf() { if (this.current) window.DocActions.downloadPdf(this.current); },
-    whatsapp() { if (this.current) window.DocActions.sendWhatsApp({ title: this.current.title, filename: this.current.filename, contentHtml: this.current.contentHtml, message: `Segue a ${this.current.title}.` }); }
+    if (rel) imprimirListaDetalhadaPatio(rel);
 };
 
 function carregarRelatorioPatioNoFormulario(rel, id) {
@@ -3206,32 +2866,18 @@ function renderizarFilaEtiquetasAvulsasPatio() {
     if (!preview) return;
     const dados = coletarDadosEtiquetaAvulsaPatio();
     const resumoAtual = dados.totalPecas
-        ? `<div style="font-size:.84rem; color:#cbd5e1; margin-bottom:10px;">Atual: <strong style="color:#fff;">${dados.totalPecas} pecas</strong> | <strong style="color:#fff;">${dados.totalM3} m3</strong></div>`
-        : '<div style="font-size:.84rem; color:#94a3b8; margin-bottom:10px;">Preencha as medidas para calcular pecas e volume.</div>';
-
-    if (etiquetasAvulsasPatio.length === 0) {
-        preview.innerHTML = `
-            <strong style="display:block; margin-bottom:6px;">Etiquetas adicionadas</strong>
-            ${resumoAtual}
-            <div style="font-size:.86rem; color:#94a3b8;">Nenhuma etiqueta adicionada ainda. Preencha os campos e clique em Adicionar.</div>
-        `;
-        return;
-    }
-
+        ? `<p>Etiqueta em edição: <b>${dados.totalPecas} peças</b> · <b>${dados.totalM3} m³</b></p>`
+        : '<p>Preencha as medidas para calcular peças e volume.</p>';
     const linhas = etiquetasAvulsasPatio.map((item, index) => `
-        <div style="display:grid; grid-template-columns:1fr auto; gap:8px; align-items:center; padding:8px 0; border-top:1px solid rgba(255,255,255,.1);">
-            <div style="font-size:.86rem;">
-                <strong>${index + 1}. ${item.especie}</strong><br>
-                <span style="color:#cbd5e1;">${formatDecimal(item.espessura, 1)} / ${formatDecimal(item.largura, 1)} / ${formatDecimal(item.comprimento, 2)} - ${item.pecas} pecas - ${formatDecimalMockup(item.volumeUnidade)} m3</span>
-            </div>
-            <button type="button" onclick="window.removerEtiquetaAvulsaPatio('${item.id}')" style="border:none; background:#ef4444; color:#fff; border-radius:6px; padding:6px 8px; cursor:pointer;">Excluir</button>
-        </div>
-    `).join('');
+        <div class="etq-item">
+            <span><b>${index + 1}. ${escapeHtmlPatio(item.especie)}</b><small>${medidaLotePatio(item)} · ${item.pecas} peças · ${m3ListaPatio(item.volumeUnidade)} m³</small></span>
+            <button type="button" onclick="window.removerEtiquetaAvulsaPatio('${item.id}')" title="Excluir etiqueta" aria-label="Excluir etiqueta ${index + 1}"><i class="fa-solid fa-trash-can" aria-hidden="true"></i></button>
+        </div>`).join('');
 
     preview.innerHTML = `
-        <strong style="display:block; margin-bottom:6px;">Etiquetas adicionadas: ${etiquetasAvulsasPatio.length}</strong>
+        <strong>Etiquetas adicionadas: ${etiquetasAvulsasPatio.length}</strong>
         ${resumoAtual}
-        ${linhas}
+        ${linhas || '<p>Nenhuma etiqueta ainda. Preencha os campos e clique em Adicionar.</p>'}
     `;
 }
 
@@ -3254,7 +2900,6 @@ function imprimirEtiquetasFisicas(lista = itensPatioTemp) {
         return;
     }
     let etiquetasHtml = '';
-    let serialGlobal = 1;
 
     const emitente = window.dadosSerrariaEmitente || {
         nomeFantasia: "VANMARTE"
@@ -3265,8 +2910,6 @@ function imprimirEtiquetasFisicas(lista = itensPatioTemp) {
     // Gerar etiquetas individuais por pacote físico
     lista.forEach(item => {
         for (let p = 1; p <= item.pacotes; p++) {
-            const zeroPaddedSerial = String(serialGlobal).padStart(3, '0');
-            const uniqueId = `PCT-${item.dataRaw.replace(/-/g, '')}-${zeroPaddedSerial}`;
             const detalhesPacote = obterDetalhesPacoteEtiqueta(item);
             const classeEtiqueta = obterClasseEtiqueta(item.classe);
             
@@ -3315,7 +2958,6 @@ function imprimirEtiquetasFisicas(lista = itensPatioTemp) {
                     <div class="ticket-footer">desenvolvido por Orquestra.cs - sistemas industrial personalizado</div>
                 </div>
             `;
-            serialGlobal++;
         }
     });
 

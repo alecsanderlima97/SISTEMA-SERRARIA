@@ -77,7 +77,8 @@
         'lblTotalPacotes': 'Soma da quantidade de pacotes cadastrados no pátio.',
         'lblTotalVolume': 'Soma do volume em m³ dos pacotes cadastrados no pátio.',
         'lblPacotesHoje': 'Quantidade de pacotes da Classe 1 no pátio.',
-        'lblVolumeHoje': 'Volume em m³ da Classe 2 no pátio.',
+        'lblVolumeHoje': 'Quantidade de pacotes da Classe 2 no pátio.',
+        'lblPacotesClasse3': 'Quantidade de pacotes da Classe 3 no pátio.',
         'lblPecasSelecionadasPatio': 'Volume em m³ correspondente aos pacotes da Classe 1.',
         'lblTotalPecasPatio': 'Volume em m³ correspondente aos pacotes da Classe 2.'
     };

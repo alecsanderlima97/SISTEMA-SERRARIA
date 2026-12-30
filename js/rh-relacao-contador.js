@@ -58,20 +58,27 @@ function montarRelacaoContador(funcionarios = [], holerites = [], mes = obterMes
 
 const estado = { funcionarios: [], holerites: [], mes: obterMesAtual(), mesEscolhido: false, relacao: null };
 
-function htmlRelacao(relacao) {
-    const pendentes = relacao.pendentes ? `<p style="color:#b45309;background:#fff7ed;border:1px solid #fed7aa;padding:8px;border-radius:6px;"><strong>${relacao.pendentes}</strong> funcionário(s) sem holerite importado na competência. Os valores foram deixados pendentes.</p>` : '';
-    return `<div style="font-family:Arial,sans-serif;color:#111;line-height:1.4;">
-        <div style="border-bottom:2px solid #0f766e;padding-bottom:10px;margin-bottom:14px;"><h1 style="margin:0;font-size:20px;">Relação mensal para contabilidade</h1><p style="margin:4px 0 0;text-transform:capitalize;">Competência: ${escapar(nomeMes(relacao.mes))}</p></div>
-        ${pendentes}
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0 16px;">
-            <div style="border:1px solid #cbd5e1;padding:9px;border-radius:6px;"><small>Funcionários</small><strong style="display:block;font-size:18px;">${relacao.totalFuncionarios}</strong></div>
-            <div style="border:1px solid #cbd5e1;padding:9px;border-radius:6px;"><small>Faltas</small><strong style="display:block;font-size:18px;">${relacao.totalFaltas}</strong></div>
-            <div style="border:1px solid #cbd5e1;padding:9px;border-radius:6px;"><small>Valor bruto</small><strong style="display:block;font-size:16px;">${moeda(relacao.totalBruto)}</strong></div>
-            <div style="border:1px solid #cbd5e1;padding:9px;border-radius:6px;"><small>Valor dos vales</small><strong style="display:block;font-size:16px;">${moeda(relacao.totalVale)}</strong></div>
-        </div>
-        <table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr style="background:#e2e8f0;"><th style="text-align:left;padding:7px;border:1px solid #cbd5e1;">Funcionário</th><th style="padding:7px;border:1px solid #cbd5e1;">Faltas</th><th style="text-align:right;padding:7px;border:1px solid #cbd5e1;">Valor bruto</th><th style="text-align:right;padding:7px;border:1px solid #cbd5e1;">Valor do vale</th><th style="padding:7px;border:1px solid #cbd5e1;">Situação</th></tr></thead><tbody>${relacao.linhas.map(linha => `<tr><td style="padding:7px;border:1px solid #cbd5e1;">${escapar(linha.nome)}</td><td style="text-align:center;padding:7px;border:1px solid #cbd5e1;">${linha.faltas}</td><td style="text-align:right;padding:7px;border:1px solid #cbd5e1;">${linha.temHolerite ? moeda(linha.bruto) : 'Pendente'}</td><td style="text-align:right;padding:7px;border:1px solid #cbd5e1;">${linha.temHolerite ? moeda(linha.vale) : 'Pendente'}</td><td style="padding:7px;border:1px solid #cbd5e1;color:${linha.temHolerite ? '#047857' : '#b45309'};">${linha.temHolerite ? 'Holerite importado' : 'Holerite pendente'}</td></tr>`).join('')}</tbody></table>
-        <p style="font-size:11px;color:#475569;margin-top:14px;">Documento gerado pelo Orquestra MAD360 em ${new Date().toLocaleString('pt-BR')}.</p>
-    </div>`;
+function relatorioContador(relacao) {
+    const mes = nomeMes(relacao.mes);
+    return {
+        titulo: 'Relação mensal para contabilidade',
+        periodo: mes.charAt(0).toUpperCase() + mes.slice(1),
+        arquivo: `relacao-contabil-${relacao.mes}`,
+        mensagem: `Segue a relação mensal para contabilidade: ${mes}. O PDF foi baixado no aparelho para anexar.`,
+        kpis: [
+            { rotulo: 'Funcionários', valor: relacao.totalFuncionarios },
+            { rotulo: 'Faltas', valor: relacao.totalFaltas },
+            { rotulo: 'Valor bruto', valor: moeda(relacao.totalBruto) },
+            { rotulo: 'Vales', valor: moeda(relacao.totalVale) }
+        ],
+        avisos: [relacao.pendentes ? `${relacao.pendentes} funcionário(s) sem holerite importado neste mês. Os valores deles ficaram pendentes.` : ''],
+        secoes: [{
+            colunas: ['Funcionário', { t: 'Faltas', num: true }, { t: 'Valor bruto', num: true }, { t: 'Vale', num: true }, 'Situação'],
+            linhas: relacao.linhas.map(linha => [linha.nome, { v: linha.faltas, sub: linha.descontoFaltas ? moeda(linha.descontoFaltas) : '' },
+                linha.temHolerite ? moeda(linha.bruto) : '-', linha.temHolerite ? moeda(linha.vale) : '-', linha.temHolerite ? { v: 'Importado', cor: 'verde' } : { v: 'Pendente', cor: 'laranja' }]),
+            total: ['Total', relacao.totalFaltas, moeda(relacao.totalBruto), moeda(relacao.totalVale), '']
+        }]
+    };
 }
 
 function modalHtml() {
@@ -85,9 +92,9 @@ function modalHtml() {
         <div class="modal-body-v2">
             <div style="display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:14px;border:1px solid rgba(56,189,248,.24);border-radius:10px;background:rgba(56,189,248,.06);"><label style="min-width:220px;flex:1"><span style="display:block;margin-bottom:5px;color:var(--text-muted)">Competência</span><input type="month" id="rhRelacaoContadorMes" style="width:100%;padding:9px;border-radius:7px;"></label><button type="button" class="btn-primary" id="btnAtualizarRelacaoContadorRH"><i class="fa-solid fa-rotate"></i> Atualizar relação</button></div>
             <div id="rhRelacaoContadorStatus" role="status" aria-live="polite" style="color:var(--text-muted);margin:8px 0;">Carregando...</div>
-            <div id="rhRelacaoContadorConteudo" class="rh-relacao-contador-conteudo"></div>
+            <iframe id="rhRelacaoContadorConteudo" class="rh-relacao-contador-conteudo" title="Prévia da relação" style="display:block;width:100%;border:1px solid #d5dbe2;border-radius:8px;background:#fff;"></iframe>
         </div>
-        <div class="modal-footer-v2 rh-relacao-contador-acoes"><button type="button" class="btn-secondary" id="btnFecharRelacaoContadorRH">Fechar</button><button type="button" class="btn-secondary" id="btnImprimirRelacaoContadorRH"><i class="fa-solid fa-print"></i> Imprimir</button><button type="button" class="btn-primary" id="btnPdfRelacaoContadorRH"><i class="fa-solid fa-file-pdf"></i> Baixar PDF</button><button type="button" class="btn-primary" id="btnWhatsAppRelacaoContadorRH" style="background:#16a34a"><i class="fa-brands fa-whatsapp"></i> Enviar WhatsApp</button></div>
+        <div class="modal-footer-v2 rh-relacao-contador-acoes"><button type="button" class="btn-secondary" id="btnFecharRelacaoContadorRH">Fechar</button><button type="button" class="btn-primary" id="btnVerRelacaoContadorRH"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> Ver relatório</button></div>
     </div>`;
     document.body.appendChild(modal);
     document.getElementById('rhRelacaoContadorMes').value = estado.mes;
@@ -96,15 +103,13 @@ function modalHtml() {
         estado.mesEscolhido = true;
         atualizarRelacao();
     });
-    document.getElementById('btnImprimirRelacaoContadorRH').addEventListener('click', () => executarDocumento('printHtml'));
-    document.getElementById('btnPdfRelacaoContadorRH').addEventListener('click', () => executarDocumento('downloadPdf'));
-    document.getElementById('btnWhatsAppRelacaoContadorRH').addEventListener('click', () => executarDocumento('sendWhatsApp'));
+    document.getElementById('btnVerRelacaoContadorRH').addEventListener('click', () => { if (estado.relacao) window.Relatorio.abrir(relatorioContador(estado.relacao)); });
 }
 
 function renderizarRelacao() {
     const relacao = montarRelacaoContador(estado.funcionarios, estado.holerites, estado.mes);
     estado.relacao = relacao;
-    document.getElementById('rhRelacaoContadorConteudo').innerHTML = htmlRelacao(relacao);
+    window.Relatorio.mostrarEm(document.getElementById('rhRelacaoContadorConteudo'), relatorioContador(relacao));
     document.getElementById('rhRelacaoContadorStatus').textContent = `${relacao.totalFuncionarios} funcionário(s), ${relacao.totalFaltas} falta(s) e ${relacao.pendentes} holerite(s) pendente(s).`;
 }
 
@@ -125,17 +130,6 @@ async function atualizarRelacao() {
         console.error('Relação mensal para contabilidade', error);
         status.textContent = error?.message || 'Não foi possível carregar os dados do RH.';
     }
-}
-
-function executarDocumento(acao) {
-    if (!estado.relacao || !window.DocActions?.[acao]) return;
-    const titulo = `Relação contábil - ${nomeMes(estado.relacao.mes)}`;
-    const contentHtml = htmlRelacao(estado.relacao);
-    if (acao === 'sendWhatsApp') {
-        window.DocActions.sendWhatsApp({ title: titulo, filename: `relacao-contabil-${estado.relacao.mes}`, message: `Segue a relação mensal para contabilidade: ${nomeMes(estado.relacao.mes)}.`, contentHtml });
-        return;
-    }
-    window.DocActions[acao]({ title: titulo, filename: `relacao-contabil-${estado.relacao.mes}`, contentHtml });
 }
 
 function fecharModal() {

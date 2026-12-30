@@ -19,7 +19,7 @@
                                 <button type="button" onclick="window.abrirConferenciaBoletosFinanceiro()">Conferir boletos</button>
                                 <button type="button" onclick="window.imprimirBoletosFinanceiro()">Imprimir boletos</button>
                                 <button type="button" onclick="window.abrirBaixaVencidosFinanceiro()">Dar baixa nos vencidos</button>
-                                <button type="button" onclick="window.abrirRelatorioFinanceiro()">Gerar relatório</button>
+                                <button type="button" onclick="window.abrirRelatorioFinanceiro()">Relatório</button>
                                 <button type="button" onclick="window.abrirFornecedoresFinanceiro()">Ver por fornecedor</button>
                                 <p>Trazer documentos</p>
                                 <button type="button" onclick="document.getElementById('financeiroPastaInput')?.click()">Importar pasta inteira</button>
@@ -121,27 +121,22 @@
 
                 <div id="financeiroRelatorioCard" class="glass-panel financeiro-relatorio-card hide-on-print" style="display:none;">
                     <div class="financeiro-list-header">
-                        <div><h3 style="margin:0;"><i class="fa-solid fa-file-lines"></i> Fechamento financeiro</h3><small style="color:var(--text-muted);">Filtre o período e selecione os registros que entram no relatório.</small></div>
-                        <div class="financeiro-card-tools"><button type="button" class="btn-secondary" onclick="window.fecharRelatorioFinanceiro()"><i class="fa-solid fa-xmark"></i> Fechar</button></div>
+                        <div><h3 style="margin:0;"><i class="fa-solid fa-file-lines"></i> Relatório financeiro</h3></div>
+                        <div class="financeiro-card-tools"><button type="button" class="btn-secondary" onclick="window.fecharRelatorioFinanceiro()">Fechar</button></div>
                     </div>
                     <div id="financeiroRelatorioBody" class="financeiro-collapsible">
                     <div class="financeiro-relatorio-filtros">
-                        <div class="input-group"><label for="financeiroRelatorioInicio">Início</label><input type="date" id="financeiroRelatorioInicio"></div>
-                        <div class="input-group"><label for="financeiroRelatorioFim">Fim</label><input type="date" id="financeiroRelatorioFim"></div>
-                        <div class="input-group"><label for="financeiroRelatorioStatus">Status</label><select id="financeiroRelatorioStatus"><option value="TODOS">Todos</option><option value="ABERTO">Não pagos</option><option value="PAGO">Pagos</option><option value="VENCIDO">Vencidos</option></select></div>
-                        <div class="financeiro-form-actions"><button type="button" class="btn-secondary" onclick="window.prepararRelatorioFinanceiro()"><i class="fa-solid fa-filter"></i> Filtrar</button></div>
+                        <div class="input-group"><label for="financeiroRelatorioInicio">Início</label><input type="date" id="financeiroRelatorioInicio" onchange="window.prepararRelatorioFinanceiro()"></div>
+                        <div class="input-group"><label for="financeiroRelatorioFim">Fim</label><input type="date" id="financeiroRelatorioFim" onchange="window.prepararRelatorioFinanceiro()"></div>
+                        <div class="input-group"><label for="financeiroRelatorioStatus">Situação</label><select id="financeiroRelatorioStatus" onchange="window.prepararRelatorioFinanceiro()"><option value="TODOS">Todas</option><option value="ABERTO">Não pagas</option><option value="PAGO">Pagas</option><option value="VENCIDO">Vencidas</option></select></div>
+                        <button type="button" class="btn-primary" id="btnVerRelatorioFinanceiro" onclick="window.verRelatorioFinanceiro()"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> Ver relatório</button>
                     </div>
-                    <div id="financeiroRelatorioResumo" class="financeiro-relatorio-resumo"></div>
+                    <div id="financeiroRelatorioResumo" class="fin-valores"></div>
                     <div class="table-responsive">
                         <table class="financeiro-table">
-                            <thead><tr><th><input type="checkbox" id="financeiroRelatorioTodos" onchange="window.marcarTodosRelatorioFinanceiro(this.checked)"></th><th>Tipo</th><th>Descrição</th><th>Vencimento</th><th>Valor</th><th>Status</th></tr></thead>
+                            <thead><tr><th><input type="checkbox" id="financeiroRelatorioTodos" aria-label="Marcar todas" onchange="window.marcarTodosRelatorioFinanceiro(this.checked)"></th><th>Data</th><th>Descrição</th><th>Tipo</th><th>Situação</th><th style="text-align:right;">Valor</th></tr></thead>
                             <tbody id="financeiroRelatorioLista"></tbody>
                         </table>
-                    </div>
-                    <div class="financeiro-form-actions" style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap;">
-                        <button type="button" class="btn-secondary" onclick="window.imprimirRelatorioFinanceiro()"><i class="fa-solid fa-print"></i> Imprimir</button>
-                        <button type="button" class="btn-secondary" onclick="window.baixarPdfRelatorioFinanceiro()"><i class="fa-solid fa-file-pdf"></i> Baixar PDF</button>
-                        <button type="button" class="btn-secondary" onclick="window.enviarRelatorioFinanceiroWhatsapp()"><i class="fa-brands fa-whatsapp"></i> Enviar WhatsApp</button>
                     </div>
                     </div>
                 </div>

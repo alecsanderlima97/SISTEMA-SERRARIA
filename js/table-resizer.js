@@ -334,7 +334,7 @@
     }
 
     function aplicarEmTodasAsTabelas() {
-        document.querySelectorAll('table').forEach(decorarTabela);
+        document.querySelectorAll('table:not(.rel table)').forEach(decorarTabela);
     }
 
     function agendarAplicacao() {

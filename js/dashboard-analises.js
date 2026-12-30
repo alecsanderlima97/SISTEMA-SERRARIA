@@ -143,7 +143,7 @@ function despesas(el, d) {
 
 // ---------- Financeiro (resultado) ----------
 function financeiro(el, d) {
-    const madeira = d.romaneios.reduce((s, r) => s + Number(r.financeiro?.totalGeral || 0), 0);
+    const madeira = d.romaneios.reduce((s, r) => s + Number((r.financeiro ? r.financeiro.totalGeral : r.valorFinal) || 0), 0);
     const sub = d.subprodutos.reduce((s, x) => s + Number(x.total || 0), 0);
     const receita = madeira + sub, det = d.despesas;
     const origens = Object.entries(det.porOrigem).sort((a, b) => b[1] - a[1]);

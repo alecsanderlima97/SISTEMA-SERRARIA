@@ -94,6 +94,7 @@ let financeiroAbaAtiva = 'todos';
 let financeiroAnexosTemp = { documento: null, comprovante: null };
 let financeiroDadosLeituraTemp = null;
 let financeiroRelatorioAtual = [];
+let financeiroRelatorioSemData = 0;
 let financeiroNuvemCarregada = false;
 let financeiroOrdenacaoTabela = { campo: 'vencimento', direcao: 'asc' };
 let financeiroClassificacaoManual = false;
@@ -5543,39 +5544,45 @@ window.fecharRelatorioFinanceiro = function() {
     if (card) card.style.display = 'none';
 };
 
+// O relatório soma o mesmo que o cartão "Despesas": a nota que já tem boleto fica de fora
+// (senão a compra sai dobrada) e a nota paga à vista entra pela data dela.
+function itensRelatorioFinanceiro(lista, { inicio = '', fim = '', status = 'TODOS' } = {}, vencido = () => false) {
+    const pago = item => Boolean(item.pago) || item.situacaoDocumento === 'PAGO_A_VISTA';
+    return lista
+        .map(item => ({ item, data: dataDespesaFinanceiro(item) || item.vencimento || '', pago: pago(item) }))
+        .filter(({ item, data, pago: quitado }) => (!inicio || data >= inicio) && (!fim || (data && data <= fim))
+            && (status !== 'PAGO' || quitado) && (status !== 'ABERTO' || !quitado) && (status !== 'VENCIDO' || (!quitado && vencido(item))))
+        .sort((a, b) => a.data.localeCompare(b.data));
+}
+
 window.prepararRelatorioFinanceiro = function() {
-    const inicio = document.getElementById('financeiroRelatorioInicio')?.value || '';
-    const fim = document.getElementById('financeiroRelatorioFim')?.value || '';
-    const statusFiltro = document.getElementById('financeiroRelatorioStatus')?.value || 'TODOS';
-    let lista = obterLancamentosFinanceiros().filter(item => financeiroAbaAtiva === 'todos' || obterPastaFinanceiraItem(item) === financeiroAbaAtiva || item.aba === financeiroAbaAtiva);
-
-    if (inicio) lista = lista.filter(item => item.vencimento >= inicio);
-    if (fim) lista = lista.filter(item => item.vencimento <= fim);
-    if (statusFiltro === 'PAGO') lista = lista.filter(item => item.pago);
-    if (statusFiltro === 'ABERTO') lista = lista.filter(item => !item.pago);
-    if (statusFiltro === 'VENCIDO') lista = lista.filter(estaVencido);
-
-    lista.sort((a, b) => (a.vencimento || '').localeCompare(b.vencimento || ''));
-    financeiroRelatorioAtual = lista;
+    const valor = id => document.getElementById(id)?.value || '';
+    const todos = obterLancamentosFinanceiros();
+    // Nas pastas de notas e comprovantes a pessoa quer a lista de documentos, não as despesas.
+    const base = ['notas', 'comprovantes'].includes(financeiroAbaAtiva) ? todos : lancamentosDeDespesaFinanceiro(todos);
+    const daPasta = base.filter(item => financeiroAbaAtiva === 'todos' || obterPastaFinanceiraItem(item) === financeiroAbaAtiva || item.aba === financeiroAbaAtiva);
+    financeiroRelatorioSemData = daPasta.filter(item => !dataDespesaFinanceiro(item) && !item.vencimento).length;
+    financeiroRelatorioAtual = itensRelatorioFinanceiro(daPasta,
+        { inicio: valor('financeiroRelatorioInicio'), fim: valor('financeiroRelatorioFim'), status: valor('financeiroRelatorioStatus') || 'TODOS' }, estaVencido);
     const tbody = document.getElementById('financeiroRelatorioLista');
     if (!tbody) return;
 
-    tbody.innerHTML = lista.length ? lista.map(item => {
+    tbody.innerHTML = financeiroRelatorioAtual.length ? financeiroRelatorioAtual.map(({ item, data }) => {
         const status = obterStatusItem(item);
         return `
             <tr>
-                <td><input type="checkbox" class="financeiro-relatorio-check" value="${item.id}" checked onchange="window.atualizarResumoRelatorioFinanceiro()"></td>
-                <td>${item.tipo}</td>
-                <td>${item.descricao}</td>
-                <td>${dataBR(item.vencimento)}</td>
-                <td>${formatarMoeda(item.valor)}</td>
+                <td><input type="checkbox" class="financeiro-relatorio-check" value="${escapeHtmlFinanceiro(item.id)}" checked aria-label="Incluir ${escapeHtmlFinanceiro(item.descricao || '')}" onchange="window.atualizarResumoRelatorioFinanceiro()"></td>
+                <td>${data ? dataBR(data) : '-'}</td>
+                <td>${escapeHtmlFinanceiro(item.descricao || '-')}</td>
+                <td>${escapeHtmlFinanceiro(item.tipo || '-')}</td>
                 <td><span class="financeiro-status-badge ${status.classe}">${status.label}</span></td>
+                <td style="text-align:right;">${formatarMoeda(item.valor)}</td>
             </tr>
         `;
-    }).join('') : '<tr><td colspan="6" style="text-align:center; padding:22px; color:var(--text-muted);">Nenhum registro no período selecionado.</td></tr>';
+    }).join('') : '<tr><td colspan="6" style="text-align:center; padding:22px; color:var(--text-muted);">Nenhuma conta neste período.</td></tr>';
 
-    const todos = document.getElementById('financeiroRelatorioTodos');
-    if (todos) todos.checked = lista.length > 0;
+    const marcarTodos = document.getElementById('financeiroRelatorioTodos');
+    if (marcarTodos) marcarTodos.checked = financeiroRelatorioAtual.length > 0;
     atualizarResumoRelatorioFinanceiro();
 };
 
@@ -5584,52 +5591,69 @@ window.marcarTodosRelatorioFinanceiro = function(checked) {
     atualizarResumoRelatorioFinanceiro();
 };
 
+function selecaoRelatorioFinanceiro() {
+    const marcados = new Set(Array.from(document.querySelectorAll('.financeiro-relatorio-check:checked')).map(input => input.value));
+    const linhas = financeiroRelatorioAtual.filter(({ item }) => marcados.has(String(item.id)));
+    const somar = filtro => linhas.filter(filtro).reduce((acc, { item }) => acc + Number(item.valor || 0), 0);
+    return {
+        linhas,
+        total: somar(() => true),
+        pago: somar(linha => linha.pago),
+        aberto: somar(linha => !linha.pago),
+        vencido: somar(linha => !linha.pago && estaVencido(linha.item))
+    };
+}
+
 window.atualizarResumoRelatorioFinanceiro = function() {
-    const selecionados = new Set(Array.from(document.querySelectorAll('.financeiro-relatorio-check:checked')).map(input => input.value));
-    const lista = financeiroRelatorioAtual.filter(item => selecionados.has(item.id));
-    const total = lista.reduce((acc, item) => acc + Number(item.valor || 0), 0);
-    const pagos = lista.filter(item => item.pago).reduce((acc, item) => acc + Number(item.valor || 0), 0);
-    const abertos = lista.filter(item => !item.pago).reduce((acc, item) => acc + Number(item.valor || 0), 0);
+    const r = selecaoRelatorioFinanceiro();
     const resumo = document.getElementById('financeiroRelatorioResumo');
     if (resumo) {
         resumo.innerHTML = `
-            <div><small>Selecionados</small><strong>${lista.length}</strong></div>
-            <div><small>Valor total</small><strong style="color:#ef4444;">${formatarMoeda(total)}</strong></div>
-            <div><small>Pago</small><strong>${formatarMoeda(pagos)}</strong></div>
-            <div><small>Em aberto</small><strong>${formatarMoeda(abertos)}</strong></div>
+            <div><small>Contas marcadas</small><b>${r.linhas.length}</b></div>
+            <div><small>Total</small><b>${formatarMoeda(r.total)}</b></div>
+            <div><small>Pago</small><b>${formatarMoeda(r.pago)}</b></div>
+            <div><small>Em aberto</small><b>${formatarMoeda(r.aberto)}</b></div>
+            <div${r.vencido ? ' class="atrasado"' : ''}><small>Vencido</small><b>${formatarMoeda(r.vencido)}</b></div>
         `;
     }
+    const botao = document.getElementById('btnVerRelatorioFinanceiro');
+    if (botao) botao.disabled = !r.linhas.length;
 };
 
-window.imprimirRelatorioFinanceiro = function() {
-    const selecionados = new Set(Array.from(document.querySelectorAll('.financeiro-relatorio-check:checked')).map(input => input.value));
-    const lista = financeiroRelatorioAtual.filter(item => selecionados.has(item.id));
-    if (lista.length === 0) {
-        alert('Selecione pelo menos um registro para gerar o relatório.');
-        return;
-    }
-    const total = lista.reduce((acc, item) => acc + Number(item.valor || 0), 0);
-    const win = window.open('', '_blank');
-    if (!win) {
-        alert('Libere pop-ups para imprimir o relatório.');
-        return;
-    }
-    win.document.write(`
-        <html><head><title>Relatório Financeiro</title><style>
-            body{font-family:Arial,sans-serif;padding:24px;color:#111827} h1{margin-bottom:4px}
-            table{width:100%;border-collapse:collapse;margin-top:18px} th,td{border-bottom:1px solid #ddd;padding:9px;text-align:left}
-            th{background:#f3f4f6} .total{font-size:20px;font-weight:bold;color:#dc2626;margin-top:16px}
-        </style></head><body>
-            <h1>Relatório Financeiro - ${tituloAbaFinanceiro()}</h1>
-            <p>Período: ${dataBR(document.getElementById('financeiroRelatorioInicio').value)} até ${dataBR(document.getElementById('financeiroRelatorioFim').value)}</p>
-            <div class="total">Valor total: ${formatarMoeda(total)}</div>
-            <table><thead><tr><th>Tipo</th><th>Descrição</th><th>Vencimento</th><th>Status</th><th>Valor</th></tr></thead><tbody>
-                ${lista.map(item => `<tr><td>${item.tipo}</td><td>${item.descricao}</td><td>${dataBR(item.vencimento)}</td><td>${obterStatusItem(item).label}</td><td>${formatarMoeda(item.valor)}</td></tr>`).join('')}
-            </tbody></table>
-            <script>window.onload=function(){window.print();}</script>
-        </body></html>
-    `);
-    win.document.close();
+window.verRelatorioFinanceiro = function() {
+    const r = selecaoRelatorioFinanceiro();
+    if (!r.linhas.length) return;
+    const valor = id => document.getElementById(id)?.value || '';
+    const seletor = document.getElementById('financeiroRelatorioStatus');
+    const R = window.Relatorio;
+    R.abrir({
+        titulo: 'Relatório financeiro',
+        periodo: R.periodo(valor('financeiroRelatorioInicio'), valor('financeiroRelatorioFim')),
+        filtros: [
+            financeiroAbaAtiva === 'todos' ? '' : `Pasta: ${tituloAbaFinanceiro()}`,
+            valor('financeiroRelatorioStatus') === 'TODOS' ? '' : `Situação: ${seletor?.selectedOptions[0]?.textContent || ''}`,
+            r.linhas.length < financeiroRelatorioAtual.length ? `${r.linhas.length} de ${financeiroRelatorioAtual.length} contas marcadas` : ''
+        ],
+        arquivo: `financeiro-${financeiroAbaAtiva}-${valor('financeiroRelatorioInicio')}-a-${valor('financeiroRelatorioFim')}`,
+        kpis: [
+            { rotulo: 'Total', valor: formatarMoeda(r.total), nota: `${r.linhas.length} conta(s)` },
+            { rotulo: 'Pago', valor: formatarMoeda(r.pago) },
+            { rotulo: 'Em aberto', valor: formatarMoeda(r.aberto) },
+            { rotulo: 'Vencido', valor: formatarMoeda(r.vencido) }
+        ],
+        avisos: [financeiroRelatorioSemData ? `${financeiroRelatorioSemData} conta(s) sem data de vencimento não entram no período. Preencha a data para somar aqui.` : ''],
+        secoes: [{
+            colunas: ['Data', 'Descrição', 'Tipo', 'Situação', { t: 'Valor', num: true }],
+            linhas: r.linhas.map(({ item, data, pago }) => [
+                R.data(data), item.descricao, item.tipo,
+                { v: obterStatusItem(item).label, cor: pago ? 'verde' : (estaVencido(item) ? 'vermelho' : '') },
+                formatarMoeda(item.valor)
+            ]),
+            total: [{ v: 'Total', colunas: 4 }, formatarMoeda(r.total)],
+            nota: ['notas', 'comprovantes'].includes(financeiroAbaAtiva) ? ''
+                : 'Contas pela data de vencimento e compras pagas à vista pela data da nota. Nota que já tem boleto não entra, para a compra não sair dobrada.'
+        }]
+    });
 };
 
 async function salvarFinanceiroSubmit(event) {
@@ -5975,7 +5999,8 @@ function injetarEstilosFinanceiro() {
         .financeiro-doc-chip:hover { background:#ffffff; border-color:#a99b86; transform:translateY(-1px); box-shadow:0 6px 14px rgba(23,32,51,.12); }
         .financeiro-doc-chip span { max-width:74px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
         .financeiro-relatorio-card { padding:20px; margin-bottom:20px; }
-        .financeiro-relatorio-filtros { display:grid; grid-template-columns: repeat(4, minmax(130px, 1fr)); gap:12px; align-items:end; margin-bottom:14px; }
+        .financeiro-relatorio-filtros { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; margin-bottom:14px; }
+        .financeiro-relatorio-filtros > .input-group { flex:1 1 130px; min-width:0; }
         .financeiro-relatorio-resumo { display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin:12px 0; }
         .financeiro-relatorio-resumo div { border:1px solid var(--panel-border); border-radius:8px; padding:10px; background:rgba(255,255,255,0.03); }
         .financeiro-relatorio-resumo small { color:var(--text-muted); display:block; }
@@ -6196,41 +6221,6 @@ function injetarEstilosFinanceiro() {
     `;
     document.head.appendChild(style);
 }
-
-function prepararDocumentoRelatorioFinanceiro() {
-    const selecionados = new Set(Array.from(document.querySelectorAll('.financeiro-relatorio-check:checked')).map(input => input.value));
-    const lista = financeiroRelatorioAtual.filter(item => selecionados.has(item.id));
-    if (lista.length === 0) {
-        alert('Selecione pelo menos um registro para gerar o relatório.');
-        return false;
-    }
-    const total = lista.reduce((acc, item) => acc + Number(item.valor || 0), 0);
-    const contentHtml = `
-        <div class="doc-header">
-            <div><img src="logo.png" alt="Serraria" class="doc-logo" onerror="this.style.display='none'"></div>
-            <div class="doc-title"><h1>Relatório financeiro</h1><p>${tituloAbaFinanceiro()}</p></div>
-        </div>
-        <div class="doc-note"><strong>Período:</strong> ${dataBR(document.getElementById('financeiroRelatorioInicio').value)} até ${dataBR(document.getElementById('financeiroRelatorioFim').value)}<br><strong>Valor total:</strong> <span class="doc-money">${formatarMoeda(total)}</span></div>
-        <table class="doc-table"><thead><tr><th>Tipo</th><th>Descrição</th><th>Vencimento</th><th>Status</th><th>Valor</th></tr></thead><tbody>${lista.map(item => `<tr><td>${item.tipo}</td><td>${item.descricao}</td><td>${dataBR(item.vencimento)}</td><td>${obterStatusItem(item).label}</td><td class="doc-money">${formatarMoeda(item.valor)}</td></tr>`).join('')}</tbody></table>
-    `;
-    window.financeiroDocAtual = { title: `Relatório financeiro ${tituloAbaFinanceiro()}`, filename: `financeiro-${financeiroAbaAtiva}`, contentHtml };
-    return true;
-}
-
-window.imprimirRelatorioFinanceiro = function() {
-    if (!prepararDocumentoRelatorioFinanceiro()) return;
-    window.DocActions.printHtml(window.financeiroDocAtual);
-};
-
-window.baixarPdfRelatorioFinanceiro = function() {
-    if (!prepararDocumentoRelatorioFinanceiro()) return;
-    window.DocActions.downloadPdf(window.financeiroDocAtual);
-};
-
-window.enviarRelatorioFinanceiroWhatsapp = function() {
-    if (!prepararDocumentoRelatorioFinanceiro()) return;
-    window.DocActions.sendWhatsApp({ title: window.financeiroDocAtual.title, filename: window.financeiroDocAtual.filename, contentHtml: window.financeiroDocAtual.contentHtml, message: `Segue o ${window.financeiroDocAtual.title}.` });
-};
 
 document.addEventListener('DOMContentLoaded', () => {
     injetarEstilosFinanceiro();

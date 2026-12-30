@@ -89,6 +89,7 @@ function grafico(id, config) {
         plugins: { legend: { labels: { color: cor, boxWidth: 12 } }, tooltip: { callbacks: { label: valorDica } } },
         scales: { x: { stacked: Boolean(config._stack), ticks: { color: cor }, grid: { color: 'rgba(148,163,184,.15)' } }, y: { stacked: Boolean(config._stack), ticks: { color: cor }, grid: { color: 'rgba(148,163,184,.15)' } } } }, config.options || {});
     config.options.plugins = Object.assign({ legend: { labels: { color: cor, boxWidth: 12 } }, tooltip: { callbacks: { label: valorDica } } }, extraPlugins);
+    if (config._fmt) config.options.scales.x.ticks.precision = 0; // contagem não tem meia manutenção
     if (config.options.indexAxis === 'y') {
         // nomes longos de veículo: corta no celular para o gráfico caber
         const max = window.innerWidth < 600 ? 14 : 34;
@@ -120,7 +121,7 @@ window.renderRelatorioFrota = function() {
                 ${['TODOS', 'SERRARIA', 'FLORESTAL', 'TERRAPLANAGEM'].map(s => `<option value="${s}"${RF.setor === s ? ' selected' : ''}>${s === 'TODOS' ? 'Todos' : s.charAt(0) + s.slice(1).toLowerCase()}</option>`).join('')}
             </select>
         </label>
-        <button type="button" class="btn-secondary" onclick="window.imprimirRelatorioFrota()"><i class="fa-solid fa-print" aria-hidden="true"></i> Imprimir / PDF</button>
+        <button type="button" class="btn-primary" onclick="window.verRelatorioFrota()"${lista.length ? '' : ' disabled'}><i class="fa-solid fa-file-lines" aria-hidden="true"></i> Ver relatório</button>
     </div>
     ${!lista.length ? '<div class="glass-panel frel-vazio">Nenhum abastecimento ou manutenção lançado neste período.</div>' : `
     <div class="frel-kpis">
@@ -176,20 +177,34 @@ window.renderRelatorioFrota = function() {
 window.frelPeriodo = v => { RF.periodo = v; window.renderRelatorioFrota(); };
 window.frelSetor = v => { RF.setor = v; window.renderRelatorioFrota(); };
 
-window.imprimirRelatorioFrota = function() {
-    const painel = document.getElementById('panelRelatorioFrota');
-    if (!painel) return;
-    const imgs = [...painel.querySelectorAll('canvas')].map(c => ({ t: c.closest('.frel-card')?.querySelector('h3')?.textContent || '', src: c.toDataURL('image/png') }));
-    const tabelas = [...painel.querySelectorAll('.frel-card')].filter(c => c.querySelector('table')).map(c => c.innerHTML).join('');
-    const kpis = painel.querySelector('.frel-kpis')?.innerText.replace(/\n+/g, ' · ') || '';
-    const w = window.open('', '_blank');
-    if (!w) { alert('O navegador bloqueou a janela. Libere pop-ups para imprimir.'); return; }
-    const periodo = { '30': 'Últimos 30 dias', '90': 'Últimos 90 dias', ANO: 'Este ano', TODOS: 'Todo o período' }[RF.periodo];
-    w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório de custos da frota</title>
-<style>body{font:12px Arial,sans-serif;color:#111;margin:20px}h1{font-size:18px;margin:0}h3{font-size:13px;margin:14px 0 6px}table{width:100%;border-collapse:collapse;margin-bottom:8px}th,td{border:1px solid #bbb;padding:4px 6px;text-align:left}th{background:#eee}img{max-width:100%;max-height:330px;display:block;margin:0 auto}.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g div{break-inside:avoid}p{margin:4px 0}small{color:#444}@media print{button{display:none}}</style></head><body>
-<h1>Relatório de custos da frota</h1><p>${esc(periodo)} · Setor: ${esc(RF.setor === 'TODOS' ? 'todos' : RF.setor)} · Emitido em ${new Date().toLocaleString('pt-BR')}</p><p><small>${esc(kpis)}</small></p>
-<div class="g">${imgs.map(i => `<div><h3>${esc(i.t)}</h3><img src="${i.src}" alt=""></div>`).join('')}</div>${tabelas}
-<p><button onclick="window.print()">Imprimir / salvar PDF</button></p></body></html>`);
-    w.document.close();
-    setTimeout(() => { try { w.print(); } catch (_) { /* usa o botão */ } }, 400);
+window.verRelatorioFrota = function() {
+    const R = window.Relatorio;
+    const { lista, pecas } = calcular();
+    if (!lista.length) return;
+    const soma = k => lista.reduce((t, l) => t + Number(l[k] || 0), 0);
+    const totalPecas = pecas.reduce((t, p) => t + p.total, 0);
+    const inicio = inicioPeriodo();
+    R.abrir({
+        titulo: 'Custos da frota',
+        periodo: R.periodo(inicio, inicio ? hojeISO() : ''),
+        filtros: [RF.setor === 'TODOS' ? '' : `Setor: ${RF.setor.charAt(0) + RF.setor.slice(1).toLowerCase()}`],
+        arquivo: `custos-frota-${inicio || 'geral'}`,
+        paisagem: true,
+        kpis: [
+            { rotulo: 'Custo total', valor: moeda(soma('total')), nota: `${lista.length} veículo(s)` },
+            { rotulo: 'Diesel e lubrificante', valor: moeda(soma('insumos')), nota: `${num(soma('litrosDiesel'))} L de diesel` },
+            { rotulo: 'Peças', valor: moeda(soma('rsPecas')) },
+            { rotulo: 'Manutenções', valor: num(soma('manut')), nota: `${num(soma('corretivas'))} corretiva(s)` }
+        ],
+        graficos: [...document.querySelectorAll('#panelRelatorioFrota canvas')].map(c => ({ titulo: c.closest('.frel-card')?.querySelector('h3')?.textContent || '', src: c.toDataURL('image/png') })),
+        secoes: [
+            { titulo: 'Custo por veículo', colunas: ['Veículo', 'Setor', { t: 'Diesel (L)', num: true }, { t: 'L por hora/km', num: true }, { t: 'Diesel e lubrificante', num: true }, { t: 'Manutenções', num: true }, { t: 'Peças', num: true }, { t: 'Custo total', num: true }],
+                linhas: lista.map(l => [nomeVeiculo(l.v), l.v?.grupo, num(l.litrosDiesel), l.consumo ? num(l.consumo, l.consumo < 1 ? 2 : 1) : '-', moeda(l.insumos), { v: l.manut, sub: l.corretivas ? `${l.corretivas} corretiva(s)` : '' }, moeda(l.rsPecas), { v: moeda(l.total), forte: true }]),
+                total: [{ v: 'Total', colunas: 2 }, num(soma('litrosDiesel')), '', moeda(soma('insumos')), num(soma('manut')), moeda(soma('rsPecas')), moeda(soma('total'))],
+                nota: 'L por hora/km: diesel abastecido depois da primeira leitura dividido pelas horas ou km rodados até a última leitura do período.' },
+            pecas.length ? { titulo: pecas.length > 15 ? 'As 15 peças que mais pesaram' : 'Peças usadas', colunas: ['Peça', { t: 'Quantidade', num: true }, { t: 'Total', num: true }],
+                linhas: pecas.slice(0, 15).map(p => [p.nome, num(p.qtd), moeda(p.total)]),
+                total: pecas.length > 15 ? null : ['Total', '', moeda(totalPecas)] } : null
+        ]
+    });
 };

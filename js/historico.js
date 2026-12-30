@@ -274,26 +274,15 @@ function aplicarFiltro() {
             const data = formatarDataHistorico(r.logistica?.dataCarregamento || r.data || r.dataCriacao || r.criadoEm);
             const cliente = r.cliente || '-';
             
-            let volume = 0;
-            if(r.pacotes) {
-                volume = r.pacotes.reduce((acc, p) => acc + (p.m3VendaTotal || 0), 0);
-            } else {
-                volume = r.volumeTotalItem || 0;
-            }
-
-            let valor = 0;
-            if(r.financeiro) {
-                valor = r.financeiro.totalGeral || 0;
-            } else {
-                valor = r.valorFinal || 0;
-            }
+            const volume = volumeRomaneioHistorico(r);
+            const valor = valorRomaneioHistorico(r);
 
             tr.innerHTML = `
                 <td style="text-align:center;"><input type="checkbox" class="check-historico-relatorio" data-id="${r.id}" ${historicoSelecionados.has(r.id) ? 'checked' : ''} onclick="event.stopPropagation()" onchange="window.toggleHistoricoRelatorio('${r.id}', this.checked)"></td>
                 <td><strong>${numero}</strong></td>
                 <td>${data}</td>
                 <td>${cliente}</td>
-                <td>${volume.toFixed(3)} m³</td>
+                <td>${volume.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} m³</td>
                 <td style="color:#00ff88; font-weight:bold;">R$ ${valor.toLocaleString('pt-BR', {minimumFractionDigits: 2})}</td>
                 <td>
                     <div style="display: flex; gap: 8px; justify-content: center; align-items: center; white-space: nowrap;">
@@ -525,59 +514,98 @@ window.verDetalhesRomaneio = async (id) => {
     atualizarContadorHistorico();
 }
 
+// Mesmo volume e valor da lista: romaneio antigo não tem pacotes, só o total.
+function volumeRomaneioHistorico(r) {
+    return r.pacotes ? r.pacotes.reduce((acc, p) => acc + Number(p.m3VendaTotal || 0), 0) : Number(r.volumeTotalItem || 0);
+}
+function valorRomaneioHistorico(r) {
+    return Number((r.financeiro ? r.financeiro.totalGeral : r.valorFinal) || 0);
+}
+
 window.gerarRelatorioHistoricoMensal = function() {
+    const R = window.Relatorio;
     const tipoAtivo = filtroTipo ? filtroTipo.value : 'madeira';
     const inicio = document.getElementById('histRelDataInicio')?.value || '';
     const fim = document.getElementById('histRelDataFim')?.value || '';
-    const termo = (filtroCliente ? filtroCliente.value : '').toLowerCase();
+    const busca = (filtroCliente ? filtroCliente.value : '').trim();
+    const termo = busca.toLowerCase();
     const produto = document.getElementById('filtroHistoricoProduto')?.value || '';
-    const periodo = `${inicio ? new Date(inicio + 'T12:00:00').toLocaleDateString('pt-BR') : 'Inicio'} a ${fim ? new Date(fim + 'T12:00:00').toLocaleDateString('pt-BR') : 'Fim'}`;
+    if (tipoAtivo === 'paletes') return window.HistoricoPaletes?.relatorio(termo, inicio, fim);
+
+    const doPeriodo = (r, texto, dataIso) => (historicoSelecionados.size === 0 || historicoSelecionados.has(r.id))
+        && (!inicio || dataIso >= inicio) && (!fim || (dataIso && dataIso <= fim)) && (!termo || texto.toLowerCase().includes(termo));
+    const comum = {
+        periodo: R.periodo(inicio, fim),
+        filtros: [busca ? `Busca: ${busca}` : '', produto ? `Produto: ${produto}` : '', historicoSelecionados.size ? 'Só as vendas marcadas' : '']
+    };
+    const porCliente = (itens, valor) => {
+        const grupos = new Map();
+        itens.forEach(r => {
+            const nome = r.cliente || 'Sem cliente';
+            if (!grupos.has(nome)) grupos.set(nome, { itens: [], valor: 0 });
+            grupos.get(nome).itens.push(r);
+            grupos.get(nome).valor += valor(r);
+        });
+        return [...grupos.entries()].sort((a, b) => b[1].valor - a[1].valor);
+    };
 
     if (tipoAtivo === 'subprodutos') {
-        const itens = subprodutosCache.filter(r => {
-            const selecionado = historicoSelecionados.size === 0 || historicoSelecionados.has(r.id);
-            const dataOk = (!inicio || r.data >= inicio) && (!fim || r.data <= fim);
-            const texto = `${r.cliente || ''} ${r.romaneio || ''} ${r.romaneioCliente || ''}`.toLowerCase();
-            return selecionado && dataOk && (!termo || texto.includes(termo)) && (!produto || r.tipo === produto);
-        }).sort((a, b) => ordenarHistoricoConformeFiltro(a, b, 'subprodutos'));
-        if (!itens.length) return alert('Nenhuma venda de subproduto encontrada no periodo.');
-        const total = itens.reduce((acc, r) => acc + Number(r.total || 0), 0);
-        const linhas = itens.map(r => `<tr><td>${r.data ? new Date(r.data + 'T12:00:00').toLocaleDateString('pt-BR') : '-'}</td><td>${r.romaneio || '-'}</td><td>${r.cliente || '-'}</td><td>${r.tipo || '-'}</td><td style="text-align:right;">${Number(r.quantidade || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} ${r.unidade || 'm3'}</td><td style="text-align:right;">R$ ${Number(r.total || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td></tr>`).join('');
-        return window.DocActions.printHtml({ title: `Relatorio Subprodutos - ${periodo}`, contentHtml: `<div class="doc-title"><h1>Relatorio de Subprodutos</h1><p>${periodo}</p></div><table class="doc-table"><thead><tr><th>Data</th><th>Rom.</th><th>Cliente</th><th>Material</th><th>Qtd</th><th>Total</th></tr></thead><tbody>${linhas}</tbody></table><h2 style="text-align:right;">TOTAL: R$ ${total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</h2>` });
+        const valor = r => Number(r.total || 0);
+        const itens = subprodutosCache.filter(r => doPeriodo(r, `${r.cliente || ''} ${r.romaneio || ''} ${r.romaneioCliente || ''}`, String(r.data || '')) && (!produto || r.tipo === produto))
+            .sort((a, b) => ordenarHistoricoConformeFiltro(a, b, 'subprodutos'));
+        if (!itens.length) return alert('Nenhuma venda de subproduto neste período.');
+        const total = itens.reduce((acc, r) => acc + valor(r), 0);
+        const quantidade = lista => R.somarPorUnidade(lista, r => r.quantidade, r => r.unidade);
+        return R.abrir({
+            ...comum,
+            titulo: 'Vendas de subprodutos',
+            arquivo: `vendas-subprodutos-${inicio}-${fim}`,
+            kpis: [{ rotulo: 'Vendas', valor: itens.length }, { rotulo: 'Quantidade', valor: quantidade(itens) }, { rotulo: 'Total', valor: R.moeda(total) }],
+            secoes: [
+                { titulo: 'Por cliente', colunas: ['Cliente', { t: 'Vendas', num: true }, { t: 'Quantidade', num: true }, { t: 'Valor', num: true }],
+                    linhas: porCliente(itens, valor).map(([nome, g]) => [nome, g.itens.length, quantidade(g.itens), R.moeda(g.valor)]), total: ['Total', itens.length, quantidade(itens), R.moeda(total)] },
+                { titulo: 'Vendas', colunas: ['Data', 'Romaneio', 'Cliente', 'Material', { t: 'Quantidade', num: true }, { t: 'Valor', num: true }],
+                    linhas: itens.map(r => [R.data(r.data), r.romaneio, r.cliente, r.tipo, quantidade([r]), R.moeda(valor(r))]),
+                    total: [{ v: 'Total', colunas: 4 }, quantidade(itens), R.moeda(total)] }
+            ]
+        });
     }
 
     const itens = romaneiosCache.filter(r => {
-        const selecionado = historicoSelecionados.size === 0 || historicoSelecionados.has(r.id);
-        const data = r.logistica?.dataCarregamento || r.data || '';
-        const dataOk = (!inicio || data >= inicio) && (!fim || data <= fim);
-        const texto = `${r.cliente || ''} ${r.numero || ''} ${r.numeroCarga || ''}`.toLowerCase();
         const produtos = (r.pacotes || []).map(p => p.produtoNome || p.tipoMadeira || '').join(' ');
-        return selecionado && dataOk && (!termo || texto.includes(termo)) && (!produto || produtos.includes(produto));
+        return doPeriodo(r, `${r.cliente || ''} ${r.numero || ''} ${r.numeroCarga || ''}`, dataHistoricoIso(r, 'madeira').slice(0, 10)) && (!produto || produtos.includes(produto));
     }).sort((a, b) => ordenarHistoricoConformeFiltro(a, b, 'madeira'));
-    if (!itens.length) return alert('Nenhuma venda de madeira serrada encontrada no periodo.');
-    const resumo = {};
-    let totalVolume = 0;
-    let totalValor = 0;
-    itens.forEach(r => {
-        const volume = (r.pacotes || []).reduce((acc, p) => acc + Number(p.m3VendaTotal || 0), 0);
-        const valor = Number(r.financeiro?.totalGeral || r.valorFinal || 0);
-        totalVolume += volume;
-        totalValor += valor;
-        (r.pacotes || []).forEach(p => {
-            const key = p.qualidade || 'SEM CLASSE';
-            if (!resumo[key]) resumo[key] = { volume: 0, valor: 0, pacotes: 0 };
-            resumo[key].volume += Number(p.m3VendaTotal || 0);
-            resumo[key].valor += Number(p.valorTotalWood || 0);
-            resumo[key].pacotes += Number(p.qtdPacotes || 0);
-        });
+    if (!itens.length) return alert('Nenhuma venda de madeira serrada neste período.');
+    const classes = {};
+    itens.forEach(r => (r.pacotes || []).forEach(p => {
+        const classe = classes[p.qualidade || 'Sem classe'] ||= { volume: 0, valor: 0, pacotes: 0 };
+        classe.volume += Number(p.m3VendaTotal || 0);
+        classe.valor += Number(p.valorTotalWood || 0);
+        classe.pacotes += Number(p.qtdPacotes || 0);
+    }));
+    const m3 = valor => `${R.numero(valor, 3)} m³`;
+    const totalVolume = itens.reduce((acc, r) => acc + volumeRomaneioHistorico(r), 0);
+    const totalValor = itens.reduce((acc, r) => acc + valorRomaneioHistorico(r), 0);
+    const listaClasses = Object.entries(classes).sort(([a], [b]) => a.localeCompare(b, 'pt-BR'));
+    const somaClasses = campo => listaClasses.reduce((acc, [, c]) => acc + c[campo], 0);
+    R.abrir({
+        ...comum,
+        titulo: 'Vendas de madeira serrada',
+        arquivo: `vendas-madeira-${inicio}-${fim}`,
+        kpis: [{ rotulo: 'Romaneios', valor: itens.length }, { rotulo: 'Volume', valor: m3(totalVolume) }, { rotulo: 'Total', valor: R.moeda(totalValor) }],
+        secoes: [
+            listaClasses.length ? { titulo: 'Por classe', colunas: ['Classe', { t: 'Pacotes', num: true }, { t: 'Volume', num: true }, { t: 'Valor da madeira', num: true }],
+                linhas: listaClasses.map(([classe, c]) => [classe, c.pacotes, m3(c.volume), R.moeda(c.valor)]),
+                total: ['Total', somaClasses('pacotes'), m3(somaClasses('volume')), R.moeda(somaClasses('valor'))],
+                nota: 'Só o valor da madeira. O total dos romaneios já vem com frete, nota e ajustes.' } : null,
+            { titulo: 'Por cliente', colunas: ['Cliente', { t: 'Romaneios', num: true }, { t: 'Volume', num: true }, { t: 'Valor', num: true }],
+                linhas: porCliente(itens, valorRomaneioHistorico).map(([nome, g]) => [nome, g.itens.length, m3(g.itens.reduce((acc, r) => acc + volumeRomaneioHistorico(r), 0)), R.moeda(g.valor)]),
+                total: ['Total', itens.length, m3(totalVolume), R.moeda(totalValor)] },
+            { titulo: 'Romaneios', colunas: ['Data', 'Romaneio', 'Cliente', { t: 'Volume', num: true }, { t: 'Valor', num: true }],
+                linhas: itens.map(r => [R.data(dataHistoricoIso(r, 'madeira')), r.numero || r.numeroCarga, r.cliente, m3(volumeRomaneioHistorico(r)), R.moeda(valorRomaneioHistorico(r))]),
+                total: [{ v: 'Total', colunas: 3 }, m3(totalVolume), R.moeda(totalValor)] }
+        ]
     });
-    const linhas = itens.map(r => {
-        const volume = (r.pacotes || []).reduce((acc, p) => acc + Number(p.m3VendaTotal || 0), 0);
-        const valor = Number(r.financeiro?.totalGeral || r.valorFinal || 0);
-        return `<tr><td>${formatarDataHistorico(r.logistica?.dataCarregamento || r.data || r.dataCriacao)}</td><td><strong>${r.numero || r.numeroCarga || '-'}</strong></td><td>${r.cliente || '-'}</td><td style="text-align:right;">${volume.toFixed(3)} m3</td><td style="text-align:right;">R$ ${valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td></tr>`;
-    }).join('');
-    const resumoHtml = Object.entries(resumo).map(([classe, r]) => `<tr><td>${classe}</td><td style="text-align:center;">${r.pacotes}</td><td style="text-align:right;">${r.volume.toFixed(3)} m3</td><td style="text-align:right;">R$ ${r.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</td></tr>`).join('');
-    window.DocActions.printHtml({ title: `Relatorio Madeira Serrada - ${periodo}`, contentHtml: `<div class="doc-title"><h1>Relatorio de Madeira Serrada</h1><p>${periodo}</p></div><h3>Resumo por classe</h3><table class="doc-table"><thead><tr><th>Classe</th><th>Pacotes</th><th>Volume</th><th>Valor Madeira</th></tr></thead><tbody>${resumoHtml}</tbody></table><h3>Cargas</h3><table class="doc-table"><thead><tr><th>Data</th><th>Romaneio</th><th>Cliente</th><th>Volume</th><th>Total</th></tr></thead><tbody>${linhas}</tbody></table><h2 style="text-align:right;">${itens.length} viagem(ns) | ${totalVolume.toFixed(3)} m3 | R$ ${totalValor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</h2>` });
 };
 
 window.fecharModalDetalhes = () => {

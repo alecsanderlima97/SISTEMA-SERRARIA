@@ -1908,13 +1908,13 @@ function renderizarEntradas() {
                 <small style="color:var(--text-muted);">Rom: ${en.romaneioNum || '-'}</small>
                 ${infoAutorHtml}
             </td>
-            <td><span class="badge" style="background:#555;">${en.placa}</span><br><small style="color:var(--text-muted);">${en.caminhao || '-'}</small></td>
+            <td><span class="badge" style="background:#e8edf2;color:#1f2937;">${en.placa}</span><br><small style="color:var(--text-muted);">${en.caminhao || '-'}</small></td>
             <td style="font-size: 0.9em;">
                 C: ${formatDecimalValue(en.comp)}m | L: ${formatDecimalValue(en.larg)}m <br>
                 A. Média: ${formatDecimalValue(en.mediaAltura)}m
             </td>
             <td>
-                <div style="font-size:1.1rem; color:var(--accent-color); font-weight:bold;">${en.volume.toFixed(2).replace('.', ',')} m³</div>
+                <div style="font-size:1.1rem; color:var(--accent-color); font-weight:bold;">${Number(en.volume || 0).toFixed(2).replace('.', ',')} m³</div>
                 ${financeiroHtml}
             </td>
             <td>
@@ -2011,7 +2011,7 @@ function renderizarDescarregamentos() {
             <td>${dtStr}<br><small style="color:var(--text-muted);">${en.horario || '-'}</small></td>
             <td><strong>${en.empreiteiroNome || en.fornecedor || '-'}</strong><br><small style="color:var(--text-muted);">Mato: ${en.mato || '-'}</small><br><small style="color:var(--text-muted);">Rom: ${en.romaneioNum || '-'}</small></td>
             <td style="font-size: 0.9em;">C: ${formatDecimalValue(en.comp)}m | L: ${formatDecimalValue(en.larg)}m<br>A. Média: ${formatDecimalValue(en.mediaAltura)}m</td>
-            <td><span class="badge" style="background:#555;">${en.placa || '-'}</span></td>
+            <td><span class="badge" style="background:#e8edf2;color:#1f2937;">${en.placa || '-'}</span></td>
             <td style="font-weight:bold; color:var(--accent-color);">${Number(en.volume || 0).toFixed(2).replace('.', ',')} m³</td>
             <td>${Number(en.valorDescargaM3 || 0).toLocaleString('pt-BR', {style:'currency', currency:'BRL'})}</td>
             <td style="font-weight:bold; color:#f59e0b;">${Number(en.totalDescarga || 0).toLocaleString('pt-BR', {style:'currency', currency:'BRL'})}</td>
@@ -2080,97 +2080,61 @@ function resumirMateriaPrimaEntradas(lista = []) {
         .join(' | ') || 'NAO INFORMADO';
 }
 
+// Quadro "Por matéria-prima", igual nos três relatórios de tora.
+function secaoMateriaPrimaEntradas(lista = []) {
+    const R = window.Relatorio;
+    const grupos = new Map();
+    lista.forEach(en => {
+        const nome = obterMateriaPrimaEntrada(en);
+        const grupo = grupos.get(nome) || { qtd: 0, volume: 0 };
+        grupo.qtd += 1;
+        grupo.volume += Number(en.volume || 0);
+        grupos.set(nome, grupo);
+    });
+    const volume = lista.reduce((sum, en) => sum + Number(en.volume || 0), 0);
+    return {
+        titulo: 'Por matéria-prima',
+        colunas: ['Matéria-prima', { t: 'Cargas', num: true }, { t: 'Volume', num: true }],
+        linhas: [...grupos.entries()].sort((a, b) => b[1].volume - a[1].volume).map(([nome, g]) => [nome, g.qtd, `${R.numero(g.volume)} m³`]),
+        total: ['Total', lista.length, `${R.numero(volume)} m³`]
+    };
+}
+const ordemCronologicaEntrada = (a, b) => `${a.data || ''}T${a.horario || '00:00'}`.localeCompare(`${b.data || ''}T${b.horario || '00:00'}`);
+
 window.gerarRelatorioDescarregamento = function() {
+    const R = window.Relatorio;
     const baseFiltrada = getDescargasFiltradas();
-    const listaBase = descargasSelecionadas.size
-        ? baseFiltrada.filter(en => descargasSelecionadas.has(en.id))
-        : baseFiltrada;
-    const lista = listaBase.sort((a,b) => new Date(a.data + 'T' + (a.horario || '00:00')) - new Date(b.data + 'T' + (b.horario || '00:00')));
+    const lista = (descargasSelecionadas.size ? baseFiltrada.filter(en => descargasSelecionadas.has(en.id)) : [...baseFiltrada]).sort(ordemCronologicaEntrada);
     if (lista.length === 0) {
         alert("Nenhum descarregamento encontrado. Selecione itens ou ajuste o periodo.");
         return;
     }
-
-    const totalVolume = lista.reduce((sum, en) => sum + (en.volume || 0), 0);
-    const totalValor = lista.reduce((sum, en) => sum + (en.totalDescarga || 0), 0);
-    const resumoMateriaPrima = resumirMateriaPrimaEntradas(lista);
-    const dataInicio = document.getElementById('filtroDescargaDataInicio')?.value;
-    const dataFim = document.getElementById('filtroDescargaDataFim')?.value;
-    const periodo = descargasSelecionadas.size
-        ? `${lista.length} descarregamento(s) selecionado(s)`
-        : (dataInicio || dataFim
-            ? `${dataInicio ? new Date(dataInicio + 'T12:00:00').toLocaleDateString('pt-BR') : 'Inicio'} a ${dataFim ? new Date(dataFim + 'T12:00:00').toLocaleDateString('pt-BR') : 'Fim'}`
-            : 'Periodo geral');
-
-    const rows = lista.map((en, index) => {
-        const dtStr = new Date(en.data + 'T12:00:00').toLocaleDateString('pt-BR');
-        const funcionario = en.criadoPor?.nome || en.usuarioNome || en.autorNome || '-';
-        const materiaPrima = obterMateriaPrimaEntrada(en);
-        return `
-            <tr>
-                <td style="text-align:center;">${index + 1}</td>
-                <td>${dtStr} ${en.horario || ''}</td>
-                <td>${funcionario}</td>
-                <td>${en.romaneioNum || '-'}</td>
-                <td><strong>${materiaPrima}</strong></td>
-                <td>${en.motorista || '-'}</td>
-                <td>${en.placa || '-'}</td>
-                <td style="text-align:right;">${(en.volume || 0).toFixed(2).replace('.', ',')} m³</td>
-                <td style="text-align:right;">${(en.valorDescargaM3 || 0).toLocaleString('pt-BR', {style:'currency', currency:'BRL'})}</td>
-                <td style="text-align:right; font-weight:bold;">${(en.totalDescarga || 0).toLocaleString('pt-BR', {style:'currency', currency:'BRL'})}</td>
-            </tr>
-        `;
-    }).join('');
-
-    const win = window.open('', '_blank');
-    win.document.write(`
-<html>
-<head>
-    <title>Relatorio de Descarregamento</title>
-    <style>
-        body { font-family: Arial, sans-serif; margin: 28px; color: #222; font-size: 12px; }
-        h1 { margin: 0; font-size: 18px; text-transform: uppercase; }
-        .muted { color: #666; margin-top: 4px; }
-        .summary { display: flex; gap: 12px; margin: 18px 0; }
-        .box { flex: 1; border: 1px solid #ccc; padding: 12px; text-align: center; }
-        .box strong { display:block; margin-top: 5px; font-size: 16px; }
-        .materials { border: 1px solid #ddd; background: #fff7d6; padding: 10px 12px; margin: -6px 0 16px; font-weight: bold; }
-        table { width: 100%; border-collapse: collapse; }
-        th, td { border: 1px solid #ccc; padding: 7px; }
-        th { background: #eee; text-align: left; }
-        .total td { font-weight: bold; background: #f3f4f6; }
-        .signatures { margin-top: 60px; display: flex; justify-content: space-around; }
-        .signature { width: 260px; border-top: 1px solid #000; padding-top: 6px; text-align: center; font-weight: bold; }
-    </style>
-</head>
-<body>
-    <h1>Relatorio de Descarregamento</h1>
-    <div class="muted">Periodo: <strong>${periodo}</strong> | Gerado em ${new Date().toLocaleString('pt-BR')}</div>
-    <div class="summary">
-        <div class="box">Registros<strong>${lista.length}</strong></div>
-        <div class="box">Volume Total<strong>${totalVolume.toFixed(2).replace('.', ',')} m³</strong></div>
-        <div class="box">Total a Pagar<strong>${totalValor.toLocaleString('pt-BR', {style:'currency', currency:'BRL'})}</strong></div>
-    </div>
-    <div class="materials">Materia-prima: ${resumoMateriaPrima}</div>
-    <table>
-        <thead>
-            <tr>
-                <th>N.</th><th>Data/Hora</th><th>Funcionario</th><th>Romaneio</th><th>Materia-prima</th><th>Motorista</th><th>Placa</th><th>Volume</th><th>Valor/m3</th><th>Total</th>
-            </tr>
-        </thead>
-        <tbody>
-            ${rows}
-            <tr class="total"><td colspan="7" style="text-align:right;">Total</td><td style="text-align:right;">${totalVolume.toFixed(2).replace('.', ',')} m³</td><td></td><td style="text-align:right;">${totalValor.toLocaleString('pt-BR', {style:'currency', currency:'BRL'})}</td></tr>
-        </tbody>
-    </table>
-    <div class="signatures">
-        <div class="signature">Responsavel</div>
-        <div class="signature">Funcionario</div>
-    </div>
-    <script>window.onload = function(){ window.print(); }</script>
-</body>
-</html>`);
-    win.document.close();
+    const totalVolume = lista.reduce((sum, en) => sum + Number(en.volume || 0), 0);
+    const totalValor = lista.reduce((sum, en) => sum + Number(en.totalDescarga || 0), 0);
+    const inicio = document.getElementById('filtroDescargaDataInicio')?.value || '';
+    const fim = document.getElementById('filtroDescargaDataFim')?.value || '';
+    R.abrir({
+        titulo: 'Relatório de descarregamento',
+        periodo: R.periodo(inicio, fim),
+        filtros: [descargasSelecionadas.size ? 'Só os descarregamentos marcados' : ''],
+        arquivo: `descarregamento-${inicio || lista[0].data}-a-${fim || lista[lista.length - 1].data}`,
+        paisagem: true,
+        kpis: [
+            { rotulo: 'Descarregamentos', valor: lista.length },
+            { rotulo: 'Volume', valor: `${R.numero(totalVolume)} m³` },
+            { rotulo: 'Total a pagar', valor: R.moeda(totalValor) }
+        ],
+        secoes: [
+            secaoMateriaPrimaEntradas(lista),
+            { titulo: 'Descarregamentos', colunas: ['Data', 'Romaneio', 'Funcionário', 'Matéria-prima', 'Motorista', 'Placa', { t: 'Volume', num: true }, { t: 'Preço/m³', num: true }, { t: 'Total', num: true }],
+                linhas: lista.map(en => [
+                    { v: R.data(en.data), sub: en.horario }, { v: en.romaneioNum, forte: true }, en.criadoPor?.nome || en.usuarioNome || en.autorNome,
+                    obterMateriaPrimaEntrada(en), en.motorista, en.placa, `${R.numero(en.volume)} m³`, R.moeda(en.valorDescargaM3), R.moeda(en.totalDescarga)
+                ]),
+                total: [{ v: 'Total', colunas: 6 }, `${R.numero(totalVolume)} m³`, '', R.moeda(totalValor)] }
+        ],
+        assinaturas: ['Responsável', 'Funcionário']
+    });
 };
 
 function atualizarPainelFechamento() {
@@ -2233,8 +2197,8 @@ function atualizarEstadoEdicaoFechamentoExtracao() {
     if (cancelar) cancelar.style.display = editando ? 'inline-flex' : 'none';
     if (salvar) {
         salvar.innerHTML = editando
-            ? '<i class="fa-solid fa-pen-to-square"></i> Atualizar Fechamento'
-            : '<i class="fa-solid fa-folder-plus"></i> Salvar Fechamento';
+            ? '<i class="fa-solid fa-pen-to-square"></i> Atualizar fechamento'
+            : '<i class="fa-solid fa-folder-plus"></i> Salvar fechamento';
     }
 }
 
@@ -2438,11 +2402,11 @@ function renderizarFechamentosSalvosExtracao() {
                             <small>${item.totalRegistros || 0} carga(s) / ${(Number(item.totalVolume || 0)).toFixed(2).replace('.', ',')} m3</small>
                         </div>
                         <div><small>Total</small><strong>${formatarMoedaEntrada(item.valorTotal)}</strong></div>
-                        <div><small>Pago</small><strong style="color:#4ade80;">${formatarMoedaEntrada(item.valorPago)}</strong></div>
-                        <div><small>Saldo</small><strong style="color:${Number(item.saldoRestante || 0) > 0 ? '#f87171' : '#4ade80'};">${formatarMoedaEntrada(item.saldoRestante)}</strong></div>
+                        <div><small>Pago</small><strong>${formatarMoedaEntrada(item.valorPago)}</strong></div>
+                        <div><small>Saldo</small><strong style="color:${Number(item.saldoRestante || 0) > 0 ? '#b91c1c' : '#15803d'} !important;">${formatarMoedaEntrada(item.saldoRestante)}</strong></div>
                         <div style="display:flex; justify-content:flex-end; align-items:center; gap:7px; flex-wrap:wrap;">
                             <span class="fechamento-status-badge ${classeStatusFechamento(status)}">${status}</span>
-                            <button type="button" class="btn-icon" onclick="window.visualizarFechamentoExtracao('${item.id}')" title="Visualizar"><i class="fa-solid fa-eye"></i></button>
+                            <button type="button" class="btn-icon" onclick="window.visualizarFechamentoExtracao('${item.id}')" title="Ver relatório" aria-label="Ver relatório"><i class="fa-solid fa-file-lines"></i></button>
                             <button type="button" class="btn-icon" onclick="window.editarFechamentoExtracao('${item.id}')" title="Editar fechamento" style="color:#38bdf8;"><i class="fa-solid fa-pen-to-square"></i></button>
                             <button type="button" class="btn-icon" onclick="window.registrarPagamentoFechamentoExtracao('${item.id}')" title="Registrar pagamento" style="color:#22c55e;"><i class="fa-solid fa-money-bill-transfer"></i></button>
                             <button type="button" class="btn-icon" onclick="window.excluirFechamentoExtracao('${item.id}')" title="Excluir fechamento" style="color:#f87171;"><i class="fa-solid fa-trash"></i></button>
@@ -2632,239 +2596,77 @@ window.quitarTodosFechamentosExtracaoPix = async function() {
 };
 
 window.visualizarFechamentoExtracao = function(id) {
-    const fechamento = (fechamentosSalvosExtracao.length ? fechamentosSalvosExtracao : obterFechamentosLocais()).find(item => item.id === id);
+    const fechamento = obterFechamentoExtracaoPorId(id);
     if (!fechamento) return alert('Fechamento nao encontrado.');
-
-    const periodo = `${fechamento.periodoInicio ? new Date(fechamento.periodoInicio + 'T12:00:00').toLocaleDateString('pt-BR') : '-'} a ${fechamento.periodoFim ? new Date(fechamento.periodoFim + 'T12:00:00').toLocaleDateString('pt-BR') : '-'}`;
-    const rows = (fechamento.itens || []).map((en, index) => `
-        <tr>
-            <td>${index + 1}</td>
-            <td>${en.data ? new Date(en.data + 'T12:00:00').toLocaleDateString('pt-BR') : '-'} ${en.horario || ''}</td>
-            <td>${en.romaneioNum || '-'}</td>
-            <td>${en.mato || '-'}</td>
-            <td>${en.materiaPrima || '-'}</td>
-            <td>${en.placa || '-'}</td>
-            <td style="text-align:right;">${Number(en.volume || 0).toFixed(2).replace('.', ',')} m3</td>
-            <td style="text-align:right;">${formatarMoedaEntrada(en.valorMetroEmpreiteiro)}</td>
-            <td style="text-align:right;">${formatarMoedaEntrada(en.totalEmpreiteiro)}</td>
-        </tr>
-    `).join('');
-    const pagamentos = (fechamento.pagamentos || []).map(p => `
-        <tr>
-            <td>${p.data ? new Date(p.data + 'T12:00:00').toLocaleDateString('pt-BR') : '-'}</td>
-            <td>${p.forma || '-'}</td>
-            <td>${p.observacao || '-'}</td>
-            <td style="text-align:right;">${formatarMoedaEntrada(p.valor)}</td>
-        </tr>
-    `).join('') || '<tr><td colspan="4">Nenhum pagamento registrado.</td></tr>';
-
-    const win = window.open('', '_blank');
-    win.document.write(`
-        <html>
-        <head>
-            <title>Fechamento - ${fechamento.pessoaNome}</title>
-            <style>
-                body { font-family: Arial, sans-serif; margin: 28px; color:#222; font-size:12px; }
-                h1 { margin:0; font-size:20px; text-transform:uppercase; }
-                .muted { color:#666; margin:4px 0 16px; }
-                .summary { display:grid; grid-template-columns: repeat(4, 1fr); gap:10px; margin:16px 0; }
-                .box { border:1px solid #bbb; padding:10px; border-radius:6px; text-align:center; }
-                .box strong { display:block; font-size:16px; margin-top:4px; }
-                table { width:100%; border-collapse:collapse; margin-top:12px; }
-                th, td { border:1px solid #ccc; padding:7px; }
-                th { background:#eee; text-align:left; }
-                .paid { color:#15803d; font-weight:bold; }
-                .saldo { color:#b91c1c; font-weight:bold; }
-            </style>
-        </head>
-        <body>
-            <h1>Fechamento de Extracao</h1>
-            <div class="muted">Pasta: <strong>${fechamento.pessoaNome}</strong> | Periodo: <strong>${periodo}</strong> | Status: <strong>${fechamento.status}</strong></div>
-            <div class="summary">
-                <div class="box">Cargas<strong>${fechamento.totalRegistros || 0}</strong></div>
-                <div class="box">Volume<strong>${Number(fechamento.totalVolume || 0).toFixed(2).replace('.', ',')} m3</strong></div>
-                <div class="box">Total<strong>${formatarMoedaEntrada(fechamento.valorTotal)}</strong></div>
-                <div class="box">Saldo<strong>${formatarMoedaEntrada(fechamento.saldoRestante)}</strong></div>
-            </div>
-            <p><strong>Materia-prima:</strong> ${fechamento.resumoMateriaPrima || '-'}</p>
-            <table><thead><tr><th>N.</th><th>Data</th><th>Romaneio</th><th>Mato</th><th>Materia-prima</th><th>Placa</th><th>Volume</th><th>R$/m3</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table>
-            <h2>Pagamentos</h2>
-            <table><thead><tr><th>Data</th><th>Forma</th><th>Observacao</th><th>Valor</th></tr></thead><tbody>${pagamentos}</tbody></table>
-            <script>window.onload = function(){ window.print(); }</script>
-        </body>
-        </html>
-    `);
-    win.document.close();
+    const R = window.Relatorio;
+    const itens = fechamento.itens || [];
+    const pagamentos = fechamento.pagamentos || [];
+    R.abrir({
+        titulo: 'Fechamento de extração',
+        periodo: R.periodo(fechamento.periodoInicio, fechamento.periodoFim),
+        filtros: [`Empreiteiro: ${fechamento.pessoaNome || '-'}`, `Situação: ${fechamento.status || obterStatusFechamento(fechamento.valorTotal, fechamento.valorPago)}`],
+        arquivo: `fechamento-${fechamento.pessoaNome || 'extracao'}-${fechamento.periodoInicio || ''}`,
+        kpis: [
+            { rotulo: 'Cargas', valor: fechamento.totalRegistros || itens.length },
+            { rotulo: 'Volume', valor: `${R.numero(fechamento.totalVolume)} m³` },
+            { rotulo: 'Total', valor: R.moeda(fechamento.valorTotal) },
+            { rotulo: 'Saldo a pagar', valor: R.moeda(fechamento.saldoRestante), nota: `Pago ${R.moeda(fechamento.valorPago)}` }
+        ],
+        paisagem: true,
+        secoes: [
+            itens.length ? secaoMateriaPrimaEntradas(itens) : null,
+            { titulo: 'Cargas', colunas: ['Data', 'Romaneio', 'Mato', 'Matéria-prima', 'Placa', { t: 'Volume', num: true }, { t: 'Preço/m³', num: true }, { t: 'Total', num: true }],
+                linhas: itens.map(en => [{ v: R.data(en.data), sub: en.horario }, { v: en.romaneioNum, forte: true }, en.mato, en.materiaPrima, en.placa, `${R.numero(en.volume)} m³`, R.moeda(en.valorMetroEmpreiteiro), R.moeda(en.totalEmpreiteiro)]),
+                total: [{ v: 'Total', colunas: 5 }, `${R.numero(fechamento.totalVolume)} m³`, '', R.moeda(fechamento.valorTotal)] },
+            { titulo: 'Pagamentos', colunas: ['Data', 'Forma', 'Observação', { t: 'Valor', num: true }],
+                linhas: pagamentos.map(p => [R.data(p.data), p.forma, p.observacao, R.moeda(p.valor)]),
+                total: pagamentos.length ? [{ v: 'Pago', colunas: 3 }, R.moeda(fechamento.valorPago)] : null,
+                vazio: 'Nenhum pagamento registrado.' }
+        ],
+        assinaturas: ['Responsável', 'Empreiteiro']
+    });
 };
 
 window.gerarRelatorioConsolidado = function() {
-    const selected = window.entradasAtuaisLista.filter(en => entradasSelecionadas.has(en.id));
+    const selected = window.entradasAtuaisLista.filter(en => entradasSelecionadas.has(en.id)).sort(ordemCronologicaEntrada);
     if (selected.length === 0) {
         alert("Nenhuma carga selecionada. Por favor, marque as cargas desejadas nos checkboxes da tabela para gerar o relatório.");
         return;
     }
-    
-    // Ordenar pela ordem cronológica
-    selected.sort((a,b) => new Date(a.data + 'T' + (a.horario || '00:00')) - new Date(b.data + 'T' + (b.horario || '00:00')));
-    
-    const count = selected.length;
-    const totalVolume = selected.reduce((sum, en) => sum + (en.volume || 0), 0);
-    const totalPay = selected.reduce((sum, en) => sum + (en.totalEmpreiteiro || 0), 0);
-    const resumoMateriaPrima = resumirMateriaPrimaEntradas(selected);
-    
-    const dataInicioInput = document.getElementById('filtroEntradasDataInicio')?.value;
-    const dataFimInput = document.getElementById('filtroEntradasDataFim')?.value;
-    
-    let periodoStr = "Consolidado Geral";
-    if (dataInicioInput || dataFimInput) {
-        const di = dataInicioInput ? new Date(dataInicioInput + 'T12:00:00').toLocaleDateString('pt-BR') : 'Início';
-        const df = dataFimInput ? new Date(dataFimInput + 'T12:00:00').toLocaleDateString('pt-BR') : 'Fim';
-        periodoStr = `${di} a ${df}`;
-    }
-    
-    let win = window.open('', '_blank');
-    
-    let tableRowsHtml = '';
-    selected.forEach((en, index) => {
-        const dtObj = new Date(en.data + 'T12:00:00');
-        const dtStr = dtObj.toLocaleDateString('pt-BR');
-        const vTotal = en.totalEmpreiteiro ? en.totalEmpreiteiro.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'}) : 'R$ 0,00';
-        const vMetro = en.valorMetroEmpreiteiro ? en.valorMetroEmpreiteiro.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'}) : 'R$ 0,00';
-        const materiaPrima = obterMateriaPrimaEntrada(en);
-        
-        tableRowsHtml += `
-            <tr>
-                <td style="text-align:center;">${index + 1}</td>
-                <td>${dtStr} ${en.horario || ''}</td>
-                <td style="font-weight:bold;">${en.romaneioNum || '-'}</td>
-                <td class="empreiteiro-cell"><strong>${en.empreiteiroNome || en.fornecedor || '-'}</strong></td>
-                <td class="mato-cell"><strong>${en.mato || '-'}</strong></td>
-                <td class="produto-cell"><strong>${materiaPrima}</strong></td>
-                <td>${en.motorista || '-'}</td>
-                <td style="text-align:center;">
-                    <span style="border: 1px solid #777; padding: 2px 5px; border-radius: 3px; font-family: monospace; font-size: 0.85em;">${en.placa}</span>
-                    <br><small style="color:#555;">${en.caminhao || '-'}</small>
-                </td>
-                <td style="text-align:center;">C: ${formatDecimalValue(en.comp)}m | L: ${formatDecimalValue(en.larg)}m | A: ${formatDecimalValue(en.mediaAltura)}m</td>
-                <td style="text-align:right; font-weight:bold; color:#27ae60;">${en.volume.toFixed(2).replace('.', ',')} m³</td>
-                <td style="text-align:right;">${vMetro}</td>
-                <td style="text-align:right; font-weight:bold; color:#2980b9;">${vTotal}</td>
-            </tr>
-        `;
+    const R = window.Relatorio;
+    // Mesma regra da tela: quem não é gerente vê a descarga, não o valor do empreiteiro.
+    const verEmpreiteiro = usuarioPodeVerFinanceiroEmpreiteiro();
+    const valorDe = en => Number((verEmpreiteiro ? en.totalEmpreiteiro : en.totalDescarga) || 0);
+    const precoDe = en => Number((verEmpreiteiro ? en.valorMetroEmpreiteiro : en.valorDescargaM3) || 0);
+    const totalVolume = selected.reduce((sum, en) => sum + Number(en.volume || 0), 0);
+    const total = selected.reduce((sum, en) => sum + valorDe(en), 0);
+    const inicio = document.getElementById('filtroEntradasDataInicio')?.value || '';
+    const fim = document.getElementById('filtroEntradasDataFim')?.value || '';
+    const nomes = [...new Set(selected.map(en => en.empreiteiroNome || en.fornecedor || '-'))];
+    const medidas = en => [['C', en.comp], ['L', en.larg], ['A', en.mediaAltura]].filter(([, v]) => Number(v)).map(([letra, v]) => `${letra} ${formatDecimalValue(v)}`).join(' · ');
+    R.abrir({
+        titulo: 'Fechamento de extração',
+        periodo: R.periodo(inicio || selected[0].data, fim || selected[selected.length - 1].data),
+        filtros: [nomes.length === 1 ? `Empreiteiro: ${nomes[0]}` : `${nomes.length} empreiteiros`],
+        arquivo: `fechamento-extracao-${nomes.length === 1 ? nomes[0] : 'geral'}-${inicio || selected[0].data}`,
+        paisagem: true,
+        kpis: [
+            { rotulo: 'Cargas', valor: selected.length },
+            { rotulo: 'Volume', valor: `${R.numero(totalVolume)} m³` },
+            { rotulo: verEmpreiteiro ? 'Total a pagar' : 'Total da descarga', valor: R.moeda(total) }
+        ],
+        secoes: [
+            secaoMateriaPrimaEntradas(selected),
+            { titulo: 'Cargas', colunas: ['Data', 'Romaneio', 'Empreiteiro', 'Mato', 'Matéria-prima', 'Veículo', 'Medidas (m)', { t: 'Volume', num: true }, { t: 'Preço/m³', num: true }, { t: 'Total', num: true }],
+                linhas: selected.map(en => [
+                    { v: R.data(en.data), sub: en.horario }, { v: en.romaneioNum, forte: true }, en.empreiteiroNome || en.fornecedor, en.mato, obterMateriaPrimaEntrada(en),
+                    { v: en.placa || en.caminhao, sub: [en.placa ? en.caminhao : '', en.motorista].filter(Boolean).join(' · ') }, medidas(en),
+                    `${R.numero(en.volume)} m³`, R.moeda(precoDe(en)), R.moeda(valorDe(en))
+                ]),
+                total: [{ v: 'Total', colunas: 7 }, `${R.numero(totalVolume)} m³`, '', R.moeda(total)] }
+        ],
+        assinaturas: ['Responsável', 'Empreiteiro']
     });
-    
-    win.document.write(`
-<html>
-<head>
-    <title>Fechamento de Extração - Empreiteiros</title>
-    <style>
-        body { font-family: Arial, sans-serif; margin: 30px; color: #333; font-size: 12px; }
-        .header-table { width: 100%; border-collapse: collapse; margin-bottom: 20px; border-bottom: 2px solid #000; padding-bottom: 10px; }
-        .logo-img { max-height: 60px; max-width: 220px; }
-        h1 { margin: 0; font-size: 18px; text-transform: uppercase; letter-spacing: 0.5px; }
-        h2 { margin: 5px 0 0 0; font-size: 13px; color: #555; font-weight: normal; }
-        .summary-box { display: flex; justify-content: space-between; background: #f9f9f9; border: 1px solid #ddd; border-radius: 6px; padding: 15px; margin-bottom: 20px; }
-        .summary-item { text-align: center; flex: 1; }
-        .summary-item:not(:last-child) { border-right: 1px solid #ddd; }
-        .summary-label { font-size: 11px; color: #666; text-transform: uppercase; }
-        .summary-value { font-size: 18px; font-weight: bold; margin-top: 5px; color: #2c3e50; }
-        table.records { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        table.records th { background: #f2f2f2; border: 1px solid #ccc; padding: 8px; font-weight: bold; text-align: left; font-size: 11px; text-transform: uppercase; }
-        table.records td { border: 1px solid #ccc; padding: 8px; font-size: 11px; }
-        table.records tr:nth-child(even) { background: #fafafa; }
-        .empreiteiro-cell strong, .mato-cell strong { display: block; font-size: 13px; color: #111; text-transform: uppercase; line-height: 1.25; }
-        .mato-cell { background: #fff7d6; }
-        .produto-cell { background: #eefdf4; color: #166534; }
-        .materials { border: 1px solid #ddd; background: #fff7d6; padding: 10px 12px; margin: -8px 0 16px; font-weight: bold; }
-        .total-row { font-weight: bold; background: #eef2f5 !important; font-size: 12px; }
-        .signatures { margin-top: 60px; display: flex; justify-content: space-around; }
-        .signature-line { text-align: center; width: 250px; border-top: 1px solid #000; padding-top: 6px; font-size: 11px; font-weight: bold; text-transform: uppercase; }
-        @media print {
-            body { margin: 15px; }
-            .summary-box { background: none; border: 1px solid #000; }
-            table.records th { background: #ddd !important; -webkit-print-color-adjust: exact; }
-            .total-row { background: #ddd !important; -webkit-print-color-adjust: exact; }
-        }
-    </style>
-</head>
-<body>
-    <table class="header-table">
-        <tr>
-            <td>
-                <img src="logo.png" alt="Logo Serraria" class="logo-img" onerror="this.style.display='none'">
-            </td>
-            <td style="text-align: right;">
-                <h1>Relatório de Fechamento de Extração</h1>
-                <h2>Período das Cargas: <strong>${periodoStr}</strong></h2>
-                <h2>Total de entradas neste relatório: <strong>${count}</strong></h2>
-                <h2 style="font-size: 11px; color: #888;">Gerado em: ${new Date().toLocaleString('pt-BR')}</h2>
-            </td>
-        </tr>
-    </table>
-
-    <div class="summary-box">
-        <div class="summary-item">
-            <div class="summary-label">Total de Cargas</div>
-            <div class="summary-value">${count} viagen(s)</div>
-        </div>
-        <div class="summary-item">
-            <div class="summary-label">Volume Total</div>
-            <div class="summary-value" style="color:#27ae60;">${totalVolume.toFixed(2).replace('.', ',')} m³</div>
-        </div>
-        <div class="summary-item">
-            <div class="summary-label">Valor Total Fechado</div>
-            <div class="summary-value" style="color:#2980b9;">${totalPay.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'})}</div>
-        </div>
-    </div>
-
-    <div class="materials">Materia-prima: ${resumoMateriaPrima}</div>
-
-    <table class="records">
-        <thead>
-            <tr>
-                <th style="width: 30px; text-align:center;">Nº</th>
-                <th style="width: 80px;">Data/Hora</th>
-                <th style="width: 80px; text-align:left;">Nº Romaneio</th>
-                <th>Empreiteiro</th>
-                <th>Mato</th>
-                <th>Materia-prima</th>
-                <th>Motorista</th>
-                <th style="width: 145px; text-align:center;">Veículo (Placa/Modelo)</th>
-                <th style="text-align:center;">Dimensões da Carga</th>
-                <th style="width: 70px; text-align:right;">Volume</th>
-                <th style="width: 80px; text-align:right;">Preço/m³</th>
-                <th style="width: 90px; text-align:right;">Total Geral</th>
-            </tr>
-        </thead>
-        <tbody>
-            ${tableRowsHtml}
-            <tr class="total-row">
-                <td colspan="9" style="text-align: right; text-transform: uppercase;"><strong>Consolidado Geral:</strong></td>
-                <td style="text-align: right; font-size:12px; color:#27ae60;">${totalVolume.toFixed(2).replace('.', ',')} m³</td>
-                <td></td>
-                <td style="text-align: right; font-size:12px; color:#2980b9;">${totalPay.toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'})}</td>
-            </tr>
-        </tbody>
-    </table>
-
-    <div class="signatures">
-        <div class="signature-line">
-            Assinatura do Responsável
-        </div>
-        <div class="signature-line">
-            Assinatura do Empreiteiro
-        </div>
-    </div>
-
-    <script>
-        window.onload = function() {
-            window.print();
-        }
-    </script>
-</body>
-</html>
-    `);
-    win.document.close();
 };
 
 function configurarSubmitEntrada() {
@@ -3056,7 +2858,7 @@ Largura: ${formatDecimalValue(en.larg)}m
 Alturas da Carroceria:
 ${alturasStr}
 Altura Média: ${formatDecimalValue(en.mediaAltura)}m
-Volume Total: ${en.volume.toFixed(2).replace('.', ',')}m³
+Volume Total: ${Number(en.volume || 0).toFixed(2).replace('.', ',')}m³
 
 --- FINANCEIRO ---
 ${financeiroDetalhe}
@@ -3174,7 +2976,7 @@ function gerarHtmlReciboEntrada(en) {
 <h3><strong>TOTAL DESCARGA:</strong> R$ ${(en.totalDescarga || 0).toFixed(2)}</h3>`;
     return `
         <div class="doc-header"><div><img src="logo.png" alt="Serraria" class="doc-logo" onerror="this.style.display='none'"><div style="margin-top:10px; color:#334155; font-size:13px;"><strong>Recibo de Entrada de Toras</strong></div></div><div class="doc-title"><h1>Entrada</h1><p><strong>Romaneio ${en.romaneioNum || 'N/A'}</strong></p></div></div>
-        <div class="doc-grid"><div class="doc-card"><h3>Dados Gerais</h3><p><strong>Empreiteiro:</strong> ${en.empreiteiroNome || en.fornecedor || 'N/A'}</p><p><strong>Produto:</strong> ${en.produtoCarga || 'N/A'}</p><p><strong>Mato:</strong> ${en.mato || 'N/A'}</p><p><strong>Motorista:</strong> ${en.motorista || 'N/A'}</p><p><strong>Data/Hora:</strong> ${dtStr} ${en.horario || ''}</p><p><strong>Veiculo:</strong> ${en.caminhao || 'N/A'} - ${en.placa || '-'}</p></div><div class="doc-card"><h3>Medidas</h3><p><strong>Comprimento:</strong> ${formatDecimalValue(en.comp)}m</p><p><strong>Largura:</strong> ${formatDecimalValue(en.larg)}m</p><p><strong>Altura media:</strong> ${formatDecimalValue(en.mediaAltura)}m</p><p><strong>Volume:</strong> <span class="doc-total">${en.volume.toFixed(2).replace('.', ',')} m3</span></p></div></div>
+        <div class="doc-grid"><div class="doc-card"><h3>Dados Gerais</h3><p><strong>Empreiteiro:</strong> ${en.empreiteiroNome || en.fornecedor || 'N/A'}</p><p><strong>Produto:</strong> ${en.produtoCarga || 'N/A'}</p><p><strong>Mato:</strong> ${en.mato || 'N/A'}</p><p><strong>Motorista:</strong> ${en.motorista || 'N/A'}</p><p><strong>Data/Hora:</strong> ${dtStr} ${en.horario || ''}</p><p><strong>Veiculo:</strong> ${en.caminhao || 'N/A'} - ${en.placa || '-'}</p></div><div class="doc-card"><h3>Medidas</h3><p><strong>Comprimento:</strong> ${formatDecimalValue(en.comp)}m</p><p><strong>Largura:</strong> ${formatDecimalValue(en.larg)}m</p><p><strong>Altura media:</strong> ${formatDecimalValue(en.mediaAltura)}m</p><p><strong>Volume:</strong> <span class="doc-total">${Number(en.volume || 0).toFixed(2).replace('.', ',')} m3</span></p></div></div>
         ${en.observacaoCarga ? `<div class="doc-note"><strong>Observacao da carga:</strong><br>${en.observacaoCarga}</div>` : ''}
         <div class="doc-note">${reciboFinanceiro}</div>
         <div class="doc-signatures"><div>Assinatura</div><div>Conferencia</div></div>`;
@@ -3227,7 +3029,7 @@ window.imprimirEntrada = function(id) {
 <p><strong>Data/Hora:</strong> ${dtStr} ${en.horario || ''}</p>
 <p><strong>Veículo:</strong> ${en.caminhao || 'N/A'} - Placa: ${en.placa}</p>
 <table><tr><th>Comprimento</th><th>Largura</th><th>Altura Média</th><th>Volume (m³)</th></tr>
-<tr><td>${formatDecimalValue(en.comp)}m</td><td>${formatDecimalValue(en.larg)}m</td><td>${formatDecimalValue(en.mediaAltura)}m</td><td><strong>${en.volume.toFixed(2).replace('.', ',')}</strong></td></tr></table>
+<tr><td>${formatDecimalValue(en.comp)}m</td><td>${formatDecimalValue(en.larg)}m</td><td>${formatDecimalValue(en.mediaAltura)}m</td><td><strong>${Number(en.volume || 0).toFixed(2).replace('.', ',')}</strong></td></tr></table>
 ${reciboFinanceiro}
 <br><br><br>
 <div style="text-align:center; width: 300px; border-top: 1px solid #000; margin: 0 auto;">Assinatura</div>

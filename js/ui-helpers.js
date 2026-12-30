@@ -358,7 +358,7 @@ function prepararTabelaParaCelular(table) {
 }
 
 function aplicarColunasAcoesFixas() {
-    document.querySelectorAll('table').forEach(table => {
+    document.querySelectorAll('table:not(.rel table)').forEach(table => {
         fixarColunaAcoesTabela(table);
         prepararTabelaParaCelular(table);
     });
@@ -369,7 +369,7 @@ function inicializarTabelasOrdenaveis() {
     window.__orqTabelasOrdenaveisAtivas = true;
     injetarEstilosTabelaOrdenavel();
     const aplicar = () => {
-        document.querySelectorAll('table').forEach(tornarTabelaOrdenavel);
+        document.querySelectorAll('table:not(.rel table)').forEach(tornarTabelaOrdenavel);
         aplicarColunasAcoesFixas();
     };
     aplicar();
@@ -378,7 +378,7 @@ function inicializarTabelasOrdenaveis() {
 }
 
 window.reinicializarTabelasOrdenaveis = function() {
-    document.querySelectorAll('table').forEach(table => {
+    document.querySelectorAll('table:not(.rel table)').forEach(table => {
         table.dataset.orqSortableReady = '';
         tornarTabelaOrdenavel(table);
     });

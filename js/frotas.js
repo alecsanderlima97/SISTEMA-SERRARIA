@@ -896,9 +896,7 @@ function renderizarFrota() {
                         <summary title="Mais opções" aria-label="Mais opções"><i class="fa-solid fa-ellipsis"></i></summary>
                         <div class="frc-menu">
                             <button type="button" onclick="window.registrarRelatoFrota('${v.id}')"><i class="fa-solid fa-comment-medical"></i> Relatar problema</button>
-                            <button type="button" onclick="window.imprimirRelatorioGeralFrota('${v.id}')"><i class="fa-solid fa-file-lines"></i> Relatório</button>
-                            <button type="button" onclick="window.baixarPdfRelatorioGeralFrota('${v.id}')"><i class="fa-solid fa-file-pdf"></i> Baixar PDF</button>
-                            <button type="button" onclick="window.enviarWhatsappRelatorioGeralFrota('${v.id}')"><i class="fa-brands fa-whatsapp"></i> Enviar no WhatsApp</button>
+                            <button type="button" onclick="window.verRelatorioVeiculoFrota('${v.id}')"><i class="fa-solid fa-file-lines"></i> Ver relatório</button>
                             <button type="button" onclick="window.imprimirQrFrota('${v.id}')"><i class="fa-solid fa-qrcode"></i> Etiqueta QR</button>
                             <button type="button" onclick="window.editarVeiculo('${v.id}')"><i class="fa-solid fa-pen-to-square"></i> Editar</button>
                             <button type="button" class="frc-perigo" onclick="window.excluirVeiculo('${v.id}')"><i class="fa-solid fa-trash-can"></i> Excluir</button>
@@ -964,46 +962,37 @@ window.resolverRelatosFrota = async function(veiculoId) {
     renderizarFrota();
 };
 
-window.frotaDocActions = {
-    current: null,
-    setRelatorioGeral(veiculoId) {
-        const v = frota.find(item => item.id === veiculoId);
-        if (!v) return;
-        const abs = abastecimentos.filter(a => a.veiculoId === veiculoId);
-        const mans = manutencoes.filter(m => m.veiculoId === veiculoId);
-        const relatos = relatosFrota.filter(r => r.veiculoId === veiculoId);
-        const nomeFrota = [v.modelo, v.placa].filter(Boolean).join(' - ');
-        this.current = {
-            title: `${nomeFrota || 'Frota'} - Relatorio Geral`,
-            filename: `${nomeFrota || `frota-${veiculoId}`} - relatorio geral`,
-            contentHtml: `
-                <div class="doc-header"><div><img src="logo.png" alt="Serraria" class="doc-logo" onerror="this.style.display='none'"></div><div class="doc-title"><h1>${nomeFrota || 'Frota'} - Relatorio Geral</h1><p>Maquina / veiculo</p></div></div>
-                <div class="doc-grid"><div class="doc-card"><h3>Veiculo</h3><p><strong>Codigo:</strong> ${garantirCodigoFrota(v)}</p><p><strong>Setor:</strong> ${v.grupo}</p><p><strong>Ano:</strong> ${v.ano || '-'}</p></div><div class="doc-card"><h3>Totais</h3><p><strong>Abastecimentos:</strong> <span class="doc-money">${formatarMoedaFrota(abs.reduce((acc, a) => acc + Number(a.total || 0), 0))}</span></p><p><strong>Manutencoes:</strong> <span class="doc-money">${formatarMoedaFrota(mans.reduce((acc, m) => acc + Number(m.totalPecas || 0), 0))}</span></p><p><strong>Relatos:</strong> ${relatos.length}</p></div></div>
-                <table class="doc-table"><thead><tr><th>Tipo</th><th>Data</th><th>Descricao</th><th>Valor</th></tr></thead><tbody>
-                    ${abs.map(a => `<tr><td>Abastecimento</td><td>${formatarDataFrota(a.data)}</td><td>${tipoAbastecimentoLabel(a.tipo)} - ${a.qtd || 0}L</td><td class="doc-money">${formatarMoedaFrota(a.total)}</td></tr>`).join('')}
-                    ${mans.map(m => `<tr><td>Manutencao</td><td>${formatarDataFrota(m.data)}</td><td>${m.tipo || '-'} - ${m.observacao || '-'}</td><td class="doc-money">${formatarMoedaFrota(m.totalPecas)}</td></tr>`).join('')}
-                    ${relatos.map(r => `<tr><td>Relato</td><td>${formatarDataFrota(r.data)}</td><td>${r.relato || '-'}</td><td>-</td></tr>`).join('')}
-                </tbody></table>`
-        };
-    },
-    print() { if (this.current) window.DocActions.printHtml(this.current); },
-    pdf() { if (this.current) window.DocActions.downloadPdf(this.current); },
-    whatsapp() { if (this.current) window.DocActions.sendWhatsApp({ title: this.current.title, filename: this.current.filename, contentHtml: this.current.contentHtml, message: `Segue o ${this.current.title}.` }); }
-};
-
-window.imprimirRelatorioGeralFrota = function(veiculoId) {
-    window.frotaDocActions.setRelatorioGeral(veiculoId);
-    window.frotaDocActions.print();
-};
-
-window.baixarPdfRelatorioGeralFrota = function(veiculoId) {
-    window.frotaDocActions.setRelatorioGeral(veiculoId);
-    window.frotaDocActions.pdf();
-};
-
-window.enviarWhatsappRelatorioGeralFrota = function(veiculoId) {
-    window.frotaDocActions.setRelatorioGeral(veiculoId);
-    window.frotaDocActions.whatsapp();
+window.verRelatorioVeiculoFrota = function(veiculoId) {
+    const v = frota.find(item => item.id === veiculoId);
+    if (!v) return;
+    const R = window.Relatorio;
+    const recentes = lista => lista.filter(x => x.veiculoId === veiculoId).sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')));
+    const abs = recentes(abastecimentos);
+    const mans = recentes(manutencoes);
+    const relatos = recentes(relatosFrota);
+    const soma = (lista, campo) => lista.reduce((acc, x) => acc + Number(x[campo] || 0), 0);
+    const nome = [v.modelo, v.placa].filter(Boolean).join(' - ') || 'Veículo';
+    const litros = valor => `${R.numero(valor, Number.isInteger(Number(valor)) ? 0 : 2)} L`;
+    const diesel = abs.filter(a => a.tipo !== 'LUBRIFICANTE');
+    R.abrir({
+        titulo: nome,
+        periodo: 'Histórico completo',
+        filtros: [`Código ${garantirCodigoFrota(v)}`, v.grupo ? `Setor: ${v.grupo}` : '', v.ano ? `Ano ${v.ano}` : '', v.motorista ? `Motorista: ${v.motorista}` : ''],
+        arquivo: `frota-${nome}`,
+        kpis: [
+            { rotulo: 'Custo total', valor: R.moeda(soma(abs, 'total') + soma(mans, 'totalPecas')) },
+            { rotulo: 'Abastecimentos', valor: R.moeda(soma(abs, 'total')), nota: `${litros(soma(diesel, 'qtd'))} de diesel` },
+            { rotulo: 'Peças em manutenções', valor: R.moeda(soma(mans, 'totalPecas')), nota: `${mans.length} manutenção(ões)` },
+            { rotulo: 'Problemas relatados', valor: relatos.length, nota: `${relatos.filter(r => r.status !== 'RESOLVIDO').length} em aberto` }
+        ],
+        secoes: [
+            { titulo: 'Manutenções', colunas: ['Data', 'Tipo', 'Serviço', { t: 'Peças', num: true }], linhas: mans.map(m => [R.data(m.data), m.tipo, m.observacao, R.moeda(m.totalPecas)]),
+                total: mans.length ? [{ v: 'Total', colunas: 3 }, R.moeda(soma(mans, 'totalPecas'))] : null, vazio: 'Nenhuma manutenção lançada.' },
+            { titulo: 'Abastecimentos', colunas: ['Data', 'Tipo', { t: 'Quantidade', num: true }, { t: 'Horímetro/KM', num: true }, { t: 'Valor', num: true }], linhas: abs.map(a => [R.data(a.data), tipoAbastecimentoLabel(a.tipo), litros(a.qtd || 0), a.horimetro ? R.numero(a.horimetro, 0) : '-', R.moeda(a.total)]),
+                total: abs.length ? [{ v: 'Total', colunas: 4 }, R.moeda(soma(abs, 'total'))] : null, vazio: 'Nenhum abastecimento lançado.' },
+            relatos.length ? { titulo: 'Problemas relatados', colunas: ['Data', 'Relato', 'Situação'], linhas: relatos.map(r => [R.data(r.data), r.relato, r.status === 'RESOLVIDO' ? { v: 'Resolvido', cor: 'verde' } : { v: 'Em aberto', cor: 'laranja' }]) } : null
+        ]
+    });
 };
 
 // Download/visualizacao do documento anexo. Aceita URL local/publica ou base64 legado.

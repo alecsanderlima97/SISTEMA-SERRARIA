@@ -489,209 +489,6 @@ body .app-version-footer {
     }
 }
 
-/* =====================================================================
-   Fluxo do Patio no celular: uma lista por classe, leitura de vendedor
-   Verde so na 1a classe; botoes com cores proprias; linhas separadoras.
-   ===================================================================== */
-@media (max-width: 760px) {
-    #producaoPatioCards .fp-classe {
-        display: block !important;
-        margin: 0 0 18px !important;
-        padding: 0 0 10px !important;
-        border: 2px solid var(--fp-cor) !important;
-        border-radius: 12px !important;
-        background: var(--fp-cor-bg) !important;
-        overflow: hidden;
-    }
-
-    #producaoPatioCards .fp-classe + .fp-classe {
-        border-top: 2px solid var(--fp-cor) !important;
-        padding-top: 0 !important;
-        margin-top: 0 !important;
-    }
-
-    #producaoPatioCards .fp-classe-tit {
-        display: flex !important;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        flex-wrap: wrap;
-        margin: 0 0 10px !important;
-        padding: 10px 12px !important;
-        background: var(--fp-cor) !important;
-    }
-
-    #producaoPatioCards .fp-classe-tit .fp-badge {
-        background: transparent !important;
-        border: 0 !important;
-        color: #ffffff !important;
-        font-size: 1rem !important;
-        font-weight: 800 !important;
-        letter-spacing: .04em;
-        padding: 0 !important;
-    }
-
-    #producaoPatioCards .fp-classe-total {
-        color: #ffffff !important;
-        font-size: .82rem !important;
-        font-weight: 600;
-    }
-
-    /* 2a classe: amarelo pede texto escuro */
-    #producaoPatioCards .fp-classe-n2 .fp-classe-tit .fp-badge,
-    #producaoPatioCards .fp-classe-n2 .fp-classe-total {
-        color: #422006 !important;
-    }
-
-    #producaoPatioCards .fp-classe-lista {
-        display: grid;
-        gap: 10px;
-        padding: 0 8px;
-    }
-
-    #producaoPatioCards .fp-grupo {
-        border-top: 0 !important;
-        border: 1px solid rgba(68, 51, 28, .25) !important;
-        border-radius: 10px !important;
-        background: #f6ead2 !important;
-        padding: 10px !important;
-    }
-
-    #producaoPatioCards .fp-grupo-head {
-        align-items: flex-start !important;
-        padding-bottom: 8px !important;
-        margin-bottom: 4px !important;
-        border-bottom: 2px solid rgba(68, 51, 28, .25) !important;
-    }
-
-    #producaoPatioCards .fp-grupo-titulo {
-        display: grid;
-        gap: 2px;
-        min-width: 0;
-    }
-
-    #producaoPatioCards .fp-cubagem {
-        font-size: 1.15rem !important;
-        font-weight: 700 !important;
-        color: #1c1917 !important;
-    }
-
-    #producaoPatioCards .fp-grupo-total {
-        font-size: .86rem;
-        color: #44403c;
-    }
-
-    #producaoPatioCards .fp-grupo-total b,
-    #producaoPatioCards .fp-qtd b {
-        color: #1c1917;
-        font-weight: 700;
-    }
-
-    /* Botao de nova configuracao: neutro, nao verde */
-    #producaoPatioCards .btn-fluxo-mais-cubagem {
-        background: #292524 !important;
-        border: 0 !important;
-        color: #ffffff !important;
-        width: 36px !important;
-        height: 36px !important;
-        flex: 0 0 36px !important;
-        font-size: 1.2rem !important;
-    }
-
-    #producaoPatioCards .fp-pacote {
-        display: grid !important;
-        grid-template-columns: 24px minmax(0, 1fr);
-        gap: 6px 10px !important;
-        padding: 10px 0 10px 10px !important;
-        border-left: 4px solid var(--fp-cor) !important;
-        border-top: 0 !important;
-    }
-
-    #producaoPatioCards .fp-pacote + .fp-pacote {
-        border-top: 1px solid rgba(68, 51, 28, .22) !important;
-    }
-
-    #producaoPatioCards .fp-pacote input {
-        accent-color: #292524 !important;
-        width: 20px !important;
-        height: 20px !important;
-        margin-top: 2px !important;
-    }
-
-    #producaoPatioCards .fp-pacote.is-selected {
-        background: rgba(29, 78, 216, .08);
-        border-radius: 6px;
-    }
-
-    #producaoPatioCards .fp-formula {
-        display: grid !important;
-        gap: 3px;
-        white-space: normal !important;
-        overflow: visible !important;
-    }
-
-    #producaoPatioCards .fp-config {
-        font-size: .92rem;
-        font-weight: 600;
-        color: #1c1917;
-    }
-
-    #producaoPatioCards .fp-formula .fp-qtd {
-        display: block !important;
-        font-size: .82rem !important;
-        color: #57534e !important;
-        margin: 0 !important;
-    }
-
-    #producaoPatioCards .fp-acoes {
-        grid-column: 1 / -1;
-        display: grid !important;
-        grid-template-columns: 44px 44px 1fr 1fr;
-        gap: 6px !important;
-        margin: 0 !important;
-    }
-
-    #producaoPatioCards .fp-acoes button {
-        width: 100% !important;
-        height: 36px !important;
-        min-height: 36px !important;
-        border-radius: 8px !important;
-        font-size: .85rem !important;
-        font-weight: 600 !important;
-        padding: 0 6px !important;
-    }
-
-    #producaoPatioCards .fp-btn-qtd {
-        background: #f5f5f4 !important;
-        border: 1.5px solid #57534e !important;
-        color: #292524 !important;
-    }
-
-    #producaoPatioCards .fp-btn-editar {
-        background: #eff6ff !important;
-        border: 1.5px solid #1d4ed8 !important;
-        color: #1d4ed8 !important;
-    }
-
-    #producaoPatioCards .fp-btn-excluir {
-        background: #fef2f2 !important;
-        border: 1.5px solid #b91c1c !important;
-        color: #b91c1c !important;
-    }
-
-    #producaoPatioCards .fp-grupo-foot {
-        margin-top: 8px !important;
-        padding-top: 8px;
-        border-top: 1px dashed rgba(68, 51, 28, .3);
-    }
-
-    #producaoPatioCards .fp-excluir {
-        background: #fef2f2 !important;
-        border: 1.5px solid #b91c1c !important;
-        color: #b91c1c !important;
-        font-weight: 600 !important;
-    }
-}
 
 /* Fluxo do Patio aberto: ocupa a tela sozinho (sem pedacos do Inicio) para qualquer usuario */
 body.fluxo-patio-foco #view-dashboard > :not(#panelProducaoPatio) {
@@ -702,140 +499,15 @@ body.fluxo-patio-foco #view-dashboard #panelProducaoPatio {
     margin-top: 0 !important;
 }
 
-/* Linha do pacote: quantidade de pacotes e configuracao em destaque; pecas e m3 como detalhe */
-@media (max-width: 760px) {
-    #producaoPatioCards .fp-linha-principal {
-        display: flex;
-        align-items: baseline;
-        flex-wrap: wrap;
-        gap: 4px 12px;
-    }
 
-    #producaoPatioCards .fp-qtd-pacotes {
-        font-size: 1.05rem;
-        color: #1c1917;
-    }
 
-    #producaoPatioCards .fp-qtd-pacotes b {
-        font-size: 1.35rem;
-        font-weight: 800;
-    }
-
-    #producaoPatioCards .fp-config {
-        font-size: 1.15rem !important;
-        font-weight: 700 !important;
-        color: #1c1917 !important;
-        letter-spacing: .01em;
-    }
-
-    #producaoPatioCards .fp-am {
-        font-size: .62em;
-        font-weight: 700;
-        vertical-align: super;
-        margin-left: 1px;
-    }
-
-    #producaoPatioCards .fp-formula .fp-qtd {
-        font-size: .76rem !important;
-        color: #78716c !important;
-    }
-}
-
-/* =====================================================================
-   Controle de Producao Geral: lista por classe > cubagem (maior p/ menor)
-   Mesma leitura do Fluxo do Patio, com mais detalhe. Desktop e celular.
-   ===================================================================== */
-#listaItensPatioTemp { display: grid; gap: 16px; }
-#listaItensPatioTemp .cp-vazio { padding: 28px; text-align: center; color: #78716c; border: 1px dashed rgba(68,51,28,.3); border-radius: 10px; }
-#listaItensPatioTemp .fp-classe-n1 { --fp-cor: #16a34a; --fp-cor-bg: #dcfce7; }
-#listaItensPatioTemp .fp-classe-n2 { --fp-cor: #eab308; --fp-cor-bg: #fef9c3; }
-#listaItensPatioTemp .fp-classe-n3 { --fp-cor: #dc2626; --fp-cor-bg: #fee2e2; }
-#listaItensPatioTemp .cp-classe { border: 2px solid var(--fp-cor); border-radius: 12px; background: var(--fp-cor-bg); overflow: hidden; }
-#listaItensPatioTemp .fp-classe-tit { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 10px 14px; background: var(--fp-cor); color: #fff; }
-#listaItensPatioTemp .fp-classe-badge { font-weight: 800; font-size: 1rem; letter-spacing: .04em; }
-#listaItensPatioTemp .fp-classe-tot { font-size: .88rem; font-weight: 600; }
-#listaItensPatioTemp .fp-classe-n2 .fp-classe-tit { color: #422006; }
-#listaItensPatioTemp .fp-classe-lista { display: grid; gap: 10px; padding: 10px; }
-#listaItensPatioTemp .cp-grupo { background: #f6ead2; border: 1px solid rgba(68,51,28,.25); border-radius: 10px; padding: 10px 12px; }
-#listaItensPatioTemp .cp-grupo-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 2px solid rgba(68,51,28,.25); }
-#listaItensPatioTemp .fp-cubagem { font-size: 1.2rem; font-weight: 700; color: #1c1917; }
-#listaItensPatioTemp .fp-grupo-total { font-size: .88rem; color: #44403c; }
-#listaItensPatioTemp .fp-grupo-total b, #listaItensPatioTemp .fp-classe-tot b { font-weight: 800; }
-#listaItensPatioTemp .cp-grupo-acoes { display: flex; gap: 6px; flex-wrap: wrap; }
-#listaItensPatioTemp .cp-btn-texto { height: 34px; padding: 0 10px; border-radius: 8px; font-size: .82rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
-#listaItensPatioTemp .cp-btn-azul, #listaItensPatioTemp .fp-btn-editar { background: #eff6ff; border: 1.5px solid #1d4ed8; color: #1d4ed8; }
-#listaItensPatioTemp .cp-btn-vermelho, #listaItensPatioTemp .fp-btn-excluir { background: #fef2f2; border: 1.5px solid #b91c1c; color: #b91c1c; }
-#listaItensPatioTemp .cp-linha { display: grid; grid-template-columns: 26px minmax(0,1fr) auto; align-items: center; gap: 8px 12px; padding: 10px 0 10px 10px; border-left: 4px solid var(--fp-cor); }
-#listaItensPatioTemp .cp-linha + .cp-linha { border-top: 1px solid rgba(68,51,28,.22); }
-#listaItensPatioTemp .cp-linha.patio-linha-editando { background: rgba(29,78,216,.08); border-radius: 6px; }
-#listaItensPatioTemp .cp-sel input { width: 20px; height: 20px; accent-color: #292524; cursor: pointer; }
-#listaItensPatioTemp .fp-linha-principal { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; }
-#listaItensPatioTemp .fp-qtd-pacotes { font-size: 1.05rem; color: #1c1917; }
-#listaItensPatioTemp .fp-qtd-pacotes b { font-size: 1.4rem; font-weight: 800; }
-#listaItensPatioTemp .fp-config { font-size: 1.15rem; font-weight: 700; color: #1c1917; }
-#listaItensPatioTemp .fp-am { font-size: .7em; font-weight: 600; vertical-align: super; margin-left: 1px; }
-#listaItensPatioTemp .fp-qtd { font-size: .84rem; color: #57534e; margin-top: 2px; }
-#listaItensPatioTemp .cp-un { color: #78716c; }
-#listaItensPatioTemp .cp-etiqueta { font-size: .74rem; font-weight: 700; color: #0f766e; background: rgba(15,118,110,.1); border-radius: 999px; padding: 2px 8px; }
-#listaItensPatioTemp .cp-uso { margin-top: 4px; color: #0f766e; font-size: .76rem; font-weight: 700; }
-#listaItensPatioTemp .cp-acoes { display: flex; gap: 6px; }
-#listaItensPatioTemp .cp-acoes button { min-width: 40px; height: 36px; border-radius: 8px; font-size: .88rem; font-weight: 700; cursor: pointer; padding: 0 8px; }
-#listaItensPatioTemp .fp-btn-qtd { background: #f5f5f4; border: 1.5px solid #57534e; color: #292524; }
-#listaItensPatioTemp .cp-btn-etiqueta { background: #f0fdfa; border: 1.5px solid #0f766e; color: #0f766e; }
-#listaItensPatioTemp button:focus-visible { outline: 2px solid #1d4ed8; outline-offset: 2px; }
-
-@media (max-width: 760px) {
-    #listaItensPatioTemp .fp-classe-lista { padding: 8px; }
-    #listaItensPatioTemp .cp-grupo { padding: 10px; }
-    #listaItensPatioTemp .cp-grupo-acoes { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
-    #listaItensPatioTemp .cp-btn-texto { justify-content: center; }
-    #listaItensPatioTemp .cp-linha { grid-template-columns: 24px minmax(0,1fr); }
-    #listaItensPatioTemp .cp-acoes { grid-column: 1 / -1; display: grid; grid-template-columns: 40px 40px repeat(3, minmax(0,1fr)); gap: 5px; }
-    #listaItensPatioTemp .cp-acoes button { width: 100%; min-width: 0; padding: 0 2px; font-size: .78rem; white-space: nowrap; }
-    #listaItensPatioTemp .cp-acoes button i { display: none; }
-    #listaItensPatioTemp .fp-config { font-size: 1.1rem; }
-    .patio-selection-toolbar { flex-wrap: wrap; }
-    .patio-selection-toolbar #btnEditarSelecionadosPatio { margin-left: 0 !important; }
-}
-
-@media print {
-    #listaItensPatioTemp .cp-classe { break-inside: avoid; }
-}
 
 /* Controle de Producao no celular: menos moldura, mais conteudo */
 @media (max-width: 760px) {
     #modalControleProducao.modal-v2 { padding: 0 !important; }
     #modalControleProducao .modal-content-v2 { padding: 8px 6px !important; border-radius: 0 !important; }
-    #modalControleProducao .glass-panel:has(#listaItensPatioTemp) { padding: 10px 6px !important; }
-    #listaItensPatioTemp, #listaItensPatioTemp * { min-width: 0; box-sizing: border-box; }
-    #listaItensPatioTemp { gap: 12px; }
-    #listaItensPatioTemp .fp-classe-tit { padding: 8px 10px; }
-    #listaItensPatioTemp .fp-classe-lista { padding: 6px 4px; gap: 8px; }
-    #listaItensPatioTemp .cp-grupo { padding: 8px 8px 4px; }
-    #listaItensPatioTemp .cp-grupo-topo { flex-wrap: nowrap; align-items: center; gap: 6px; padding-bottom: 6px; }
-    #listaItensPatioTemp .cp-grupo-topo > div:first-child { flex: 1 1 auto; }
-    #listaItensPatioTemp .fp-cubagem { font-size: 1.08rem; }
-    #listaItensPatioTemp .fp-grupo-total { font-size: .8rem; }
-    #listaItensPatioTemp .cp-grupo-acoes { width: auto; display: flex; flex: 0 0 auto; gap: 4px; }
-    #listaItensPatioTemp .cp-btn-texto { height: 32px; padding: 0 8px; font-size: .76rem; gap: 4px; }
-    #listaItensPatioTemp .cp-txt-desk { display: none; }
-    #listaItensPatioTemp .cp-linha { grid-template-columns: 22px minmax(0,1fr); gap: 6px 8px; padding: 8px 0 8px 8px; }
-    #listaItensPatioTemp .cp-sel input { width: 20px; height: 20px; }
-    #listaItensPatioTemp .fp-linha-principal { gap: 2px 10px; }
-    #listaItensPatioTemp .fp-qtd-pacotes b { font-size: 1.3rem; }
-    #listaItensPatioTemp .fp-config { font-size: 1.05rem; }
-    #listaItensPatioTemp .cp-etiqueta { padding: 1px 6px; }
-    #listaItensPatioTemp .cp-etiqueta-txt { display: none; }
-    #listaItensPatioTemp .fp-qtd { font-size: .78rem; }
-    #listaItensPatioTemp .cp-acoes { grid-template-columns: 36px 36px repeat(3, minmax(0,1fr)); gap: 4px; }
-    #listaItensPatioTemp .cp-acoes button { height: 34px; font-size: .76rem; overflow: hidden; text-overflow: ellipsis; }
 }
 
-/* Ler foto da contagem: botao e previa de conferencia */
-#panelProducaoPatio .fluxo-patio-toolbar > .btn-foto-contagem { background: #1d4ed8 !important; border-color: #1d4ed8 !important; color: #fff !important; }
-@media (max-width: 760px) {
-    #panelProducaoPatio .fluxo-patio-toolbar > .btn-foto-contagem { order: 1; }
-}
 .foto-patio-modal { position: fixed; inset: 0; z-index: 10050; display: none; align-items: center; justify-content: center; background: rgba(12,10,9,.72); padding: 12px; }
 .foto-patio-caixa { width: min(860px, 100%); max-height: calc(100vh - 24px); display: flex; flex-direction: column; background: #fbf5e9; color: #1c1917; border-radius: 14px; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,.4); }
 .foto-patio-topo { display: flex; justify-content: space-between; gap: 10px; padding: 14px 16px; border-bottom: 1px solid rgba(68,51,28,.2); }
@@ -883,9 +555,7 @@ body #modalFotoContagemPatio .foto-patio-linha input:not([type="checkbox"]),
 body #modalFotoContagemPatio .foto-patio-linha select { background: #fff !important; color: #1c1917 !important; -webkit-text-fill-color: #1c1917; border: 1.5px solid #a8a29e !important; width: 74px; min-height: 38px; padding: 0 6px; font-size: 1rem; }
 body #modalFotoContagemPatio .foto-patio-linha select { width: 64px; }
 body #modalFotoContagemPatio .foto-patio-formula input:not([type="checkbox"]) { width: 56px; }
-@media (max-width: 760px) {
-    #panelProducaoPatio .fluxo-patio-toolbar > button[onclick*="imprimirListaProducaoPatio"] { grid-column: auto !important; }
-}
+
 
 
 /* Montagem de carga no caminhao (Gerar Romaneio) */
@@ -1810,14 +1480,6 @@ table.orq-colunas-redimensionaveis td > * { max-width: 100%; }
 .orq-menu-contexto button:disabled { opacity:.45; cursor:default; }
 .orq-menu-sep { height:1px; margin:4px 2px; background:#e2e8f0; }
 @media (prefers-reduced-motion: no-preference) { .orq-menu-contexto { animation:orqMenuIn .08s ease-out; } @keyframes orqMenuIn { from { opacity:0; transform:scale(.98); } to { opacity:1; transform:none; } } }
-
-/* ===== Controle de produção: ocultos da carga ===== */
-.cp-btn-ocultar { white-space:nowrap; }
-.cp-ocultos { margin-top:14px; border:1px dashed rgba(100,116,139,.55); border-radius:12px; padding:8px 12px; opacity:.92; }
-.cp-ocultos summary { cursor:pointer; display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-weight:600; }
-.cp-ocultos summary .cp-btn-texto { margin-left:auto; }
-.cp-ocultos .cp-oculto-classe { font-size:12px; font-weight:700; opacity:.75; margin-top:10px; }
-.cp-linha-oculta { opacity:.75; }
 
 /* ===== Romaneio: cabeçalho ordenável por cubagem ===== */
 .romaneio-th-ordenar { background:none; border:0; padding:0; font:inherit; color:inherit; font-weight:inherit; text-transform:inherit; letter-spacing:inherit; cursor:pointer; text-align:left; }

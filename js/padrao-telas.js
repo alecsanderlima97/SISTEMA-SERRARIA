@@ -124,8 +124,6 @@
         // Totais de cada aba seguem a mesma faixa de indicadores.
         const faixa = (el, ...classes) => el?.classList.add('orq-faixa', ...classes);
         faixa(document.getElementById('dashboardResumoAnalitico'));
-        faixa($('.rh-relatorio-kpi')?.parentElement);
-        faixa(document.getElementById('descargaQtdTotal')?.parentElement?.parentElement, 'orq-faixa-solta');
 
         // Campos de texto longo usam a linha toda no celular.
         document.querySelectorAll('.view-section .grid-form > .input-group').forEach(grupo => {

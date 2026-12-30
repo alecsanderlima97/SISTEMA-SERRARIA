@@ -42,63 +42,53 @@
                 <div id="dashAlertasMatos" class="glass-panel dash-alertas-matos" hidden aria-live="polite"></div>
 
                 <div id="panelProducaoPatio" class="glass-panel fluxo-patio-panel" data-dashboard-permission="fluxo-patio" style="display: none; margin-bottom: 25px; padding: 22px; border-radius: 10px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 14px; margin-bottom: 16px;">
-                        <div>
-                            <h2 style="margin: 0; font-size: 1.25rem;"><i class="fa-solid fa-truck-ramp-box" style="color: #60a5fa;"></i> Fluxo do Pátio</h2>
-                            <p id="producaoPatioInfo" style="margin: 4px 0 0 0; color: var(--text-muted); font-size: 0.9rem;">Atualização do fluxo do pátio.</p>
-                            <div id="producaoPatioUltimaAlteracao" class="fluxo-patio-status" style="display:none;"></div>
+                    <div class="patio-topo">
+                        <div class="patio-topo-titulo">
+                            <h2>Fluxo do Pátio</h2>
+                            <p id="producaoPatioInfo">Atualização do fluxo do pátio.</p>
                         </div>
-                        <button type="button" class="btn-secondary" onclick="window.fecharProducaoPatio()" style="padding: 8px 14px; border-radius: 8px;"><i class="fa-solid fa-xmark"></i> Fechar</button>
+                        <div class="patio-topo-acoes hide-on-print">
+                            <button type="button" class="btn-primary" onclick="window.toggleFormProducaoPatio()"><i class="fa-solid fa-plus"></i> Nova cubagem</button>
+                            <button type="button" class="btn-secondary" onclick="window.abrirFotoContagemPatio()"><i class="fa-solid fa-camera"></i> Ler foto</button>
+                            <button type="button" class="btn-secondary" onclick="window.imprimirListaProducaoPatio()"><i class="fa-solid fa-file-lines"></i> Ver relatório</button>
+                            <details class="orq-mais">
+                                <summary>Mais</summary>
+                                <div class="orq-mais-menu">
+                                    <button type="button" onclick="window.verPctsPatio3D()"><i class="fa-solid fa-cube"></i> Pacotes em 3D</button>
+                                    <button type="button" class="btn-patio3d-operador" onclick="window.verPatio3D()"><i class="fa-solid fa-warehouse"></i> Pátio em 3D</button>
+                                    <button type="button" class="perigo" id="btnLimparTudoFluxoPatio" onclick="window.limparTudoFluxoPatio()"><i class="fa-solid fa-trash-can"></i> Limpar tudo</button>
+                                </div>
+                            </details>
+                        </div>
+                        <button type="button" class="btn-secondary patio-topo-sair" onclick="window.fecharProducaoPatio()"><i class="fa-solid fa-xmark"></i> Fechar</button>
                     </div>
-                    <div id="producaoPatioResumoMobile" class="fp-resumo-mobile" aria-live="polite"></div>
-                    <div class="fluxo-patio-toolbar" style="display:grid; grid-template-columns:minmax(200px, 1fr) minmax(180px, 1fr) auto auto auto auto auto; gap:10px; align-items:end; margin-bottom:16px;">
-                        <div class="input-group" style="margin:0;"><label>Madeira sendo serrada</label><input type="text" id="producaoPatioSerrando" class="text-uppercase-input" placeholder="Ex: 1,7/11,0/1,20"></div>
-                        <div class="input-group" style="margin:0;"><label for="producaoPatioMato">Mato da tora</label><input type="text" id="producaoPatioMato" class="text-uppercase-input" list="listaMatosSerradosFluxo" placeholder="Ex: MATO DO JOÃO" autocomplete="off"><datalist id="listaMatosSerradosFluxo"></datalist></div>
-                        <button type="button" class="btn-primary" onclick="window.salvarSerrandoProducaoPatio()" style="height:42px;"><i class="fa-solid fa-floppy-disk"></i> Atualizar</button>
-                        <button type="button" class="btn-secondary" onclick="window.toggleFormProducaoPatio()" style="height:42px;"><i class="fa-solid fa-plus"></i> Nova cubagem</button>
-                        <button type="button" class="btn-secondary btn-foto-contagem" onclick="window.abrirFotoContagemPatio()" style="height:42px;"><i class="fa-solid fa-camera"></i> Ler foto</button>
-                        <button type="button" class="btn-secondary" onclick="window.imprimirListaProducaoPatio()" style="height:42px;"><i class="fa-solid fa-print"></i> Imprimir</button>
-                        <button type="button" class="btn-secondary btn-patio3d-operador" onclick="window.verPatio3D()" style="height:42px;"><i class="fa-solid fa-warehouse"></i> Pátio em 3D</button>
-                        <button type="button" class="btn-secondary" onclick="window.verPctsPatio3D()" style="height:42px;"><i class="fa-solid fa-cube"></i> Ver PCTs em 3D</button>
+                    <div id="resumoProducaoPatioClasses" class="patio-kpi-grid" aria-live="polite"></div>
+                    <div class="patio-dados">
+                        <div class="input-group"><label for="producaoPatioSerrando">Madeira sendo serrada</label><input type="text" id="producaoPatioSerrando" class="text-uppercase-input" placeholder="Ex: 1,7/11,0/1,20"></div>
+                        <div class="input-group"><label for="producaoPatioMato">Mato da tora</label><input type="text" id="producaoPatioMato" class="text-uppercase-input" list="listaMatosSerradosFluxo" placeholder="Ex: MATO DO JOÃO" autocomplete="off"><datalist id="listaMatosSerradosFluxo"></datalist></div>
+                        <button type="button" class="btn-secondary" onclick="window.salvarSerrandoProducaoPatio()"><i class="fa-solid fa-floppy-disk"></i> Atualizar</button>
                     </div>
-                    <div id="formProducaoPatio" class="package-entry-grid" data-aberto="0" style="display:none; margin-bottom:16px;">
-                        <div class="input-group" style="margin:0;"><label>Classe</label><select id="prodPatioClasse"><option value="1a CLASSE">1a</option><option value="2a CLASSE">2a</option><option value="3a CLASSE">3a</option></select></div>
-                        <div class="input-group" style="margin:0;"><label>Esp.</label><input type="text" id="prodPatioEsp" inputmode="decimal" placeholder="1,7"></div>
-                        <div class="input-group" style="margin:0;"><label>Larg.</label><input type="text" id="prodPatioLarg" inputmode="decimal" placeholder="11,0"></div>
-                        <div class="input-group" style="margin:0;"><label>Comp.</label><input type="text" id="prodPatioComp" inputmode="decimal" placeholder="1,20"></div>
-                        <div class="input-group" style="margin:0;"><label>Pacotes</label><input type="number" id="prodPatioPacotes" min="1" value="1"></div>
-                        <div class="input-group" style="margin:0;"><label>Alturas</label><input type="number" id="prodPatioAlturas" min="1" placeholder="50"></div>
-                        <div class="input-group" style="margin:0;"><label>Largura</label><input type="number" id="prodPatioLarguraPacote" min="1" placeholder="10"></div>
-                        <div class="input-group" style="margin:0;"><label>Amarras</label><input type="number" id="prodPatioAmarras" min="0" value="0"></div>
-                        <div class="package-entry-total">
-                            <span>Pecas do pacote</span>
-                            <strong id="prodPatioTotalPecas">0 pcs</strong>
-                        </div>
-                        <div class="package-entry-total">
-                            <span>Volume total</span>
-                            <strong id="prodPatioTotalVolume">0,000 m3</strong>
-                        </div>
+                    <div id="formProducaoPatio" data-aberto="0" style="display:none;">
+                        <div class="input-group"><label for="prodPatioClasse">Classe</label><select id="prodPatioClasse"><option value="1a CLASSE">1ª</option><option value="2a CLASSE">2ª</option><option value="3a CLASSE">3ª</option></select></div>
+                        <div class="input-group"><label for="prodPatioEsp">Esp. (cm)</label><input type="text" id="prodPatioEsp" inputmode="decimal" placeholder="1,7"></div>
+                        <div class="input-group"><label for="prodPatioLarg">Larg. (cm)</label><input type="text" id="prodPatioLarg" inputmode="decimal" placeholder="11,0"></div>
+                        <div class="input-group"><label for="prodPatioComp">Comp. (m)</label><input type="text" id="prodPatioComp" inputmode="decimal" placeholder="1,20"></div>
+                        <div class="input-group"><label for="prodPatioPacotes">Pacotes</label><input type="number" id="prodPatioPacotes" min="1" value="1"></div>
+                        <div class="input-group"><label for="prodPatioAlturas">Alt. (pç)</label><input type="number" id="prodPatioAlturas" min="1" placeholder="50"></div>
+                        <div class="input-group"><label for="prodPatioLarguraPacote">Larg. (pç)</label><input type="number" id="prodPatioLarguraPacote" min="1" placeholder="10"></div>
+                        <div class="input-group"><label for="prodPatioAmarras">Amarras</label><input type="number" id="prodPatioAmarras" min="0" value="0"></div>
+                        <div class="input-group"><label for="prodPatioTotalPecas">Peças/pacote</label><output id="prodPatioTotalPecas">0</output></div>
+                        <div class="input-group"><label for="prodPatioTotalVolume">Volume (m³)</label><output id="prodPatioTotalVolume">0,000</output></div>
                         <div id="prodPatioConfigSugestao" class="patio-config-suggestion" hidden></div>
-                        <button type="button" class="btn-primary" onclick="window.adicionarCubagemProducaoPatio()" style="height:42px;"><i class="fa-solid fa-check"></i> Adicionar</button>
+                        <button type="button" class="btn-primary" onclick="window.adicionarCubagemProducaoPatio()"><i class="fa-solid fa-check"></i> Adicionar</button>
                     </div>
-                    <p class="fp-legenda-mobile">Primeiro a 1ª classe, depois a 2ª e a 3ª, da maior cubagem para a menor. Cor = classe: 1ª verde · 2ª amarelo · 3ª vermelho. (altura × largura) + amarras = peças por pacote.</p>
-                    <div id="resumoProducaoPatioClasses" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:16px;"></div>
-                    <div class="fluxo-patio-selection-bar" id="fluxoPatioSelectionBar">
-                        <label class="fluxo-patio-select-all"><input type="checkbox" id="fluxoPatioSelecionarTodos" onchange="window.selecionarTodosFluxoPatio(this.checked)"> Selecionar todos</label>
-                        <span id="fluxoPatioSelecaoResumo">Nenhum lote selecionado</span>
-                        <div class="fluxo-patio-selection-actions">
-                            <button type="button" class="btn-secondary" id="btnEditarSelecionadosFluxoPatio" onclick="window.editarCubagemSelecionadaFluxoPatio()" disabled><i class="fa-solid fa-pen-to-square"></i> Editar cubagem</button>
-                            <button type="button" class="btn-secondary" id="btnExcluirSelecionadosFluxoPatio" onclick="window.excluirSelecionadosFluxoPatio()" disabled><i class="fa-solid fa-trash-can"></i> Excluir selecionados</button>
-                            <button type="button" class="btn-danger" id="btnLimparTudoFluxoPatio" onclick="window.limparTudoFluxoPatio()"><i class="fa-solid fa-trash-can-arrow-up"></i> Limpar tudo</button>
-                        </div>
+                    <div class="lp-topo" id="fluxoPatioSelectionBar">
+                        <span id="fluxoPatioSelecaoResumo" aria-live="polite"></span>
+                        <button type="button" class="btn-secondary" id="btnEditarSelecionadosFluxoPatio" onclick="window.editarCubagemSelecionadaFluxoPatio()" disabled><i class="fa-solid fa-pen-to-square"></i> Editar cubagem</button>
+                        <button type="button" class="btn-danger" id="btnExcluirSelecionadosFluxoPatio" onclick="window.excluirSelecionadosFluxoPatio()" disabled><i class="fa-solid fa-trash-can"></i> Excluir selecionados</button>
                     </div>
-                    <div class="table-container">
-                        <table>
-                            <thead class="fluxo-patio-head"><tr><th class="hide-on-print">Sel.</th><th>Classe</th><th>Cubagem</th><th>Pacotes</th><th>Volume</th><th>Ações</th></tr></thead>
-                            <tbody id="producaoPatioLista"><tr><td colspan="6" style="text-align:center; padding: 18px; color: var(--text-muted);">Abra a producao para carregar os dados.</td></tr></tbody>
-                        </table>
-                    </div>
-                    <div id="producaoPatioCards" class="fluxo-patio-cards" aria-live="polite"></div>
+                    <div id="producaoPatioLista" class="lp-lista"><p class="lp-vazio">Abra a produção para carregar os dados.</p></div>
+                    <div id="producaoPatioUltimaAlteracao" class="fluxo-patio-status" style="display:none;"></div>
                 </div>
 
                 <!-- Cards de Resumo -->
@@ -206,10 +196,10 @@
                 </div>
                 <div id="dashboardRelatorioMensal" class="glass-panel" style="margin-top: 14px; padding: 14px 16px; border-radius: 8px; display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap; opacity:0.92;">
                     <div>
-                        <strong style="display:block;">Relatório mensal painel de controle</strong>
-                        <small id="dash-relatorio-mensal-info" style="color: var(--text-muted);">Fechamento mensal ainda não salvo.</small>
+                        <strong style="display:block;">Fechamento mensal</strong>
+                        <small id="dash-relatorio-mensal-info" style="color: var(--text-muted);">Fechamento ainda não salvo.</small>
                     </div>
-                    <div style="display:flex; gap:8px; flex-wrap:wrap;"><button type="button" class="btn-secondary" onclick="window.visualizarRelatorioMensalDashboard && window.visualizarRelatorioMensalDashboard()" style="padding:8px 12px;"><i class="fa-solid fa-eye"></i> Visualizar mês</button><button type="button" class="btn-secondary" onclick="window.salvarRelatorioMensalDashboard && window.salvarRelatorioMensalDashboard()" style="padding:8px 12px;"><i class="fa-solid fa-floppy-disk"></i> Salvar mês</button></div>
+                    <div class="orq-acoes"><button type="button" class="btn-secondary" onclick="window.salvarRelatorioMensalDashboard && window.salvarRelatorioMensalDashboard()">Salvar mês</button><button type="button" class="btn-primary" onclick="window.visualizarRelatorioMensalDashboard && window.visualizarRelatorioMensalDashboard()"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> Ver relatório</button></div>
                 </div>
                 </div>
             </section>`;
