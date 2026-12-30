@@ -3,15 +3,19 @@ let auth = null;
 let db = null;
 let doc = null;
 let setDoc = null;
+let runTransaction = null;
 let validarSenhaOperacional = null;
 import { gerarCodigosEstoque } from './estoque-comando-core.mjs?v=1';
 import { minimoEstoque } from './dashboard-core.js?v=1';
 import { hojeISO } from './data-local.js?v=1';
+import { chaveProdutoFornecedor, conversaoLinhaNota, identidadeNotaEstoque, itemAposEntradaNota, prepararItensNota, textoUltimaCompra, ultimaCompraItem } from './nota-estoque-core.mjs?v=1';
+import { confirmarItensNota } from './nota-estoque.js?v=1';
 const estoqueFirebasePronto = import('./firebase-init.js').then(modulo => {
     auth = modulo.auth;
     db = modulo.db;
     doc = modulo.doc;
     setDoc = modulo.setDoc;
+    runTransaction = modulo.runTransaction;
     validarSenhaOperacional = modulo.validarSenhaOperacional;
     return modulo;
 }).catch(error => {
@@ -53,16 +57,8 @@ styleTag.innerHTML = `
 }
 .estoque-nf-panel input[type="file"] { width: 100%; box-sizing: border-box; }
 .estoque-nf-status { padding: 11px 13px; border-radius: 8px; font-size: 0.86rem; border: 1px solid var(--panel-border); }
-.estoque-nf-status.is-error { color: #fecaca; background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.35); }
-.estoque-nf-status.is-ok { color: #bbf7d0; background: rgba(34, 197, 94, 0.12); border-color: rgba(34, 197, 94, 0.35); }
-.estoque-nf-preview { overflow-x: auto; border: 1px solid var(--panel-border); border-radius: 10px; }
-.estoque-nf-preview table { width: 100%; min-width: 920px; border-collapse: collapse; font-size: 0.82rem; }
-.estoque-nf-preview th { padding: 10px 8px; text-align: left; color: var(--text-muted); background: rgba(255,255,255,0.05); white-space: nowrap; }
-.estoque-nf-preview td { padding: 9px 8px; border-top: 1px solid var(--panel-border); vertical-align: middle; }
-.estoque-nf-preview input, .estoque-nf-preview select { max-width: 180px; padding: 7px 8px; border-radius: 6px; }
-.estoque-nf-confidence { display: inline-flex; padding: 4px 7px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; white-space: nowrap; }
-.estoque-nf-confidence.high { color: #bbf7d0; background: rgba(34,197,94,0.14); }
-.estoque-nf-confidence.low { color: #fde68a; background: rgba(234,179,8,0.14); }
+.estoque-nf-status.is-error { color: #991b1b; background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.35); }
+.estoque-nf-status.is-ok { color: #166534; background: rgba(34, 197, 94, 0.12); border-color: rgba(34, 197, 94, 0.35); }
 @media (max-width: 700px) {
     .estoque-nf-upload { grid-template-columns: 1fr !important; }
     .estoque-nf-upload button { width: 100%; justify-content: center; }
@@ -298,8 +294,6 @@ function inicializarEventosEstoque() {
 
 
 // --- IMPORTACAO DE NF-E PARA ENTRADA DE ESTOQUE ---
-let notaFiscalPendenteEstoque = null;
-
 function escaparHtmlEstoque(valor) {
     return String(valor ?? '').replace(/[&<>"']/g, caractere => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[caractere]));
 }
@@ -320,49 +314,31 @@ function textoXmlEstoque(node, nome) {
     return node?.getElementsByTagName(nome)?.[0]?.textContent?.trim() || '';
 }
 
-function classificarItemNotaFiscalEstoque(descricao) {
-    const nome = normalizarTextoEstoque(descricao);
-    const regras = [
-        { categoria: 'CORREIAS INDUSTRIAIS', palavras: ['CORREIA', 'ESTEIRA', 'ROLETE'], motivo: 'termo de correia/esteira' },
-        { categoria: 'LUBRIFICANTES', palavras: ['LUBRIFIC', 'OLEO', 'GRAXA', 'HIDRAULICO', 'HIDRAULICA'], motivo: 'termo de lubrificante/oleo' },
-        { categoria: 'FILTROS', palavras: ['FILTRO'], motivo: 'termo de filtro' },
-        { categoria: 'SERRAS E FACAS P/ PICADOR', palavras: ['SERRA', 'FACA', 'LAMINA', 'DISCO DE CORTE'], motivo: 'termo de corte' },
-        { categoria: "EPI'S", palavras: ['EPI', 'CAPACETE', 'LUVA', 'OCULOS', 'PROTETOR AURICULAR', 'BOTINA', 'MASCARA'], motivo: 'equipamento de protecao' },
-        { categoria: 'DIESEL', palavras: ['DIESEL', 'COMBUSTIVEL', 'GASOLINA'], motivo: 'combustivel' },
-        { categoria: 'ESCRITÓRIO', palavras: ['PAPEL', 'CANETA', 'TONER', 'IMPRESSORA'], motivo: 'material de escritorio' },
-        { categoria: 'HIGIENE', palavras: ['SABAO', 'SABONETE', 'DETERGENTE', 'LIMPEZA'], motivo: 'material de higiene/limpeza' },
-        { categoria: 'PEÇAS', palavras: ['ROLAMENTO', 'PARAFUSO', 'PORCA', 'MANCAL', 'BOMBA', 'VALVULA', 'PECAS', 'ACESSORIO'], motivo: 'peca ou acessorio' }
-    ];
-    const regra = regras.find(item => item.palavras.some(palavra => nome.includes(palavra)));
-    return regra ? { categoria: regra.categoria, confianca: 'alta', motivo: regra.motivo } : { categoria: 'OUTROS', confianca: 'revisar', motivo: 'nenhuma palavra-chave encontrada' };
-}
-
-function analisarXmlNotaFiscalEstoque(xmlTexto, nomeArquivo) {
+function analisarXmlNotaFiscalEstoque(xmlTexto) {
     const documento = new DOMParser().parseFromString(xmlTexto, 'application/xml');
     if (documento.querySelector('parsererror')) throw new Error('O arquivo XML esta invalido ou incompleto.');
     const infNFe = documento.getElementsByTagName('infNFe')[0] || documento;
     const emit = documento.getElementsByTagName('emit')[0];
     const dets = Array.from(documento.getElementsByTagName('det'));
     if (!dets.length) throw new Error('Nenhum item de produto foi encontrado nesta NF-e. Envie o XML autorizado da nota.');
-    const itens = dets.map((det, indice) => {
-        const prod = det.getElementsByTagName('prod')[0] || det;
-        const descricao = textoXmlEstoque(prod, 'xProd') || `ITEM ${indice + 1}`;
-        const quantidade = numeroNotaFiscalEstoque(textoXmlEstoque(prod, 'qCom') || textoXmlEstoque(prod, 'qTrib'));
-        const unidade = textoXmlEstoque(prod, 'uCom') || textoXmlEstoque(prod, 'uTrib') || 'UN';
-        const total = numeroNotaFiscalEstoque(textoXmlEstoque(prod, 'vProd'));
-        const unitarioInformado = numeroNotaFiscalEstoque(textoXmlEstoque(prod, 'vUnCom'));
-        const classificacao = classificarItemNotaFiscalEstoque(descricao);
-        return { ordem: indice + 1, codigo: textoXmlEstoque(prod, 'cProd'), descricao, ncm: textoXmlEstoque(prod, 'NCM'), cfop: textoXmlEstoque(prod, 'CFOP'), unidade: unidade.toUpperCase(), quantidade, total, unitario: unitarioInformado || (quantidade ? total / quantidade : 0), ...classificacao, selecionado: true };
-    });
-    const id = infNFe.getAttribute?.('Id') || '';
     return {
-        arquivo: nomeArquivo || 'NF-e.xml',
+        chave: (infNFe.getAttribute?.('Id') || '').replace(/^NFe/i, ''),
         numero: textoXmlEstoque(documento, 'nNF'),
         serie: textoXmlEstoque(documento, 'serie'),
+        cnpj: textoXmlEstoque(emit, 'CNPJ') || textoXmlEstoque(emit, 'CPF'),
         emitente: textoXmlEstoque(emit, 'xNome'),
-        dataEmissao: textoXmlEstoque(documento, 'dhEmi') || textoXmlEstoque(documento, 'dEmi'),
-        chave: id.replace(/^NFe/i, ''),
-        itens
+        dataEmissao: (textoXmlEstoque(documento, 'dhEmi') || textoXmlEstoque(documento, 'dEmi')).slice(0, 10),
+        valor: numeroNotaFiscalEstoque(textoXmlEstoque(documento, 'vNF')),
+        doXml: true,
+        produtos: dets.map((det, indice) => {
+            const prod = det.getElementsByTagName('prod')[0] || det;
+            const campo = (nome, alternativa) => textoXmlEstoque(prod, nome) || (alternativa ? textoXmlEstoque(prod, alternativa) : '');
+            return {
+                item: Number(det.getAttribute('nItem')) || indice + 1, codigo: campo('cProd'), descricao: campo('xProd') || `ITEM ${indice + 1}`,
+                ncm: campo('NCM'), cfop: campo('CFOP'), unidade: campo('uCom', 'uTrib') || 'UN',
+                quantidade: numeroNotaFiscalEstoque(campo('qCom', 'qTrib')), valorUnitario: numeroNotaFiscalEstoque(campo('vUnCom', 'vUnTrib')), valorTotal: numeroNotaFiscalEstoque(campo('vProd'))
+            };
+        })
     };
 }
 
@@ -374,23 +350,6 @@ function definirStatusNotaFiscalEstoque(texto, tipo = 'ok') {
     el.textContent = texto;
 }
 
-function opcoesCategoriaNotaFiscalEstoque(categoriaSelecionada) {
-    const select = document.getElementById('estCategoria');
-    const categorias = select ? Array.from(select.options).map(opcao => ({ value: opcao.value, label: opcao.textContent })) : [];
-    if (!categorias.some(item => item.value === categoriaSelecionada)) categorias.push({ value: categoriaSelecionada, label: categoriaSelecionada });
-    return categorias.map(item => `<option value="${escaparHtmlEstoque(item.value)}" ${item.value === categoriaSelecionada ? 'selected' : ''}>${escaparHtmlEstoque(item.label)}</option>`).join('');
-}
-
-function renderizarPreviaNotaFiscalEstoque() {
-    const el = document.getElementById('previaNotaFiscalEstoque');
-    const nota = notaFiscalPendenteEstoque;
-    if (!el || !nota) return;
-    const identificacao = [nota.numero ? `NF ${nota.numero}` : 'NF sem numero', nota.serie ? `serie ${nota.serie}` : '', nota.emitente || 'Emitente nao informado'].filter(Boolean).join(' · ');
-    el.style.display = 'block';
-    el.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; margin-bottom:12px;"><div><strong style="color:white;">${escaparHtmlEstoque(identificacao)}</strong><small style="display:block; color:var(--text-muted); margin-top:4px;">${escaparHtmlEstoque(nota.arquivo)}${nota.chave ? ` · chave ${escaparHtmlEstoque(nota.chave)}` : ''}</small></div><span style="color:var(--text-muted); font-size:0.82rem;">${nota.itens.length} item(ns) identificado(s)</span></div><div class="estoque-nf-preview"><table><thead><tr><th><input type="checkbox" id="checkTodosItensNotaFiscal" checked title="Selecionar todos"></th><th>PRODUTO</th><th>CODIGO / NCM</th><th>QTD.</th><th>UN.</th><th>VALOR UN.</th><th>CATEGORIA</th><th>CLASSIFICACAO</th></tr></thead><tbody>${nota.itens.map((item, indice) => `<tr><td><input type="checkbox" class="check-item-nota-fiscal" data-index="${indice}" ${item.selecionado ? 'checked' : ''}></td><td><input type="text" class="nf-descricao" data-index="${indice}" value="${escaparHtmlEstoque(item.descricao)}" aria-label="Descricao do item"></td><td style="color:var(--text-muted);">${escaparHtmlEstoque(item.codigo || '-')}<small style="display:block;">NCM ${escaparHtmlEstoque(item.ncm || '-')}</small></td><td><input type="number" class="nf-quantidade" data-index="${indice}" min="0.0001" step="0.0001" value="${item.quantidade}" aria-label="Quantidade"></td><td>${escaparHtmlEstoque(item.unidade)}</td><td><input type="number" class="nf-unitario" data-index="${indice}" min="0" step="0.0001" value="${(Number(item.unitario) || 0).toFixed(4)}" aria-label="Valor unitario"></td><td><select class="nf-categoria" data-index="${indice}" aria-label="Categoria">${opcoesCategoriaNotaFiscalEstoque(item.categoria)}</select></td><td><span class="estoque-nf-confidence ${item.confianca === 'alta' ? 'high' : 'low'}">${item.confianca === 'alta' ? 'Automatica' : 'Revisar'}</span><small style="display:block; color:var(--text-muted); margin-top:3px;">${escaparHtmlEstoque(item.motivo)}</small></td></tr>`).join('')}</tbody></table></div><div style="display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap; margin-top:16px;"><button type="button" class="btn-secondary" onclick="window.descartarNotaFiscalEstoque()" style="padding:10px 15px;"><i class="fa-solid fa-xmark"></i> Descartar leitura</button><button type="button" class="btn-primary" onclick="window.confirmarEntradaNotaFiscalEstoque()" style="padding:10px 17px;"><i class="fa-solid fa-boxes-stacked"></i> Confirmar entrada no estoque</button></div>`;
-    document.getElementById('checkTodosItensNotaFiscal')?.addEventListener('change', event => document.querySelectorAll('.check-item-nota-fiscal').forEach(check => { check.checked = event.target.checked; }));
-}
-
 window.processarNotaFiscalEstoque = async function() {
     const arquivo = document.getElementById('inputNotaFiscalEstoque')?.files?.[0];
     if (!arquivo) return definirStatusNotaFiscalEstoque('Selecione o arquivo XML da NF-e antes de iniciar a leitura.', 'error');
@@ -398,12 +357,12 @@ window.processarNotaFiscalEstoque = async function() {
     const botao = document.getElementById('btnLerNotaFiscalEstoque');
     if (botao) { botao.disabled = true; botao.innerHTML = '<span class="saw-loader" aria-hidden="true"></span> Lendo...'; }
     try {
-        notaFiscalPendenteEstoque = analisarXmlNotaFiscalEstoque(await arquivo.text(), arquivo.name);
-        renderizarPreviaNotaFiscalEstoque();
-        definirStatusNotaFiscalEstoque('Leitura concluida. Revise descricao, quantidade e categoria antes de confirmar.', 'ok');
+        const r = await entrarNotaNoEstoque(analisarXmlNotaFiscalEstoque(await arquivo.text()));
+        if (r.acao !== 'lancar') return definirStatusNotaFiscalEstoque('Nada foi alterado no estoque.', 'ok');
+        const noFinanceiro = await levarNotaAoFinanceiro(arquivo).catch(error => { console.warn('Nota nao foi para o Financeiro:', error); return false; });
+        document.getElementById('inputNotaFiscalEstoque').value = '';
+        definirStatusNotaFiscalEstoque(`${r.lancados ? `${r.lancados} item(ns) no estoque.${r.repetidos ? ` ${r.repetidos} já tinha(m) entrado antes.` : ''}` : 'Esta nota já tinha entrado no estoque. Nada foi somado de novo.'}${noFinanceiro ? ' A nota também está no Financeiro.' : ''}`, 'ok');
     } catch (error) {
-        notaFiscalPendenteEstoque = null;
-        document.getElementById('previaNotaFiscalEstoque').style.display = 'none';
         definirStatusNotaFiscalEstoque(error.message || 'Nao foi possivel ler a NF-e.', 'error');
     } finally {
         if (botao) { botao.disabled = false; botao.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i> Ler nota'; }
@@ -411,113 +370,109 @@ window.processarNotaFiscalEstoque = async function() {
 };
 window.__estoqueNFProcessadorReal = true;
 
-// Recebe o XML de uma NF-e vinda do Financeiro e abre a previa de entrada no Estoque
-// (mesma conferencia da importacao manual: nada entra no estoque sem confirmar).
-window.abrirNotaFiscalNoEstoque = function(xmlTexto, nomeArquivo = 'nfe.xml', financeiroId = null) {
-    window.__nfOrigemFinanceiroId = financeiroId;
-    try {
-        notaFiscalPendenteEstoque = analisarXmlNotaFiscalEstoque(xmlTexto, nomeArquivo);
-    } catch (error) {
-        alert(error.message || 'Nao foi possivel ler o XML desta nota.');
-        return false;
-    }
-    const link = document.querySelector('a[data-target="view-estoque"]');
-    if (link) link.click();
-    setTimeout(() => {
-        window.switchTabEstoque?.('nota-fiscal');
-        renderizarPreviaNotaFiscalEstoque();
-        definirStatusNotaFiscalEstoque('Nota recebida do Financeiro. Revise descricao, quantidade e categoria antes de confirmar.', 'ok');
-        document.getElementById('previaNotaFiscalEstoque')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 400);
-    return true;
-};
+// "Última compra: 28/12/2026 · FORNECEDOR · 2 BD · R$ 400,00 por BD"
+function rotuloUltimaCompra(item) {
+    const texto = textoUltimaCompra(ultimaCompraItem(item, movimentacoesEstoque || []));
+    return texto ? `Última compra: ${texto}` : '';
+}
+window.rotuloUltimaCompraEstoque = rotuloUltimaCompra;
 
-window.descartarNotaFiscalEstoque = function() {
-    notaFiscalPendenteEstoque = null;
-    window.__nfOrigemFinanceiroId = null;
-    const previa = document.getElementById('previaNotaFiscalEstoque');
-    if (previa) { previa.innerHTML = ''; previa.style.display = 'none'; }
-    definirStatusNotaFiscalEstoque('Leitura descartada. Nenhuma alteracao foi feita no estoque.', 'ok');
-};
+// --- ENTRADA PELA NOTA FISCAL (a mesma para o Estoque e para o Financeiro) ---
+// Le o estoque do banco antes de comparar: uma copia velha ofereceria itens errados.
+async function estoqueAtualParaNota() {
+    await estoqueFirebasePronto;
+    if (!window.FS?.getCollection) return obterEstoque();
+    const nuvem = await window.FS.getCollection('estoque');
+    salvarEstoque(nuvem);
+    if (!movimentacoesEstoque.length) movimentacoesEstoque = JSON.parse(localStorage.getItem(MOV_KEY) || '[]');
+    return nuvem.filter(item => item.ativo !== false);
+}
 
-window.confirmarEntradaNotaFiscalEstoque = async function() {
-    const nota = notaFiscalPendenteEstoque;
-    if (!nota?.itens?.length) return;
-    const linhas = nota.itens.map((item, indice) => ({ ...item, selecionado: document.querySelector(`.check-item-nota-fiscal[data-index="${indice}"]`)?.checked, descricao: document.querySelector(`.nf-descricao[data-index="${indice}"]`)?.value?.trim().toUpperCase() || item.descricao.toUpperCase(), quantidade: Number(document.querySelector(`.nf-quantidade[data-index="${indice}"]`)?.value || item.quantidade), unitario: Number(document.querySelector(`.nf-unitario[data-index="${indice}"]`)?.value || item.unitario), categoria: document.querySelector(`.nf-categoria[data-index="${indice}"]`)?.value || item.categoria })).filter(item => item.selecionado && item.quantidade > 0 && item.unitario >= 0);
-    if (!linhas.length) return definirStatusNotaFiscalEstoque('Selecione ao menos um item com quantidade valida.', 'error');
-    const chaveImportacao = nota.chave || `${nota.numero}|${nota.emitente}|${nota.dataEmissao}`;
-    let importacoes = [];
-    try { importacoes = JSON.parse(localStorage.getItem('orquestra_estoque_notas_importadas') || '[]'); } catch {}
-    if (importacoes.includes(chaveImportacao) && !confirm('Esta NF-e ja foi importada neste navegador. Deseja lancar novamente?')) return;
-    const botao = document.querySelector('#previaNotaFiscalEstoque button.btn-primary');
-    if (botao) { botao.disabled = true; botao.innerHTML = '<span class="saw-loader" aria-hidden="true"></span> Gravando...'; }
+// Saldo e movimento na mesma transacao. O id do movimento vem da nota: repetir nao soma de novo.
+async function gravarItemNotaEstoque(linha, nota, identidade) {
+    const agora = new Date().toISOString();
+    const final = identidade ? `${identidade}_${linha.numeroItem}` : `${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
+    const base = linha.itemId ? itensEstoque.find(i => i.id === linha.itemId) : {
+        id: `est_nf_${final}`, nome: linha.nome, categoria: linha.categoria, quantidade: 0, unitario: 0, limite_alerta: null,
+        unidadeCompra: linha.unidade, ncm: linha.ncm, origemCadastro: 'IMPORTACAO_NFE', criadoEm: agora
+    };
+    if (!base) throw new Error(`Item do estoque não encontrado: ${linha.descricao}`);
+    const entrada = conversaoLinhaNota(linha);
+    const aplicar = atual => itemAposEntradaNota(atual, linha, {
+        precoAtual: precoLitroItemEstoque(atual), chaveFornecedor: chaveProdutoFornecedor(nota.cnpj, linha.codigo), nota, agora
+    });
+    const movimento = {
+        ...montarMovimentacaoEstoque({
+            tipo: 'ENTRADA', itemId: base.id, itemNome: base.nome, categoria: base.categoria, quantidade: entrada.quantidade, unitario: entrada.unitario,
+            destino: base.categoria === 'DIESEL' ? 'TANQUE MESTRE DIESEL' : '',
+            observacao: `Entrada por NF-e ${nota.numero || 'sem numero'}${nota.serie ? ` serie ${nota.serie}` : ''} · ${nota.emitente || 'emitente nao informado'} · codigo ${linha.codigo || '-'} · NCM ${linha.ncm || '-'}`
+        }),
+        id: `mov_nfe_${final}`
+    };
+    if (!db || !runTransaction) return { repetido: false, item: aplicar(base), movimento };
+    const comEmpresa = (dados, novo) => (window.AppTenant?.withTenantMeta ? window.AppTenant.withTenantMeta(dados, novo) : dados);
+    const refItem = doc(db, 'estoque', base.id), refMovimento = doc(db, 'estoque_movimentacoes', movimento.id);
+    return runTransaction(db, async transacao => {
+        const snapItem = await transacao.get(refItem), snapMovimento = await transacao.get(refMovimento);
+        if (snapMovimento.exists()) return { repetido: true, item: null, movimento };
+        const item = aplicar(snapItem.exists() ? { ...snapItem.data(), id: base.id } : base);
+        transacao.set(refItem, comEmpresa(item, !snapItem.exists()));
+        transacao.set(refMovimento, comEmpresa(movimento, true));
+        return { repetido: false, item, movimento };
+    });
+}
+
+/**
+ * Pergunta o que entra no estoque e grava.
+ * nota: { chave, numero, serie, cnpj, emitente, dataEmissao, valor, doXml, produtos, financeiroId }
+ * Devolve { acao, lancados, repetidos }.
+ */
+async function entrarNotaNoEstoque(nota, { posicao = '' } = {}) {
+    const estoque = await estoqueAtualParaNota();
+    const { linhas, avisos } = prepararItensNota(nota, estoque, { hoje: hojeISO(), movimentos: movimentacoesEstoque || [] });
+    const resposta = await confirmarItensNota({
+        titulo: [nota.numero ? `Nota ${nota.numero}` : 'Nota sem número', nota.emitente].filter(Boolean).join(' · '),
+        linhas, avisos, estoque, posicao,
+        ultimaCompra: item => textoUltimaCompra(ultimaCompraItem(item, movimentacoesEstoque || []))
+    });
+    if (resposta.acao !== 'lancar') return { acao: resposta.acao, lancados: 0, repetidos: 0 };
+    const identidade = identidadeNotaEstoque(nota);
+    let lancados = 0, repetidos = 0;
     try {
-        itensEstoque = obterEstoque();
-        const movimentos = [];
-        linhas.forEach(linha => {
-            let quantidadeEstoque = linha.quantidade;
-            let unitarioEstoque = linha.unitario;
-            let quantidadeGaloes = null;
-            let litrosPorGalao = null;
-            const unidade = normalizarTextoEstoque(linha.unidade);
-            if (linha.categoria === 'LUBRIFICANTES' && !['L', 'LT', 'LITRO', 'LITROS'].includes(unidade)) {
-                const matchLitros = normalizarTextoEstoque(linha.descricao).match(/(\d+(?:[.,]\d+)?)\s*L/);
-                const litros = matchLitros ? numeroNotaFiscalEstoque(matchLitros[1]) : (normalizarTextoEstoque(linha.descricao).includes('BALDE') ? 20 : 1);
-                quantidadeGaloes = linha.quantidade;
-                litrosPorGalao = litros;
-                quantidadeEstoque = linha.quantidade * litros;
-                unitarioEstoque = linha.unitario / litros;
-            }
-            const nomeNormalizado = normalizarTextoEstoque(linha.descricao);
-            const codigoNormalizado = normalizarTextoEstoque(linha.codigo);
-            const existente = itensEstoque.find(item => (codigoNormalizado && normalizarTextoEstoque(item.codigoProduto) === codigoNormalizado) || (normalizarTextoEstoque(item.nome) === nomeNormalizado && item.categoria === linha.categoria));
-            if (existente) {
-                const campos = {};
-                if (codigoNormalizado) campos.codigoProduto = linha.codigo;
-                if (quantidadeGaloes !== null) campos.quantidadeGaloes = Number(existente.quantidadeGaloes || 0) + quantidadeGaloes;
-                movimentos.push({ linha, itemId: existente.id, quantidadeEstoque, unitarioEstoque, existente, campos });
-            } else {
-                const novo = { id: 'est_nf_' + Date.now() + '_' + Math.floor(Math.random() * 10000), nome: linha.descricao, categoria: linha.categoria, quantidade: quantidadeEstoque, unitario: unitarioEstoque, limite_alerta: null, unidadeCompra: linha.unidade, codigoProduto: linha.codigo || '', ncm: linha.ncm || '', origemCadastro: 'IMPORTACAO_NFE', ultimaNotaFiscal: nota.numero || '', criadoEm: new Date().toISOString(), atualizadoEm: new Date().toISOString() };
-                if (quantidadeGaloes !== null) { novo.quantidadeGaloes = quantidadeGaloes; novo.litrosPorGalao = litrosPorGalao; }
-                itensEstoque.push(novo);
-                movimentos.push({ linha, itemId: novo.id, quantidadeEstoque, unitarioEstoque, novo });
-            }
-        });
-        for (const movimento of movimentos) {
-            if (movimento.novo) {
-                await salvarItemEstoqueNuvem(movimento.novo);
-            } else {
-                await aplicarSaldoEstoque(movimento.existente, movimento.quantidadeEstoque, {
-                    campos: movimento.campos,
-                    custoMedioEntrada: movimento.unitarioEstoque
-                });
-            }
+        for (const linha of resposta.linhas) {
+            const r = await gravarItemNotaEstoque(linha, nota, identidade);
+            if (r.repetido) { repetidos++; continue; }
+            const lista = [...(itensEstoque || [])];
+            const i = lista.findIndex(x => x.id === r.item.id);
+            if (i >= 0) lista[i] = r.item; else lista.push(r.item);
+            salvarEstoque(lista);
+            movimentacoesEstoque = [r.movimento, ...(movimentacoesEstoque || [])];
+            localStorage.setItem(MOV_KEY, JSON.stringify(movimentacoesEstoque));
+            document.dispatchEvent(new CustomEvent('estoqueUpdated', { detail: r.movimento }));
+            lancados++;
         }
-        const listaLocal = JSON.parse(localStorage.getItem(ESTOQUE_KEY) || '[]');
-        movimentos.filter(m => m.novo && !listaLocal.some(i => i.id === m.novo.id)).forEach(m => listaLocal.push(m.novo));
-        salvarEstoque(listaLocal);
-        for (const movimento of movimentos) {
-            const linha = movimento.linha;
-            await window.registrarMovimentacaoEstoque({ tipo: 'ENTRADA', itemId: movimento.itemId, itemNome: linha.descricao, categoria: linha.categoria, quantidade: movimento.quantidadeEstoque, unitario: movimento.unitarioEstoque, observacao: `Entrada por NF-e ${nota.numero || 'sem numero'}${nota.serie ? ` serie ${nota.serie}` : ''} · ${nota.emitente || 'emitente nao informado'} · codigo ${linha.codigo || '-'} · NCM ${linha.ncm || '-'} · origem XML` });
-        }
-        importacoes = [chaveImportacao, ...importacoes.filter(item => item !== chaveImportacao)].slice(0, 100);
-        localStorage.setItem('orquestra_estoque_notas_importadas', JSON.stringify(importacoes));
-        notaFiscalPendenteEstoque = null;
-        document.getElementById('previaNotaFiscalEstoque').innerHTML = '';
-        document.getElementById('previaNotaFiscalEstoque').style.display = 'none';
-        definirStatusNotaFiscalEstoque(`${linhas.length} item(ns) confirmado(s) e lancado(s) no estoque.`, 'ok');
-        if (window.__nfOrigemFinanceiroId) {
-            window.marcarEntradaEstoqueFinanceiro?.(window.__nfOrigemFinanceiroId);
-            window.__nfOrigemFinanceiroId = null;
-        }
-        agendarRenderEstoque(0);
     } catch (error) {
-        console.error('Erro ao confirmar entrada da NF-e:', error);
-        definirStatusNotaFiscalEstoque(`Nao foi possivel concluir a entrada: ${error.message || 'erro desconhecido'}`, 'error');
+        console.error('Erro na entrada da nota no estoque:', error);
+        const motivo = error?.code === 'permission-denied' ? 'seu usuário não tem permissão para lançar no estoque' : (error?.message || 'erro desconhecido');
+        throw new Error(`Entraram ${lancados} de ${resposta.linhas.length} itens: ${motivo}. Tente de novo; o que já entrou não repete.`);
     } finally {
-        if (botao) { botao.disabled = false; botao.innerHTML = '<i class="fa-solid fa-boxes-stacked"></i> Confirmar entrada no estoque'; }
+        agendarRenderEstoque(0);
     }
-};
+    return { acao: 'lancar', lancados, repetidos };
+}
+window.entrarNotaNoEstoque = entrarNotaNoEstoque;
+window.lerXmlNotaEstoque = analisarXmlNotaFiscalEstoque;
+
+// XML escolhido aqui no Estoque tambem vira nota no Financeiro, para nao lancar duas vezes.
+async function levarNotaAoFinanceiro(arquivo) {
+    const secoes = window.App?.userPermissions?.allowedSections || [];
+    if (!secoes.includes('view-financeiro') || typeof window.importarPastaFinanceira !== 'function') return false;
+    const r = await window.importarPastaFinanceira([arquivo], { silencioso: true, origem: 'estoque', rotuloOrigem: 'ESTOQUE' });
+    const id = r?.ids?.[0] || r?.duplicadosDetalhe?.[0]?.item?.id;
+    if (id) await window.marcarEntradaEstoqueFinanceiro?.(id);
+    return Boolean(id);
+}
+
 
 // --- SUB-TABS NAVIGATION ---
 window.switchTabEstoque = function(tabName) {
@@ -721,7 +676,7 @@ function renderizarEstoque() {
         return `
             <tr style="border-bottom: 1px solid var(--panel-border); transition: background 0.15s;" onmouseover="this.style.background='rgba(255,255,255,0.02)'" onmouseout="this.style.background='none'">
                 <td style="padding: 12px 8px; text-align: center; vertical-align: middle;"><span style="font-size: 0.72rem; font-weight: bold; background: rgba(255,255,255,0.06); padding: 4px 8px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1); color: var(--accent-color); white-space: nowrap;">${item.categoria}</span></td>
-                <td style="padding: 12px 10px; font-weight: 700; color: white; text-align: center; vertical-align: middle; line-height: 1.25;"><div class="est-nome-cel">${item.foto ? `<img class="est-foto" src="${item.foto}" alt="" loading="lazy">` : ''}<span>${item.nome}${item.especificacao ? `<small class="est-espec">${item.especificacao}</small>` : ''}</span></div></td>
+                <td style="padding: 12px 10px; font-weight: 700; color: white; text-align: center; vertical-align: middle; line-height: 1.25;"><div class="est-nome-cel">${item.foto ? `<img class="est-foto" src="${item.foto}" alt="" loading="lazy">` : ''}<span>${item.nome}${item.especificacao ? `<small class="est-espec">${item.especificacao}</small>` : ''}${rotuloUltimaCompra(item) ? `<small class="est-ultima-compra">${escaparHtmlEstoque(rotuloUltimaCompra(item))}</small>` : ''}</span></div></td>
                 <td style="padding: 12px 8px; text-align: center; vertical-align: middle;">${statusBadge}</td>
                 <td style="padding: 12px 8px; text-align: center; vertical-align: middle; font-weight: bold; color: white;">
                     ${quantidadeHtml}
@@ -1305,7 +1260,7 @@ window.salvarReabastecimentoTanqueEstoque = async function() {
 // --- LOG DE MOVIMENTAÇÕES DE ESTOQUE ---
 
 // Register stock movement and persist to Firestore
-window.registrarMovimentacaoEstoque = async function({
+function montarMovimentacaoEstoque({
     tipo,
     itemId,
     itemNome,
@@ -1321,8 +1276,7 @@ window.registrarMovimentacaoEstoque = async function({
     observacao = ''
 }) {
     const usuario = obterUsuarioOperacaoEstoque();
-    // Build movement object
-    const nova = {
+    return {
         id: 'mov_' + new Date().getTime() + '_' + Math.floor(Math.random() * 1000),
         tipo,
         data: hojeISO(),
@@ -1345,6 +1299,10 @@ window.registrarMovimentacaoEstoque = async function({
         observacao,
         criadoEm: new Date().toISOString()
     };
+}
+
+window.registrarMovimentacaoEstoque = async function(dados) {
+    const nova = montarMovimentacaoEstoque(dados);
     const movsLocal = JSON.parse(localStorage.getItem(MOV_KEY)) || [];
     movsLocal.unshift(nova);
     localStorage.setItem(MOV_KEY, JSON.stringify(movsLocal));
@@ -1471,6 +1429,7 @@ function renderResumoEstoque() {
             <div style="border:1px solid rgba(248,113,113,0.28); background:rgba(248,113,113,0.08); border-radius:10px; padding:10px;">
                 <strong style="color:white; display:block;">${item.nome}</strong>
                 <small style="color:#fca5a5;">Saldo: ${Number(item.quantidade || 0).toLocaleString('pt-BR')} ${unidade} | Mínimo: ${getLimiteEstoque(item).toLocaleString('pt-BR')} ${unidade}</small>
+                <small class="est-ultima-compra">${escaparHtmlEstoque(rotuloUltimaCompra(item) || 'Sem compra registrada')}</small>
             </div>
         `;
     }).join('');

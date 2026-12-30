@@ -289,7 +289,7 @@ function renderLista() {
         const s = st.sel.get(i.id);
         return `<div class="pc-item${s ? ' marcado' : ''}${s && !(Number(s.qtd) > 0) ? ' sem-qtd' : ''}${baixo(i) ? ' baixo' : ''}" data-id="${esc(i.id)}">
           <label class="pc-check"><input type="checkbox" ${s ? 'checked' : ''} data-acao="marcar" aria-label="Incluir ${esc(i.nome)}"></label>
-          <div class="pc-nome"><b>${esc(i.nome)}</b><small>${esc(i.categoria || '-')} · saldo ${fmtN(i.quantidade)} ${esc(unidade(i))} · mín. ${fmtN(minimo(i))}${i.unitario ? ` · último ${fmtR(i.unitario)}` : ''}</small></div>
+          <div class="pc-nome"><b>${esc(i.nome)}</b><small>${esc(i.categoria || '-')} · saldo ${fmtN(i.quantidade)} ${esc(unidade(i))} · mín. ${fmtN(minimo(i))}</small><small class="est-ultima-compra">${esc(window.rotuloUltimaCompraEstoque?.(i) || (i.unitario ? `Preço no estoque ${fmtR(i.unitario)}` : 'Sem compra registrada'))}</small></div>
           <input type="number" min="0" step="any" inputmode="decimal" class="pc-qtd" data-acao="qtd" value="${s ? esc(s.qtd) : ''}" placeholder="Qtd" aria-label="Quantidade de ${esc(i.nome)}">
           <span class="pc-un">${esc(unidade(i))}</span>
           <input type="text" class="pc-obs" data-acao="obs" value="${s ? esc(s.obs) : ''}" placeholder="Obs. (marca, medida...)" aria-label="Observação de ${esc(i.nome)}">
